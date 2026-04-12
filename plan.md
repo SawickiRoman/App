@@ -244,9 +244,13 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 - [x] Live-binds to `users/{uid}/days/{today}` via Firestore listener
 - [x] 🎨 Empty / loading / error states
 - [x] 🎨 Macro breakdown detail screen
-- [ ] Checkpoint commit
+- [x] Checkpoint commit
 
 **Stop point**: Dashboard renders with seeded data; taps route correctly.
+
+> **Handoff — Session 6 complete.**
+> Finished items 1–9. Commit: `e020b1c`. Branch: `main`.
+> Next session starts at **Session 7 — Add Meal: Open Food Facts text search 🎨**.
 
 ---
 
