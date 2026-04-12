@@ -159,10 +159,10 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 
 **Goal**: 7-screen questionnaire with progress bar, back navigation, answer persistence, ending at a calculated-results preview (calc engine stub).
 
-- [ ] 🎨 `<ProgressBar>` component (long bar, fills per answered question, animated)
-- [ ] 🎨 `<QuestionScreen>` wrapper: header with back arrow + progress bar, content slot, next button
-- [ ] Zustand `onboardingStore` with draft answers + hydration
-- [ ] 🎨 Screens (one per question):
+- [x] 🎨 `<ProgressBar>` component (long bar, fills per answered question, animated)
+- [x] 🎨 `<QuestionScreen>` wrapper: header with back arrow + progress bar, content slot, next button
+- [x] Zustand `onboardingStore` with draft answers + hydration
+- [x] 🎨 Screens (one per question):
   1. Sex (Male/Female)
   2. Age
   3. Weight + unit toggle (kg/lb)
@@ -170,13 +170,17 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
   5. Goal Direction (Lose/Maintain/Gain)
   6. Pace (kg per week — hidden if Maintain)
   7. Activity Level (Sedentary / Lightly / Moderately / Very)
-- [ ] 🧪 `utils/units.ts`: `lbToKg`, `kgToLb`, `ftInToCm`, `cmToFtIn` — tests first
-- [ ] Back arrow preserves answers when re-editing
-- [ ] 🎨 Results preview screen showing computed Target kcal + Macros + Water goal (reads Session 4 engine)
-- [ ] Persist onboarding payload to `users/{uid}/profile` on finish, set `onboardingComplete: true`
-- [ ] Checkpoint commit
+- [x] 🧪 `utils/units.ts`: `lbToKg`, `kgToLb`, `ftInToCm`, `cmToFtIn` — tests first
+- [x] Back arrow preserves answers when re-editing
+- [x] 🎨 Results preview screen showing computed Target kcal + Macros + Water goal (reads Session 4 engine)
+- [x] Persist onboarding payload to `users/{uid}/profile` on finish, set `onboardingComplete: true`
+- [x] Checkpoint commit: `feat(onboarding): complete session 3 questionnaire`
 
 **Stop point**: Full questionnaire runnable; answers survive back/forward.
+
+> **Handoff — Session 3 complete.**
+> Finished items 1–9. Commit: pending. Branch: `main`.
+> Next session starts at **Session 4 — Calculation engine (pure TDD) 🧪**.
 
 ---
 

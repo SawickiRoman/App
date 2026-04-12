@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { AuthStack } from './AuthStack';
 import { AppTabs } from './AppTabs';
+import { OnboardingStack } from './OnboardingStack';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { useAuthStore } from '../store/authStore';
@@ -11,6 +12,7 @@ import { getUserProfile, onAuthChange, requiresEmailVerification } from '../serv
 
 export type RootStackParamList = {
   Auth: undefined;
+  Onboarding: undefined;
   App: undefined;
 };
 
@@ -98,8 +100,10 @@ export function RootNavigator() {
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
         {isHydrating ? (
           <Stack.Screen name="Auth" component={SplashGate} />
-        ) : user && profile ? (
+        ) : user && profile?.onboardingComplete ? (
           <Stack.Screen name="App" component={AppTabs} />
+        ) : user && profile ? (
+          <Stack.Screen name="Onboarding" component={OnboardingStack} />
         ) : (
           <Stack.Screen name="Auth">
             {() => (

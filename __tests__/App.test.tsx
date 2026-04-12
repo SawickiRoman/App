@@ -28,6 +28,10 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(),
 }));
 
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 jest.mock('../src/services/auth', () => ({
   getUserProfile: jest.fn().mockResolvedValue(null),
   onAuthChange: jest.fn(() => () => undefined),
@@ -40,6 +44,10 @@ jest.mock('../src/services/auth', () => ({
   signOutSession: jest.fn(),
   signUpEmail: jest.fn(),
   createUserProfile: jest.fn(),
+}));
+
+jest.mock('../src/services/profile', () => ({
+  saveOnboardingProfile: jest.fn(),
 }));
 
 describe('App', () => {
