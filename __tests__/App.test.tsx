@@ -1,0 +1,36 @@
+import React from 'react';
+import { render } from '@testing-library/react-native';
+import App from '../App';
+
+// Mock safe-area context
+jest.mock('react-native-safe-area-context', () => {
+  const { View } = require('react-native');
+  return {
+    SafeAreaProvider: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
+    SafeAreaView: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
+    useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    SafeAreaInsetsContext: {
+      Consumer: ({ children }: { children: (v: object) => React.ReactNode }) =>
+        children({ top: 0, bottom: 0, left: 0, right: 0 }),
+    },
+  };
+});
+
+// Mock expo-localization
+jest.mock('expo-localization', () => ({
+  getLocales: () => [{ languageCode: 'en' }],
+}));
+
+// Mock expo-secure-store
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(),
+  setItemAsync: jest.fn(),
+  deleteItemAsync: jest.fn(),
+}));
+
+describe('App', () => {
+  it('renders without crashing', () => {
+    const { toJSON } = render(<App />);
+    expect(toJSON()).toBeTruthy();
+  });
+});

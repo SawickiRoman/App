@@ -1,0 +1,14 @@
+const { FlatCompat } = require('@eslint/eslintrc');
+const path = require('path');
+
+const compat = new FlatCompat({
+  baseDirectory: __dirname,
+  resolvePluginsRelativeTo: __dirname,
+});
+
+module.exports = [
+  ...compat.extends('expo', 'prettier'),
+  {
+    ignores: ['node_modules/**', 'dist/**', '.expo/**'],
+  },
+];
