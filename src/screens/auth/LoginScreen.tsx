@@ -1,0 +1,186 @@
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+} from 'react-native';
+import { type NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTheme } from '../../theme';
+import { spacing } from '../../theme/tokens';
+import { useTranslation } from '../../i18n';
+import { TextField } from '../../components/TextField';
+import { PrimaryButton } from '../../components/PrimaryButton';
+import { SocialButton } from '../../components/SocialButton';
+import { Screen } from '../../components/Screen';
+import { signInEmail } from '../../services/auth';
+import { useGoogleSignIn } from '../../hooks/useGoogleSignIn';
+import type { AuthStackParamList } from '../../navigation/AuthStack';
+
+type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
+
+export function LoginScreen({ navigation }: Props) {
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const { promptAsync: promptGoogle, isLoading: isGoogleLoading } = useGoogleSignIn(
+    undefined,
+    (err) => setError(err.message),
+  );
+
+  async function handleLogin() {
+    if (!email || !password) return;
+    setError('');
+    setIsLoading(true);
+    try {
+      await signInEmail(email.trim(), password);
+      // Auth state listener in RootNavigator handles the redirect
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : t('auth.errorGeneric'));
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  return (
+    <Screen>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.flex}
+      >
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('app.name')}</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{t('auth.login')}</Text>
+
+          <View style={styles.form}>
+            <TextField
+              label={t('auth.email')}
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              returnKeyType="next"
+              placeholder="you@example.com"
+            />
+            <TextField
+              label={t('auth.password')}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoComplete="current-password"
+              returnKeyType="done"
+              onSubmitEditing={handleLogin}
+              placeholder="••••••••"
+            />
+
+            {error ? (
+              <Text style={[styles.errorText, { color: colors.error }]}>{error}</Text>
+            ) : null}
+
+            <TouchableOpacity
+              onPress={() => navigation.navigate('ForgotPassword', { email: email.trim() })}
+              style={styles.forgotLink}
+              accessibilityRole="link"
+            >
+              <Text style={{ color: colors.primary }}>{t('auth.forgotPassword')}</Text>
+            </TouchableOpacity>
+
+            <PrimaryButton
+              label={t('auth.login')}
+              onPress={handleLogin}
+              isLoading={isLoading}
+              disabled={!email || !password}
+            />
+
+            <View style={styles.dividerRow}>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <Text style={[styles.dividerText, { color: colors.textSecondary }]}>or</Text>
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            </View>
+
+            <SocialButton
+              label={t('auth.continueWithGoogle')}
+              onPress={() => promptGoogle()}
+              isLoading={isGoogleLoading}
+            />
+            {Platform.OS === 'ios' ? (
+              <SocialButton
+                label={t('auth.continueWithApple')}
+                onPress={() => setError(t('auth.appleSoon'))}
+              />
+            ) : null}
+          </View>
+
+          <TouchableOpacity onPress={() => navigation.navigate('SignUp')} accessibilityRole="link">
+            <Text style={[styles.switchText, { color: colors.textSecondary }]}>
+              {t('auth.noAccount')}{' '}
+              <Text style={{ color: colors.primary }}>{t('auth.signup')}</Text>
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  container: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xl,
+  },
+  title: {
+    fontSize: 36,
+    fontWeight: '700',
+    letterSpacing: -0.72,
+    marginBottom: spacing.xs,
+  },
+  subtitle: {
+    fontSize: 16,
+    marginBottom: spacing.xl,
+  },
+  form: {
+    flex: 1,
+    gap: spacing.sm,
+  },
+  errorText: {
+    fontSize: 14,
+    marginBottom: spacing.sm,
+  },
+  forgotLink: {
+    alignSelf: 'flex-end',
+    marginTop: -spacing.sm,
+    marginBottom: spacing.sm,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: spacing.md,
+    gap: spacing.sm,
+  },
+  divider: {
+    flex: 1,
+    height: 1,
+  },
+  dividerText: {
+    fontSize: 12,
+  },
+  switchText: {
+    textAlign: 'center',
+    marginTop: spacing.lg,
+    fontSize: 14,
+  },
+});

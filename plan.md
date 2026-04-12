@@ -135,19 +135,23 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 
 **Goal**: Users can sign up, verify email, sign in (Email + Google), pick nickname, sign out.
 
-- [ ] Add `firebase` JS SDK; config via `app.config.ts` reading `.env` (git-ignored)
-- [ ] `services/firebase.ts`: initialize app, auth, firestore with `europe-west3`
-- [ ] 🧪 `services/auth.ts`: `signUpEmail`, `signInEmail`, `sendVerification`, `signInGoogle` (expo-auth-session), `signInApple` (stub — hidden on Android), `signOut`, `onAuthChange`
-- [ ] 🧪 `utils/nickname.ts`: `deriveNicknameFromEmail(email)` — tests first
-- [ ] 🎨 Screens: `Login`, `SignUp`, `ForgotPassword`, `VerifyEmailGate`, `NicknamePrompt`
-- [ ] 🎨 Reusable form primitives: `<TextField>`, `<PrimaryButton>`, `<SocialButton>`
-- [ ] Auth state listener → routes to Onboarding (if no profile) / Dashboard (if profile exists)
-- [ ] Firestore `users/{uid}` doc: `{nickname, email, createdAt, onboardingComplete: false}`
-- [ ] Firestore security rules v1: user can only read/write own doc
-- [ ] 🍏 Apple button component exists but `hidden={Platform.OS !== 'ios'}`
+- [x] Add `firebase` JS SDK; config via `app.config.ts` reading `.env` (git-ignored)
+- [x] `services/firebase.ts`: initialize app, auth, firestore with `europe-west3`
+- [x] 🧪 `services/auth.ts`: `signUpEmail`, `signInEmail`, `sendVerification`, `signInGoogle` (expo-auth-session), `signInApple` (stub — hidden on Android), `signOut`, `onAuthChange`
+- [x] 🧪 `utils/nickname.ts`: `deriveNicknameFromEmail(email)` — tests first
+- [x] 🎨 Screens: `Login`, `SignUp`, `ForgotPassword`, `VerifyEmailGate`, `NicknamePrompt`
+- [x] 🎨 Reusable form primitives: `<TextField>`, `<PrimaryButton>`, `<SocialButton>`
+- [x] Auth state listener → routes to Onboarding (if no profile) / Dashboard (if profile exists)
+- [x] Firestore `users/{uid}` doc: `{nickname, email, createdAt, onboardingComplete: false}`
+- [x] Firestore security rules v1: user can only read/write own doc
+- [x] 🍏 Apple button component exists but `hidden={Platform.OS !== 'ios'}`
 - [ ] Checkpoint commit
 
 **Stop point**: Can create account, receive verification email, sign in, sign out.
+
+> **Handoff — Session 2 complete.**
+> Finished items 1–11. Commit: pending. Branch: `main`.
+> Next session starts at **Session 3 — Onboarding questionnaire 🎨**.
 
 ---
 

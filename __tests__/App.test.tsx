@@ -28,6 +28,20 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(),
 }));
 
+jest.mock('../src/services/auth', () => ({
+  getUserProfile: jest.fn().mockResolvedValue(null),
+  onAuthChange: jest.fn(() => () => undefined),
+  refreshCurrentUser: jest.fn(),
+  requiresEmailVerification: jest.fn(() => false),
+  sendPasswordReset: jest.fn(),
+  sendVerification: jest.fn(),
+  signInEmail: jest.fn(),
+  signInGoogle: jest.fn(),
+  signOutSession: jest.fn(),
+  signUpEmail: jest.fn(),
+  createUserProfile: jest.fn(),
+}));
+
 describe('App', () => {
   it('renders without crashing', () => {
     const { toJSON } = render(<App />);

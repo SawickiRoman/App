@@ -1,51 +1,38 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { View, Text } from 'react-native';
-import { useTranslation } from '../i18n';
-import { useTheme } from '../theme';
+import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
+import { LoginScreen } from '../screens/auth/LoginScreen';
+import { NicknamePromptScreen } from '../screens/auth/NicknamePromptScreen';
+import { SignUpScreen } from '../screens/auth/SignUpScreen';
+import { VerifyEmailGateScreen } from '../screens/auth/VerifyEmailGateScreen';
 
 export type AuthStackParamList = {
   Login: undefined;
-  SignUp: undefined;
-  ForgotPassword: undefined;
+  SignUp: { email?: string } | undefined;
+  ForgotPassword: { email?: string } | undefined;
   VerifyEmailGate: { email: string };
   NicknamePrompt: undefined;
 };
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
 
-// Placeholder screens — replaced in Session 2
-function PlaceholderScreen({ name }: { name: string }) {
-  const { colors } = useTheme();
-  const { t } = useTranslation();
-  return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: colors.background,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <Text style={{ color: colors.textPrimary }}>{name}</Text>
-    </View>
-  );
+interface AuthStackProps {
+  initialRouteName?: keyof AuthStackParamList;
+  verifyEmail?: string;
 }
 
-export function AuthStack() {
+export function AuthStack({ initialRouteName = 'Login', verifyEmail }: AuthStackProps) {
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="Login" children={() => <PlaceholderScreen name="Login" />} />
-      <Stack.Screen name="SignUp" children={() => <PlaceholderScreen name="Sign Up" />} />
-      <Stack.Screen
-        name="ForgotPassword"
-        children={() => <PlaceholderScreen name="Forgot Password" />}
-      />
+    <Stack.Navigator initialRouteName={initialRouteName} screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="Login" component={LoginScreen} />
+      <Stack.Screen name="SignUp" component={SignUpScreen} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
       <Stack.Screen
         name="VerifyEmailGate"
-        children={() => <PlaceholderScreen name="Verify Email" />}
+        component={VerifyEmailGateScreen}
+        initialParams={{ email: verifyEmail ?? '' }}
       />
-      <Stack.Screen name="NicknamePrompt" children={() => <PlaceholderScreen name="Nickname" />} />
+      <Stack.Screen name="NicknamePrompt" component={NicknamePromptScreen} />
     </Stack.Navigator>
   );
 }

@@ -1,9 +1,12 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { Screen } from '../components/Screen';
+import { PrimaryButton } from '../components/PrimaryButton';
+import { signOutSession } from '../services/auth';
+import { useTranslation } from '../i18n';
 
 export type AppTabsParamList = {
   Dashboard: undefined;
@@ -16,6 +19,7 @@ const Tab = createBottomTabNavigator<AppTabsParamList>();
 // Placeholder screens — replaced in Sessions 6, 7, 10
 function PlaceholderScreen({ name }: { name: string }) {
   const { colors } = useTheme();
+
   return (
     <View
       style={{
@@ -27,6 +31,20 @@ function PlaceholderScreen({ name }: { name: string }) {
     >
       <Text style={{ color: colors.textPrimary }}>{name}</Text>
     </View>
+  );
+}
+
+function MoreScreen() {
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+
+  return (
+    <Screen>
+      <View style={styles.moreScreen}>
+        <Text style={[styles.moreTitle, { color: colors.textPrimary }]}>{t('more.title')}</Text>
+        <PrimaryButton label={t('auth.logout')} onPress={signOutSession} />
+      </View>
+    </Screen>
   );
 }
 
@@ -92,14 +110,19 @@ function CenterFabTabBar({ state, descriptors, navigation }: BottomTabBarProps) 
 }
 
 export function AppTabs() {
+  const { t } = useTranslation();
+
   return (
     <Tab.Navigator
       tabBar={(props) => <CenterFabTabBar {...props} />}
       screenOptions={{ headerShown: false }}
     >
-      <Tab.Screen name="Dashboard" children={() => <PlaceholderScreen name="Dashboard" />} />
-      <Tab.Screen name="Add" children={() => <PlaceholderScreen name="Add Meal" />} />
-      <Tab.Screen name="More" children={() => <PlaceholderScreen name="More" />} />
+      <Tab.Screen
+        name="Dashboard"
+        children={() => <PlaceholderScreen name={t('dashboard.title')} />}
+      />
+      <Tab.Screen name="Add" children={() => <PlaceholderScreen name={t('meal.addMeal')} />} />
+      <Tab.Screen name="More" component={MoreScreen} />
     </Tab.Navigator>
   );
 }
@@ -143,5 +166,15 @@ const styles = StyleSheet.create({
     fontSize: 28,
     color: '#FFFFFF',
     lineHeight: 32,
+  },
+  moreScreen: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 24,
+  },
+  moreTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    textAlign: 'center',
   },
 });
