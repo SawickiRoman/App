@@ -179,7 +179,7 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 **Stop point**: Full questionnaire runnable; answers survive back/forward.
 
 > **Handoff — Session 3 complete.**
-> Finished items 1–9. Commit: pending. Branch: `main`.
+> Finished items 1–9. Commit: `f66efe6`. Branch: `main`.
 > Next session starts at **Session 4 — Calculation engine (pure TDD) 🧪**.
 
 ---
