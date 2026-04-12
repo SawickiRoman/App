@@ -188,16 +188,20 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 
 **Goal**: Deterministic, unit-tested formulas with no UI coupling. Done fully test-first.
 
-- [ ] 🧪 `calc/bmr.ts` — Mifflin-St Jeor, corrected women formula
-- [ ] 🧪 `calc/tdee.ts` — activity multipliers (1.2 / 1.375 / 1.55 / 1.725)
-- [ ] 🧪 `calc/target.ts` — direction × pace × 1100 kcal, min-floor 1200 F / 1500 M
-- [ ] 🧪 `calc/macros.ts` — 30 % protein / 30 % fat / 40 % carbs → grams (P/F=4·4, C=4 kcal/g)
-- [ ] 🧪 `calc/water.ts` — base (35 ml·kg) + activity bonus (0/350/700/1000) + hot climate +500 ml, round to 100 ml
-- [ ] 🧪 Edge-case tests: floor clamping, zero pace, Maintain direction ignores pace, hot climate toggle
-- [ ] Wire engine into Session 3 results preview and persist computed goals to profile
-- [ ] Checkpoint commit
+- [x] 🧪 `calc/bmr.ts` — Mifflin-St Jeor, corrected women formula
+- [x] 🧪 `calc/tdee.ts` — activity multipliers (1.2 / 1.375 / 1.55 / 1.725)
+- [x] 🧪 `calc/target.ts` — direction × pace × 1100 kcal, min-floor 1200 F / 1500 M
+- [x] 🧪 `calc/macros.ts` — 30 % protein / 30 % fat / 40 % carbs → grams (P/F=4·4, C=4 kcal/g)
+- [x] 🧪 `calc/water.ts` — base (35 ml·kg) + activity bonus (0/350/700/1000) + hot climate +500 ml, round to 100 ml
+- [x] 🧪 Edge-case tests: floor clamping, zero pace, Maintain direction ignores pace, hot climate toggle
+- [x] Wire engine into Session 3 results preview and persist computed goals to profile
+- [x] Checkpoint commit: `feat(calc): complete session 4 calculation engine`
 
 **Stop point**: `npm test` green, ≥ 25 focused unit tests.
+
+> **Handoff — Session 4 complete.**
+> Finished items 1–8. Commit: pending. Branch: `main`.
+> Next session starts at **Session 5 — Firestore schema, Location, Weather proxy**.
 
 ---
 

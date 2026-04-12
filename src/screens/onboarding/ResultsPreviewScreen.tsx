@@ -1,17 +1,13 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { type NativeStackScreenProps } from '@react-navigation/native-stack';
+import { calculateDailyGoals } from '../../calc/engine';
 import { QuestionScreen } from '../../components/QuestionScreen';
 import { useTranslation } from '../../i18n';
 import type { OnboardingStackParamList } from '../../navigation/OnboardingStack';
 import { saveOnboardingProfile } from '../../services/profile';
 import { useAuthStore } from '../../store/authStore';
-import {
-  buildPreviewGoals,
-  getHeightCm,
-  getWeightKg,
-  useOnboardingStore,
-} from '../../store/onboardingStore';
+import { getHeightCm, getWeightKg, useOnboardingStore } from '../../store/onboardingStore';
 import { useTheme } from '../../theme';
 import { spacing } from '../../theme/tokens';
 import { MetricCard } from './shared';
@@ -29,7 +25,27 @@ export function ResultsPreviewScreen({ navigation }: Props) {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const goals = buildPreviewGoals(draft);
+  const weightKg = Number(getWeightKg(draft).toFixed(1));
+  const heightCm = Math.round(getHeightCm(draft));
+  const goals =
+    draft.sex && draft.goalDirection && draft.activityLevel
+      ? calculateDailyGoals({
+          sex: draft.sex,
+          age: Number(draft.age),
+          weightKg,
+          heightCm,
+          goalDirection: draft.goalDirection,
+          paceKgPerWeek: draft.goalDirection === 'maintain' ? 0 : Number(draft.pace),
+          activityLevel: draft.activityLevel,
+          isHotClimate: false,
+        })
+      : {
+          calories: 0,
+          proteinGrams: 0,
+          fatGrams: 0,
+          carbsGrams: 0,
+          waterMl: 0,
+        };
 
   async function handleFinish() {
     if (
@@ -49,8 +65,8 @@ export function ResultsPreviewScreen({ navigation }: Props) {
       await saveOnboardingProfile(authUser.uid, {
         sex: draft.sex,
         age: Number(draft.age),
-        weightKg: Number(getWeightKg(draft).toFixed(1)),
-        heightCm: Math.round(getHeightCm(draft)),
+        weightKg,
+        heightCm,
         goalDirection: draft.goalDirection,
         paceKgPerWeek: draft.goalDirection === 'maintain' ? 0 : Number(draft.pace),
         activityLevel: draft.activityLevel,

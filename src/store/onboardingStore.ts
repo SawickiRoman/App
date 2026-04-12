@@ -145,35 +145,6 @@ export function getHeightCm(draft: OnboardingDraft): number {
   return ftInToCm(feet, inches);
 }
 
-export function buildPreviewGoals(draft: OnboardingDraft): PreviewGoals {
-  const weightKg = Math.max(getWeightKg(draft), 1);
-  const activityBonus =
-    draft.activityLevel === 'very'
-      ? 450
-      : draft.activityLevel === 'moderate'
-        ? 300
-        : draft.activityLevel === 'light'
-          ? 150
-          : 0;
-  const directionModifier =
-    draft.goalDirection === 'lose'
-      ? -Math.round(Number(draft.pace || '0') * 550)
-      : draft.goalDirection === 'gain'
-        ? Math.round(Number(draft.pace || '0') * 550)
-        : 0;
-
-  const calories = Math.max(
-    1200,
-    Math.round(1700 + weightKg * 8 + activityBonus + directionModifier),
-  );
-  const proteinGrams = Math.round((calories * 0.3) / 4);
-  const fatGrams = Math.round((calories * 0.3) / 9);
-  const carbsGrams = Math.round((calories * 0.4) / 4);
-  const waterMl = Math.round((weightKg * 35) / 100) * 100;
-
-  return { calories, proteinGrams, fatGrams, carbsGrams, waterMl };
-}
-
 export function getDisplayWeight(draft: OnboardingDraft): string {
   if (!draft.weight) {
     return '';
