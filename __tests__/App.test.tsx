@@ -47,7 +47,29 @@ jest.mock('../src/services/auth', () => ({
 }));
 
 jest.mock('../src/services/profile', () => ({
+  getCurrentProfileWithCache: jest.fn().mockResolvedValue(null),
+  refreshCurrentProfileCache: jest.fn().mockResolvedValue(null),
   saveOnboardingProfile: jest.fn(),
+  updateWeatherAdjustment: jest.fn(),
+}));
+
+jest.mock('../src/services/settings', () => ({
+  getSettingsWithCache: jest.fn().mockResolvedValue(null),
+}));
+
+jest.mock('../src/services/location', () => ({
+  requestCurrentLocation: jest.fn().mockResolvedValue({
+    granted: false,
+    coords: null,
+  }),
+}));
+
+jest.mock('../src/services/weather', () => ({
+  getWeather: jest.fn(),
+}));
+
+jest.mock('../src/services/dashboard', () => ({
+  ensureTodayDayDoc: jest.fn(),
 }));
 
 describe('App', () => {

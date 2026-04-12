@@ -7,6 +7,12 @@ import { Screen } from '../components/Screen';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { signOutSession } from '../services/auth';
 import { useTranslation } from '../i18n';
+import { useAuthStore } from '../store/authStore';
+import { requestCurrentLocation } from '../services/location';
+import { getWeather } from '../services/weather';
+import { updateWeatherAdjustment } from '../services/profile';
+import { ensureTodayDayDoc } from '../services/dashboard';
+import { format } from 'date-fns';
 
 export type AppTabsParamList = {
   Dashboard: undefined;
@@ -19,18 +25,94 @@ const Tab = createBottomTabNavigator<AppTabsParamList>();
 // Placeholder screens — replaced in Sessions 6, 7, 10
 function PlaceholderScreen({ name }: { name: string }) {
   const { colors } = useTheme();
+  const { t } = useTranslation();
+  const user = useAuthStore((state) => state.user);
+  const currentProfile = useAuthStore((state) => state.currentProfile);
+  const setCurrentProfile = useAuthStore((state) => state.setCurrentProfile);
+  const [status, setStatus] = React.useState<string>(t('dashboard.weatherPending'));
+  const [waterNotice, setWaterNotice] = React.useState<string>('');
+
+  React.useEffect(() => {
+    let isActive = true;
+
+    async function bootstrap() {
+      if (!user?.uid) {
+        return;
+      }
+
+      await ensureTodayDayDoc(user.uid, format(new Date(), 'yyyy-MM-dd'));
+
+      if (!currentProfile) {
+        return;
+      }
+
+      try {
+        const location = await requestCurrentLocation();
+
+        if (!location.granted || !location.coords) {
+          if (isActive) {
+            setStatus(t('dashboard.locationDenied'));
+            setWaterNotice(
+              t('dashboard.waterGoalCurrent', {
+                waterMl: currentProfile.goals.waterMl,
+              }),
+            );
+          }
+          return;
+        }
+
+        const weather = await getWeather(location.coords.latitude, location.coords.longitude);
+        const nextProfile = await updateWeatherAdjustment(user.uid, currentProfile, weather);
+
+        if (isActive) {
+          setCurrentProfile(nextProfile);
+          setStatus(
+            t('dashboard.weatherStatus', {
+              tempC: weather.tempC,
+              state: weather.isHot ? t('dashboard.weatherHot') : t('dashboard.weatherMild'),
+            }),
+          );
+          setWaterNotice(
+            weather.isHot
+              ? t('dashboard.waterGoalHot', { waterMl: nextProfile.goals.waterMl })
+              : t('dashboard.waterGoalCurrent', { waterMl: nextProfile.goals.waterMl }),
+          );
+        }
+      } catch {
+        if (isActive) {
+          setStatus(t('dashboard.weatherUnavailable'));
+          setWaterNotice(
+            currentProfile
+              ? t('dashboard.waterGoalCurrent', {
+                  waterMl: currentProfile.goals.waterMl,
+                })
+              : '',
+          );
+        }
+      }
+    }
+
+    void bootstrap();
+
+    return () => {
+      isActive = false;
+    };
+  }, [currentProfile, setCurrentProfile, t, user?.uid]);
 
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: colors.background,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <Text style={{ color: colors.textPrimary }}>{name}</Text>
-    </View>
+    <Screen>
+      <View style={styles.dashboardScreen}>
+        <Text style={[styles.dashboardTitle, { color: colors.textPrimary }]}>{name}</Text>
+        <Text style={[styles.dashboardBody, { color: colors.textSecondary }]}>{status}</Text>
+        {waterNotice ? (
+          <View
+            style={[styles.banner, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Text style={[styles.bannerText, { color: colors.textPrimary }]}>{waterNotice}</Text>
+          </View>
+        ) : null}
+      </View>
+    </Screen>
   );
 }
 
@@ -175,6 +257,33 @@ const styles = StyleSheet.create({
   moreTitle: {
     fontSize: 28,
     fontWeight: '700',
+    textAlign: 'center',
+  },
+  dashboardScreen: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 16,
+  },
+  dashboardTitle: {
+    fontSize: 32,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  dashboardBody: {
+    fontSize: 16,
+    lineHeight: 24,
+    textAlign: 'center',
+  },
+  banner: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  bannerText: {
+    fontSize: 15,
+    fontWeight: '600',
+    lineHeight: 22,
     textAlign: 'center',
   },
 });

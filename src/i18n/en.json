@@ -84,7 +84,15 @@
     "macros": "Macros",
     "water": "Water",
     "addWater": "Add Water",
-    "noData": "No data yet — log your first meal!"
+    "noData": "No data yet — log your first meal!",
+    "weatherPending": "Checking location and weather for your water target.",
+    "locationDenied": "Location access denied. Using your base water goal for now.",
+    "weatherUnavailable": "Weather bonus unavailable right now. Using your saved water goal.",
+    "weatherStatus": "{{tempC}}°C outside, {{state}} conditions detected.",
+    "weatherHot": "hot",
+    "weatherMild": "mild",
+    "waterGoalCurrent": "Current water goal: {{waterMl}} ml",
+    "waterGoalHot": "Hot weather bonus applied. New water goal: {{waterMl}} ml"
   },
   "meal": {
     "addMeal": "Add Meal",

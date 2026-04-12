@@ -209,22 +209,26 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 
 **Goal**: Full data model locked; location permission + weather bonus live end-to-end.
 
-- [ ] Finalize Firestore schema:
+- [x] Finalize Firestore schema:
   - `users/{uid}` — account
   - `users/{uid}/profile/current` — questionnaire + computed goals
   - `users/{uid}/days/{YYYY-MM-DD}` — totals + meals[] + water_ml
   - `users/{uid}/premadeDishes/{id}` — reusable dishes
   - `users/{uid}/settings/prefs` — theme, language, weekStart, reminders
-- [ ] Security rules v2 covering all subcollections
-- [ ] `expo-location` permission request with graceful denial fallback
-- [ ] Cloud Function `getWeather(lat,lon)` → calls OWM, returns `{tempC, isHot}` — API key stays in Functions env
-- [ ] Note: Open Food Facts is called directly from the client (Sessions 7–8) — no proxy function needed
-- [ ] Recompute water goal whenever `isHot` flips; show banner on change
-- [ ] AsyncStorage read-through cache for profile + settings (offline dashboard prereq)
-- [ ] 🍏 All file-system / permission calls through Expo unified APIs (no Android-native modules)
-- [ ] Checkpoint commit
+- [x] Security rules v2 covering all subcollections
+- [x] `expo-location` permission request with graceful denial fallback
+- [x] Cloud Function `getWeather(lat,lon)` → calls OWM, returns `{tempC, isHot}` — API key stays in Functions env
+- [x] Note: Open Food Facts is called directly from the client (Sessions 7–8) — no proxy function needed
+- [x] Recompute water goal whenever `isHot` flips; show banner on change
+- [x] AsyncStorage read-through cache for profile + settings (offline dashboard prereq)
+- [x] 🍏 All file-system / permission calls through Expo unified APIs (no Android-native modules)
+- [x] Checkpoint commit: `feat(data): complete session 5 schema and weather`
 
 **Stop point**: Weather bonus visibly affects water goal on hot vs cold fixture.
+
+> **Handoff — Session 5 complete.**
+> Finished items 1–9. Commit: pending. Branch: `main`.
+> Next session starts at **Session 6 — Dashboard 🎨**.
 
 ---
 

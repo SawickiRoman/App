@@ -9,6 +9,8 @@ import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { useAuthStore } from '../store/authStore';
 import { getUserProfile, onAuthChange, requiresEmailVerification } from '../services/auth';
+import { getCurrentProfileWithCache } from '../services/profile';
+import { getSettingsWithCache } from '../services/settings';
 
 export type RootStackParamList = {
   Auth: undefined;
@@ -39,7 +41,16 @@ function SplashGate() {
 }
 
 export function RootNavigator() {
-  const { user, profile, isHydrating, setUser, setProfile, setHydrating } = useAuthStore();
+  const {
+    user,
+    profile,
+    isHydrating,
+    setUser,
+    setProfile,
+    setCurrentProfile,
+    setSettings,
+    setHydrating,
+  } = useAuthStore();
 
   React.useEffect(() => {
     let isActive = true;
@@ -54,6 +65,8 @@ export function RootNavigator() {
 
       if (!nextUser) {
         setProfile(null);
+        setCurrentProfile(null);
+        setSettings(null);
         if (isActive) {
           setHydrating(false);
         }
@@ -61,10 +74,16 @@ export function RootNavigator() {
       }
 
       try {
-        const nextProfile = await getUserProfile(nextUser.uid);
+        const [nextProfile, currentProfile, settings] = await Promise.all([
+          getUserProfile(nextUser.uid),
+          getCurrentProfileWithCache(nextUser.uid),
+          getSettingsWithCache(nextUser.uid),
+        ]);
 
         if (isActive && currentRequest === requestId) {
           setProfile(nextProfile);
+          setCurrentProfile(currentProfile);
+          setSettings(settings);
         }
       } finally {
         if (isActive && currentRequest === requestId) {
@@ -77,7 +96,7 @@ export function RootNavigator() {
       isActive = false;
       unsubscribe();
     };
-  }, [setHydrating, setProfile, setUser]);
+  }, [setCurrentProfile, setHydrating, setProfile, setSettings, setUser]);
 
   const initialAuthRoute = React.useMemo(() => {
     if (!user) {

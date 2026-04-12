@@ -32,7 +32,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: {
     favicon: './assets/favicon.png',
   },
-  plugins: ['expo-localization', 'expo-secure-store'],
+  plugins: ['expo-localization', 'expo-secure-store', 'expo-location'],
   extra: {
     firebaseApiKey: process.env.FIREBASE_API_KEY,
     firebaseAuthDomain: process.env.FIREBASE_AUTH_DOMAIN,
@@ -41,5 +41,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     firebaseMessagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
     firebaseAppId: process.env.FIREBASE_APP_ID,
     googleWebClientId: process.env.GOOGLE_WEB_CLIENT_ID,
+    weatherFunctionUrl: process.env.WEATHER_FUNCTION_URL,
   },
 });
