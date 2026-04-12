@@ -118,11 +118,16 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 - [x] i18next: `en.json` starter, `t()` everywhere (zero hardcoded strings lint rule)
 - [x] 🎨 Root navigator skeleton: Auth stack ↔ App tab navigator (3 tabs: Dashboard, Add, More — Add is center FAB)
 - [x] Jest + React Native Testing Library config, one smoke test (`App renders`)
-- [ ] `npm run android` → renders "GoFit" splash on emulator
+- [x] `npm run android` → renders "GoFit" splash on emulator
 - [x] 🍏 Verify no Android-only packages in `package.json`; document iOS run command stub
 - [x] Checkpoint commit: `chore: scaffold expo app with theme, i18n, navigation`
 
 **Stop point**: Emulator shows themed empty screen; tests green; lint clean.
+
+> **Handoff — Session 1 complete.**
+> All items ✅. Commit: `afaa0a1`. Branch: `main`.
+> Next session starts at **Session 2 — Firebase + Authentication**.
+> Before starting: place `.env` (Firebase keys) and `google-services.json` in `D:\GoFit\Project\`.
 
 ---
 
