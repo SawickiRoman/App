@@ -227,7 +227,7 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 **Stop point**: Weather bonus visibly affects water goal on hot vs cold fixture.
 
 > **Handoff — Session 5 complete.**
-> Finished items 1–9. Commit: pending. Branch: `main`.
+> Finished items 1–9. Commit: `4ee17b5`. Branch: `main`.
 > Next session starts at **Session 6 — Dashboard 🎨**.
 
 ---
