@@ -127,6 +127,7 @@ export function RootNavigator() {
           <Stack.Screen name="Auth">
             {() => (
               <AuthStack
+                key={initialAuthRoute}
                 initialRouteName={initialAuthRoute}
                 verifyEmail={user?.email ?? undefined}
               />

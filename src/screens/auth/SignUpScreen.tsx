@@ -17,7 +17,7 @@ import { PrimaryButton } from '../../components/PrimaryButton';
 import { SocialButton } from '../../components/SocialButton';
 import { Screen } from '../../components/Screen';
 import { signUpEmail, sendVerification } from '../../services/auth';
-import { useGoogleSignIn } from '../../hooks/useGoogleSignIn';
+import { isGoogleSignInConfigured, useGoogleSignIn } from '../../hooks/useGoogleSignIn';
 import { deriveNicknameFromEmail } from '../../utils/nickname';
 import type { AuthStackParamList } from '../../navigation/AuthStack';
 
@@ -31,14 +31,14 @@ export function SignUpScreen({ navigation, route }: Props) {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-
-  const { promptAsync: promptGoogle, isLoading: isGoogleLoading } = useGoogleSignIn(
-    undefined,
-    (err) => setError(err.message),
-  );
+  const googleEnabled = isGoogleSignInConfigured();
 
   async function handleSignUp() {
-    if (!email || !password) return;
+    if (!email.trim() || !password) {
+      setError(t('auth.signupMissingFields'));
+      return;
+    }
+
     setError('');
     setIsLoading(true);
     try {
@@ -91,12 +91,7 @@ export function SignUpScreen({ navigation, route }: Props) {
               <Text style={[styles.errorText, { color: colors.error }]}>{error}</Text>
             ) : null}
 
-            <PrimaryButton
-              label={t('auth.signup')}
-              onPress={handleSignUp}
-              isLoading={isLoading}
-              disabled={!email || !password}
-            />
+            <PrimaryButton label={t('auth.signup')} onPress={handleSignUp} isLoading={isLoading} />
 
             <View style={styles.dividerRow}>
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
@@ -104,11 +99,13 @@ export function SignUpScreen({ navigation, route }: Props) {
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
             </View>
 
-            <SocialButton
-              label={t('auth.continueWithGoogle')}
-              onPress={() => promptGoogle()}
-              isLoading={isGoogleLoading}
-            />
+            {googleEnabled ? (
+              <GoogleSignupButton onError={(message) => setError(message)} />
+            ) : (
+              <Text style={[styles.googleUnavailableText, { color: colors.textSecondary }]}>
+                {t('auth.googleUnavailable')}
+              </Text>
+            )}
             {Platform.OS === 'ios' ? (
               <SocialButton
                 label={t('auth.continueWithApple')}
@@ -126,6 +123,19 @@ export function SignUpScreen({ navigation, route }: Props) {
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
+  );
+}
+
+function GoogleSignupButton({ onError }: { onError: (message: string) => void }) {
+  const { t } = useTranslation();
+  const { promptAsync, isLoading } = useGoogleSignIn(undefined, (err) => onError(err.message));
+
+  return (
+    <SocialButton
+      label={t('auth.continueWithGoogle')}
+      onPress={() => promptAsync()}
+      isLoading={isLoading}
+    />
   );
 }
 
@@ -167,6 +177,12 @@ const styles = StyleSheet.create({
   },
   dividerText: {
     fontSize: 12,
+  },
+  googleUnavailableText: {
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: -spacing.sm,
   },
   switchText: {
     textAlign: 'center',

@@ -1,3 +1,21 @@
+export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
+export interface UserMealEntry {
+  id: string;
+  name: string;
+  brand?: string | null;
+  mealType: MealType;
+  calories: number;
+  proteinGrams: number;
+  fatGrams: number;
+  carbsGrams: number;
+  grams: number;
+  createdAt: string;
+  source: 'open_food_facts' | 'premade';
+  productId?: string | null;
+  imageUrl?: string | null;
+}
+
 export interface UserAccountDoc {
   uid: string;
   nickname: string;
@@ -38,17 +56,7 @@ export interface UserDayDoc {
     fatGrams: number;
     carbsGrams: number;
   };
-  meals: {
-    id: string;
-    name: string;
-    mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack';
-    calories: number;
-    proteinGrams: number;
-    fatGrams: number;
-    carbsGrams: number;
-    grams: number;
-    createdAt: string;
-  }[];
+  meals: UserMealEntry[];
   water_ml: number;
 }
 

@@ -258,20 +258,25 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 
 **Goal**: User can search foods by name, view nutrition, log a meal into the current day.
 
-- [ ] 🧪 `services/openFoodFacts.ts` — direct client calls, typed responses, graceful null-nutrition handling
+- [x] 🧪 `services/openFoodFacts.ts` — direct client calls, typed responses, graceful null-nutrition handling
   - `searchFoods(query)` → `GET https://world.openfoodfacts.org/cgi/search.pl?search_terms={q}&search_simple=1&action=process&json=1&page_size=25`
   - `getProduct(id)` → `GET https://world.openfoodfacts.org/api/v2/product/{id}.json`
   - Normalizer that maps `nutriments['energy-kcal_100g']`, `proteins_100g`, `fat_100g`, `carbohydrates_100g` → internal shape; marks items with missing nutrition as non-selectable
-- [ ] 🎨 Add Meal modal: pick Breakfast / Lunch / Dinner / Snack
-- [ ] 🎨 Add Meal source picker: Barcode / Search / Premade dish
-- [ ] 🎨 `SearchFoodScreen` — debounced search (300 ms), list results, show product name + brand + image, flag products missing nutrition
-- [ ] 🎨 `FoodDetailScreen` — portion grams adjuster, live macro preview (per 100 g → scaled), "Add" button
-- [ ] Writes meal to `days/{today}.meals`, updates totals transactionally
-- [ ] Dashboard recomputes via live listener
-- [ ] User-Agent header on all OFF requests (`GoFit/1.0 (contact@gofit.app)`) — required by OFF terms
-- [ ] Checkpoint commit
+- [x] 🎨 Add Meal modal: pick Breakfast / Lunch / Dinner / Snack
+- [x] 🎨 Add Meal source picker: Barcode / Search / Premade dish
+- [x] 🎨 `SearchFoodScreen` — debounced search (300 ms), list results, show product name + brand + image, flag products missing nutrition
+- [x] 🎨 `FoodDetailScreen` — portion grams adjuster, live macro preview (per 100 g → scaled), "Add" button
+- [x] Writes meal to `days/{today}.meals`, updates totals transactionally
+- [x] Dashboard recomputes via live listener
+- [x] User-Agent header on all OFF requests (`GoFit/1.0 (contact@gofit.app)`) — required by OFF terms
+- [x] Checkpoint commit
 
 **Stop point**: Real Open Food Facts search returns foods; one meal logged end-to-end.
+
+> **Handoff — Session 7 complete.**
+> Finished items 1–9. Branch: `main`.
+> Next session starts at **Session 8 — Add Meal: Barcode scanner + Premade dishes 🎨**.
+> Known discovered issues: calorie target not loading on Dashboard (donut empty), food search error messaging misleading — see Discovered issues section.
 
 ---
 
@@ -430,3 +435,6 @@ firestore.indexes.json
 ## Discovered issues
 
 _Side quests found during implementation go here. Format: `[ ] <issue> — found in Session N`. Do not fix inline; stop and ask the user._
+
+- [ ] Calorie target goal not loaded on Dashboard: goal label shows nothing AND CaloriesDonut does not fill (no denominator for % calc) — likely profile/goals not being read from Firestore after onboarding — found in Session 7
+- [ ] Food search error handling misleading: shows "No internet connection" for any failure (API error, no results, etc.); needs proper error classification and empty-state for no-match — found in Session 7

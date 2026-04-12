@@ -16,8 +16,8 @@ import { TextField } from '../../components/TextField';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { SocialButton } from '../../components/SocialButton';
 import { Screen } from '../../components/Screen';
-import { signInEmail } from '../../services/auth';
-import { useGoogleSignIn } from '../../hooks/useGoogleSignIn';
+import { getUserProfile, requiresEmailVerification, signInEmail } from '../../services/auth';
+import { isGoogleSignInConfigured, useGoogleSignIn } from '../../hooks/useGoogleSignIn';
 import type { AuthStackParamList } from '../../navigation/AuthStack';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
@@ -30,19 +30,30 @@ export function LoginScreen({ navigation }: Props) {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-
-  const { promptAsync: promptGoogle, isLoading: isGoogleLoading } = useGoogleSignIn(
-    undefined,
-    (err) => setError(err.message),
-  );
+  const googleEnabled = isGoogleSignInConfigured();
 
   async function handleLogin() {
-    if (!email || !password) return;
+    if (!email.trim() || !password) {
+      setError(t('auth.loginMissingFields'));
+      return;
+    }
+
     setError('');
     setIsLoading(true);
     try {
-      await signInEmail(email.trim(), password);
-      // Auth state listener in RootNavigator handles the redirect
+      const nextUser = await signInEmail(email.trim(), password);
+
+      if (requiresEmailVerification(nextUser)) {
+        navigation.replace('VerifyEmailGate', { email: nextUser.email ?? email.trim() });
+        return;
+      }
+
+      const existingProfile = await getUserProfile(nextUser.uid);
+
+      if (!existingProfile) {
+        navigation.replace('NicknamePrompt');
+        return;
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t('auth.errorGeneric'));
     } finally {
@@ -94,12 +105,7 @@ export function LoginScreen({ navigation }: Props) {
               <Text style={{ color: colors.primary }}>{t('auth.forgotPassword')}</Text>
             </TouchableOpacity>
 
-            <PrimaryButton
-              label={t('auth.login')}
-              onPress={handleLogin}
-              isLoading={isLoading}
-              disabled={!email || !password}
-            />
+            <PrimaryButton label={t('auth.login')} onPress={handleLogin} isLoading={isLoading} />
 
             <View style={styles.dividerRow}>
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
@@ -107,11 +113,13 @@ export function LoginScreen({ navigation }: Props) {
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
             </View>
 
-            <SocialButton
-              label={t('auth.continueWithGoogle')}
-              onPress={() => promptGoogle()}
-              isLoading={isGoogleLoading}
-            />
+            {googleEnabled ? (
+              <GoogleLoginButton onError={(message) => setError(message)} />
+            ) : (
+              <Text style={[styles.googleUnavailableText, { color: colors.textSecondary }]}>
+                {t('auth.googleUnavailable')}
+              </Text>
+            )}
             {Platform.OS === 'ios' ? (
               <SocialButton
                 label={t('auth.continueWithApple')}
@@ -129,6 +137,19 @@ export function LoginScreen({ navigation }: Props) {
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
+  );
+}
+
+function GoogleLoginButton({ onError }: { onError: (message: string) => void }) {
+  const { t } = useTranslation();
+  const { promptAsync, isLoading } = useGoogleSignIn(undefined, (err) => onError(err.message));
+
+  return (
+    <SocialButton
+      label={t('auth.continueWithGoogle')}
+      onPress={() => promptAsync()}
+      isLoading={isLoading}
+    />
   );
 }
 
@@ -177,6 +198,12 @@ const styles = StyleSheet.create({
   },
   dividerText: {
     fontSize: 12,
+  },
+  googleUnavailableText: {
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: -spacing.sm,
   },
   switchText: {
     textAlign: 'center',

@@ -1,13 +1,19 @@
 import React from 'react';
 import { render } from '@testing-library/react-native';
+import { View } from 'react-native';
+import AsyncStorageMock from '@react-native-async-storage/async-storage/jest/async-storage-mock';
 import App from '../App';
+
+const MockView = View;
+const mockAsyncStorage = AsyncStorageMock;
 
 // Mock safe-area context
 jest.mock('react-native-safe-area-context', () => {
-  const { View } = require('react-native');
   return {
-    SafeAreaProvider: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
-    SafeAreaView: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
+    SafeAreaProvider: ({ children }: { children: React.ReactNode }) => (
+      <MockView>{children}</MockView>
+    ),
+    SafeAreaView: ({ children }: { children: React.ReactNode }) => <MockView>{children}</MockView>,
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
     SafeAreaInsetsContext: {
       Consumer: ({ children }: { children: (v: object) => React.ReactNode }) =>
@@ -28,9 +34,7 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(),
 }));
 
-jest.mock('@react-native-async-storage/async-storage', () =>
-  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
-);
+jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
 
 jest.mock('../src/services/auth', () => ({
   getUserProfile: jest.fn().mockResolvedValue(null),
@@ -70,6 +74,10 @@ jest.mock('../src/services/weather', () => ({
 
 jest.mock('../src/services/dashboard', () => ({
   ensureTodayDayDoc: jest.fn(),
+}));
+
+jest.mock('../src/services/dayMeals', () => ({
+  addMealToDay: jest.fn(),
 }));
 
 describe('App', () => {

@@ -1,0 +1,123 @@
+import {
+  getProduct,
+  normalizeOpenFoodFactsProduct,
+  openFoodFactsClient,
+  searchFoods,
+} from '../openFoodFacts';
+
+describe('openFoodFacts', () => {
+  const fetchMock = jest.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  it('normalizes complete nutrition into a selectable item', () => {
+    expect(
+      normalizeOpenFoodFactsProduct({
+        code: '123',
+        product_name: 'Greek Yogurt',
+        brands: 'GoFit',
+        nutriments: {
+          'energy-kcal_100g': 97,
+          proteins_100g: 9.8,
+          fat_100g: 4.2,
+          carbohydrates_100g: 3.9,
+        },
+      }),
+    ).toEqual({
+      id: '123',
+      name: 'Greek Yogurt',
+      brand: 'GoFit',
+      imageUrl: null,
+      nutritionPer100g: {
+        calories: 97,
+        proteinGrams: 9.8,
+        fatGrams: 4.2,
+        carbsGrams: 3.9,
+      },
+      isSelectable: true,
+    });
+  });
+
+  it('marks products with missing nutrition as non-selectable', () => {
+    expect(
+      normalizeOpenFoodFactsProduct({
+        code: '124',
+        product_name: 'Mystery Bar',
+        nutriments: {
+          'energy-kcal_100g': 210,
+          proteins_100g: 7,
+        },
+      }),
+    ).toEqual({
+      id: '124',
+      name: 'Mystery Bar',
+      brand: null,
+      imageUrl: null,
+      nutritionPer100g: null,
+      isSelectable: false,
+    });
+  });
+
+  it('searches foods with the required user agent header', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        products: [
+          {
+            code: 'abc',
+            product_name: 'Chicken Breast',
+            brands: 'Farm',
+            image_front_small_url: 'https://example.com/chicken.jpg',
+            nutriments: {
+              'energy-kcal_100g': 165,
+              proteins_100g: 31,
+              fat_100g: 3.6,
+              carbohydrates_100g: 0,
+            },
+          },
+        ],
+      }),
+    });
+
+    await expect(searchFoods('chicken')).resolves.toEqual([
+      {
+        id: 'abc',
+        name: 'Chicken Breast',
+        brand: 'Farm',
+        imageUrl: 'https://example.com/chicken.jpg',
+        nutritionPer100g: {
+          calories: 165,
+          proteinGrams: 31,
+          fatGrams: 3.6,
+          carbsGrams: 0,
+        },
+        isSelectable: true,
+      },
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/cgi/search.pl?'),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'User-Agent': openFoodFactsClient.userAgent,
+        }),
+      }),
+    );
+  });
+
+  it('returns null when a product lookup has no usable product payload', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        product: {
+          code: '404',
+        },
+      }),
+    });
+
+    await expect(getProduct('404')).resolves.toBeNull();
+  });
+});

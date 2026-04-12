@@ -1,6 +1,7 @@
 import { initializeApp, getApps } from 'firebase/app';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore } from 'firebase/firestore';
 import Constants from 'expo-constants';
 
 const extra = Constants.expoConfig?.extra ?? {};
@@ -19,8 +20,37 @@ const firebaseConfig = {
 // Prevent re-initialization in hot-reload environments
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 
-export const auth = getAuth(app);
-export const db = getFirestore(app);
+const reactNativeAuth = require('@firebase/auth/dist/rn/index.js') as {
+  initializeAuth: (
+    appInstance: typeof app,
+    deps?: { persistence?: unknown },
+  ) => ReturnType<typeof getAuth>;
+  getReactNativePersistence: (storage: typeof AsyncStorage) => unknown;
+};
+
+function createAuth() {
+  try {
+    return reactNativeAuth.initializeAuth(app, {
+      persistence: reactNativeAuth.getReactNativePersistence(AsyncStorage),
+    });
+  } catch {
+    return getAuth(app);
+  }
+}
+
+function createFirestore() {
+  try {
+    return initializeFirestore(app, {
+      experimentalAutoDetectLongPolling: true,
+      useFetchStreams: false,
+    } as Parameters<typeof initializeFirestore>[1] & { useFetchStreams: boolean });
+  } catch {
+    return getFirestore(app);
+  }
+}
+
+export const auth = createAuth();
+export const db = createFirestore();
 export const firestoreRegion = FIREBASE_REGION;
 
 export default app;

@@ -41,6 +41,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     firebaseMessagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
     firebaseAppId: process.env.FIREBASE_APP_ID,
     googleWebClientId: process.env.GOOGLE_WEB_CLIENT_ID,
+    googleAndroidClientId: process.env.GOOGLE_ANDROID_CLIENT_ID,
+    googleIosClientId: process.env.GOOGLE_IOS_CLIENT_ID,
     weatherFunctionUrl: process.env.WEATHER_FUNCTION_URL,
   },
 });

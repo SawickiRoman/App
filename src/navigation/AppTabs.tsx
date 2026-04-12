@@ -7,6 +7,7 @@ import { Screen } from '../components/Screen';
 import { useTranslation } from '../i18n';
 import { signOutSession } from '../services/auth';
 import { useTheme } from '../theme';
+import { AddMealStack } from './AddMealStack';
 import { DashboardStack } from './DashboardStack';
 
 export type AppTabsParamList = {
@@ -16,24 +17,6 @@ export type AppTabsParamList = {
 };
 
 const Tab = createBottomTabNavigator<AppTabsParamList>();
-
-function AddMealPlaceholderScreen() {
-  const { colors } = useTheme();
-  const { t } = useTranslation();
-
-  return (
-    <Screen>
-      <View style={styles.placeholder}>
-        <Text style={[styles.placeholderTitle, { color: colors.textPrimary }]}>
-          {t('meal.addMeal')}
-        </Text>
-        <Text style={[styles.placeholderBody, { color: colors.textSecondary }]}>
-          {t('meal.sessionPending')}
-        </Text>
-      </View>
-    </Screen>
-  );
-}
 
 function MoreScreen() {
   const { colors } = useTheme();
@@ -66,7 +49,7 @@ export function AppTabs() {
       />
       <Tab.Screen
         name="Add"
-        component={AddMealPlaceholderScreen}
+        component={AddMealStack}
         options={{ tabBarLabel: t('meal.addMeal') }}
       />
       <Tab.Screen name="More" component={MoreScreen} options={{ tabBarLabel: t('more.title') }} />
