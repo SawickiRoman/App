@@ -236,14 +236,14 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 
 **Goal**: Main screen the user lands on: charts, calendar strip, bottom tabs, center FAB.
 
-- [ ] 🎨 Bottom tab bar with center FAB for "Add Meal" (custom tab bar component)
-- [ ] 🎨 `<CaloriesDonut>` — SVG donut showing eaten / target, tap → day meal log
-- [ ] 🎨 `<MacrosHalfPie>` — three-segment half pie (P/F/C), tap → macro breakdown screen
-- [ ] 🎨 `<WaterBar>` — horizontal white bar filling with blue bubbles based on `water_ml / goal`
-- [ ] 🎨 `<WeekStrip>` — 7-day strip, configurable start day (default Sunday), today highlighted, each day pressable
-- [ ] Live-binds to `users/{uid}/days/{today}` via Firestore listener
-- [ ] 🎨 Empty / loading / error states
-- [ ] 🎨 Macro breakdown detail screen
+- [x] 🎨 Bottom tab bar with center FAB for "Add Meal" (custom tab bar component)
+- [x] 🎨 `<CaloriesDonut>` — SVG donut showing eaten / target, tap → day meal log
+- [x] 🎨 `<MacrosHalfPie>` — three-segment half pie (P/F/C), tap → macro breakdown screen
+- [x] 🎨 `<WaterBar>` — horizontal white bar filling with blue bubbles based on `water_ml / goal`
+- [x] 🎨 `<WeekStrip>` — 7-day strip, configurable start day (default Sunday), today highlighted, each day pressable
+- [x] Live-binds to `users/{uid}/days/{today}` via Firestore listener
+- [x] 🎨 Empty / loading / error states
+- [x] 🎨 Macro breakdown detail screen
 - [ ] Checkpoint commit
 
 **Stop point**: Dashboard renders with seeded data; taps route correctly.
