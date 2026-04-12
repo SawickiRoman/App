@@ -200,7 +200,7 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 **Stop point**: `npm test` green, ≥ 25 focused unit tests.
 
 > **Handoff — Session 4 complete.**
-> Finished items 1–8. Commit: pending. Branch: `main`.
+> Finished items 1–8. Commit: `6e1b8bd`. Branch: `main`.
 > Next session starts at **Session 5 — Firestore schema, Location, Weather proxy**.
 
 ---
