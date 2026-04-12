@@ -145,12 +145,12 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 - [x] Firestore `users/{uid}` doc: `{nickname, email, createdAt, onboardingComplete: false}`
 - [x] Firestore security rules v1: user can only read/write own doc
 - [x] 🍏 Apple button component exists but `hidden={Platform.OS !== 'ios'}`
-- [ ] Checkpoint commit
+- [x] Checkpoint commit: `feat(auth): complete session 2 firebase authentication`
 
 **Stop point**: Can create account, receive verification email, sign in, sign out.
 
 > **Handoff — Session 2 complete.**
-> Finished items 1–11. Commit: pending. Branch: `main`.
+> Finished items 1–11. Commit: `37baa5c`. Branch: `main`.
 > Next session starts at **Session 3 — Onboarding questionnaire 🎨**.
 
 ---
