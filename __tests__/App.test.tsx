@@ -80,6 +80,21 @@ jest.mock('../src/services/dayMeals', () => ({
   addMealToDay: jest.fn(),
 }));
 
+jest.mock('../src/services/premadeDishes', () => ({
+  calculatePremadeDishTotals: jest.fn(() => ({
+    grams: 0,
+    calories: 0,
+    proteinGrams: 0,
+    fatGrams: 0,
+    carbsGrams: 0,
+  })),
+  deletePremadeDish: jest.fn(),
+  getPremadeDishesWithCache: jest.fn().mockResolvedValue([]),
+  invalidatePremadeDishesCache: jest.fn(),
+  refreshPremadeDishesCache: jest.fn().mockResolvedValue([]),
+  savePremadeDish: jest.fn(),
+}));
+
 describe('App', () => {
   it('renders without crashing', () => {
     const { toJSON } = render(<App />);

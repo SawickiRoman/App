@@ -38,11 +38,15 @@ export function FoodDetailScreen({ navigation, route }: Props) {
     route.params.initialFood ?? null,
   );
   const [grams, setGrams] = React.useState('100');
-  const [isLoading, setIsLoading] = React.useState(!route.params.initialFood);
+  const [isLoading, setIsLoading] = React.useState(
+    !route.params.skipLookup && !route.params.initialFood,
+  );
   const [isSaving, setIsSaving] = React.useState(false);
 
   React.useEffect(() => {
-    if (route.params.initialFood) {
+    if (route.params.skipLookup || route.params.initialFood) {
+      setFood(route.params.initialFood ?? null);
+      setIsLoading(false);
       return;
     }
 
@@ -64,7 +68,7 @@ export function FoodDetailScreen({ navigation, route }: Props) {
     return () => {
       isActive = false;
     };
-  }, [route.params.initialFood, route.params.productId]);
+  }, [route.params.initialFood, route.params.productId, route.params.skipLookup]);
 
   const parsedGrams = Math.max(1, Number(grams) || 0);
   const scaled = food ? getScaledValues(food, parsedGrams) : null;

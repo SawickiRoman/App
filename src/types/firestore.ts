@@ -60,14 +60,36 @@ export interface UserDayDoc {
   water_ml: number;
 }
 
-export interface PremadeDishDoc {
+export interface PremadeDishIngredient {
+  id: string;
+  source: 'open_food_facts' | 'manual';
   name: string;
-  servings: number;
+  brand?: string | null;
+  imageUrl?: string | null;
+  productId?: string | null;
+  grams: number;
+  nutritionPer100g: {
+    calories: number;
+    proteinGrams: number;
+    fatGrams: number;
+    carbsGrams: number;
+  };
+}
+
+export interface PremadeDishTotals {
+  grams: number;
   calories: number;
   proteinGrams: number;
   fatGrams: number;
   carbsGrams: number;
+}
+
+export interface PremadeDishDoc {
+  name: string;
+  ingredients: PremadeDishIngredient[];
+  totals: PremadeDishTotals;
   createdAt: unknown;
+  updatedAt: unknown;
 }
 
 export interface UserSettingsDoc {

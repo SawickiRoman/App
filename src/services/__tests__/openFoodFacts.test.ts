@@ -1,4 +1,5 @@
 import {
+  getByBarcode,
   getProduct,
   normalizeOpenFoodFactsProduct,
   openFoodFactsClient,
@@ -119,5 +120,59 @@ describe('openFoodFacts', () => {
     });
 
     await expect(getProduct('404')).resolves.toBeNull();
+  });
+
+  it('looks up a product by barcode using the api v0 endpoint', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: 1,
+        product: {
+          code: '5901234123457',
+          product_name: 'Protein Bar',
+          brands: 'GoFit',
+          nutriments: {
+            'energy-kcal_100g': 380,
+            proteins_100g: 24,
+            fat_100g: 11,
+            carbohydrates_100g: 41,
+          },
+        },
+      }),
+    });
+
+    await expect(getByBarcode('5901234123457')).resolves.toEqual({
+      id: '5901234123457',
+      name: 'Protein Bar',
+      brand: 'GoFit',
+      imageUrl: null,
+      nutritionPer100g: {
+        calories: 380,
+        proteinGrams: 24,
+        fatGrams: 11,
+        carbsGrams: 41,
+      },
+      isSelectable: true,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v0/product/5901234123457.json'),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          'User-Agent': openFoodFactsClient.userAgent,
+        }),
+      }),
+    );
+  });
+
+  it('returns null when the barcode endpoint reports no match', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        status: 0,
+      }),
+    });
+
+    await expect(getByBarcode('0000')).resolves.toBeNull();
   });
 });

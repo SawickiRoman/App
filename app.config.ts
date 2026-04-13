@@ -32,7 +32,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: {
     favicon: './assets/favicon.png',
   },
-  plugins: ['expo-localization', 'expo-secure-store', 'expo-location'],
+  plugins: [
+    'expo-localization',
+    'expo-secure-store',
+    'expo-location',
+    [
+      'expo-camera',
+      {
+        cameraPermission: 'Allow GoFit to scan food barcodes for meal logging.',
+        recordAudioAndroid: false,
+      },
+    ],
+  ],
   extra: {
     firebaseApiKey: process.env.FIREBASE_API_KEY,
     firebaseAuthDomain: process.env.FIREBASE_AUTH_DOMAIN,

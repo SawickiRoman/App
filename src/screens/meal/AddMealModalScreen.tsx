@@ -11,10 +11,10 @@ import { radius, spacing } from '../../theme/tokens';
 type Props = NativeStackScreenProps<AddMealStackParamList, 'AddMealModal'>;
 
 const mealTypes: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
-const sourceOptions: { key: 'search' | 'barcode' | 'premade'; enabled: boolean }[] = [
-  { key: 'search', enabled: true },
-  { key: 'barcode', enabled: false },
-  { key: 'premade', enabled: false },
+const sourceOptions: { key: 'search' | 'barcode' | 'premade' }[] = [
+  { key: 'search' },
+  { key: 'barcode' },
+  { key: 'premade' },
 ];
 
 export function AddMealModalScreen({ navigation }: Props) {
@@ -69,18 +69,24 @@ export function AddMealModalScreen({ navigation }: Props) {
               <Pressable
                 key={source.key}
                 accessibilityRole="button"
-                disabled={!source.enabled}
                 onPress={() => {
                   if (source.key === 'search') {
                     navigation.navigate('SearchFood', { mealType: selectedMealType });
+                    return;
                   }
+
+                  if (source.key === 'barcode') {
+                    navigation.navigate('BarcodeScan', { mealType: selectedMealType });
+                    return;
+                  }
+
+                  navigation.navigate('PremadeList', { mealType: selectedMealType });
                 }}
                 style={[
                   styles.sourceCard,
                   {
                     backgroundColor: colors.surface,
                     borderColor: colors.border,
-                    opacity: source.enabled ? 1 : 0.55,
                   },
                 ]}
               >
@@ -89,7 +95,13 @@ export function AddMealModalScreen({ navigation }: Props) {
                     {t(`meal.${source.key}`)}
                   </Text>
                   <Text style={[styles.sourceBody, { color: colors.textSecondary }]}>
-                    {source.enabled ? t('meal.searchReady') : t('meal.session8Pending')}
+                    {t(
+                      source.key === 'search'
+                        ? 'meal.searchReady'
+                        : source.key === 'barcode'
+                          ? 'meal.barcodeReady'
+                          : 'meal.premadeReady',
+                    )}
                   </Text>
                 </View>
                 <Text style={[styles.sourceArrow, { color: colors.primary }]}>+</Text>

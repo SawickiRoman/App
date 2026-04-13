@@ -1,22 +1,38 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { OpenFoodFactsFood } from '../services/openFoodFacts';
+import type { PremadeDishRecord } from '../services/premadeDishes';
 import type { MealType } from '../types/firestore';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { AddMealModalScreen } from '../screens/meal/AddMealModalScreen';
+import { BarcodeScanScreen } from '../screens/meal/BarcodeScanScreen';
 import { SearchFoodScreen } from '../screens/meal/SearchFoodScreen';
 import { FoodDetailScreen } from '../screens/meal/FoodDetailScreen';
+import { PremadeListScreen } from '../screens/meal/PremadeListScreen';
+import { PremadeEditorScreen } from '../screens/meal/PremadeEditorScreen';
 
 export type AddMealStackParamList = {
   AddMealModal: undefined;
   SearchFood: {
     mealType: MealType;
   };
+  BarcodeScan: {
+    mealType: MealType;
+  };
+  PremadeList: {
+    mealType: MealType;
+  };
+  PremadeEditor:
+    | {
+        dish?: PremadeDishRecord;
+      }
+    | undefined;
   FoodDetail: {
     mealType: MealType;
     productId: string;
-    initialFood?: OpenFoodFactsFood;
+    initialFood?: OpenFoodFactsFood | null;
+    skipLookup?: boolean;
   };
 };
 
@@ -52,6 +68,23 @@ export function AddMealStack() {
         name="SearchFood"
         component={SearchFoodScreen}
         options={{ title: t('meal.search') }}
+      />
+      <Stack.Screen
+        name="BarcodeScan"
+        component={BarcodeScanScreen}
+        options={{ title: t('meal.barcode') }}
+      />
+      <Stack.Screen
+        name="PremadeList"
+        component={PremadeListScreen}
+        options={{ title: t('meal.premade') }}
+      />
+      <Stack.Screen
+        name="PremadeEditor"
+        component={PremadeEditorScreen}
+        options={({ route }) => ({
+          title: route.params?.dish ? t('meal.editPremade') : t('meal.createPremade'),
+        })}
       />
       <Stack.Screen
         name="FoodDetail"

@@ -30,6 +30,11 @@ interface OpenFoodFactsProductResponse {
   product?: OpenFoodFactsProduct;
 }
 
+interface OpenFoodFactsBarcodeResponse {
+  status?: number;
+  product?: OpenFoodFactsProduct;
+}
+
 export interface FoodNutritionPer100g {
   calories: number;
   proteinGrams: number;
@@ -167,9 +172,28 @@ export async function getProduct(id: string): Promise<OpenFoodFactsFood | null> 
   return normalizeOpenFoodFactsProduct(response.product);
 }
 
+export async function getByBarcode(barcode: string): Promise<OpenFoodFactsFood | null> {
+  const normalizedBarcode = barcode.trim();
+
+  if (!normalizedBarcode) {
+    return null;
+  }
+
+  const response = await fetchOpenFoodFacts<OpenFoodFactsBarcodeResponse>(
+    `/api/v0/product/${encodeURIComponent(normalizedBarcode)}.json`,
+  );
+
+  if (response.status === 0) {
+    return null;
+  }
+
+  return normalizeOpenFoodFactsProduct(response.product);
+}
+
 export const openFoodFactsClient = {
   searchFoods,
   getProduct,
+  getByBarcode,
   normalizeOpenFoodFactsProduct,
   userAgent: OPEN_FOOD_FACTS_USER_AGENT,
 };
