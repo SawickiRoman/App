@@ -297,7 +297,7 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 **Stop point**: All three add-meal paths functional.
 
 > **Handoff — Session 8 complete.**
-> All Session 8 items are implemented. Emulator verification confirmed the updated Add Meal source picker, barcode scanner permission flow and mounted scanner surface, plus premade list/editor rendering. Focused tests now cover barcode lookup, premade CRUD/cache invalidation, and premade-to-day logging, closing the remaining functional gap left by unreliable emulator camera injection and form-tap automation. Branch: `main`. Commit: pending.
+> All Session 8 items are implemented. Emulator verification confirmed the updated Add Meal source picker, barcode scanner permission flow and mounted scanner surface, plus premade list/editor rendering. Focused tests now cover barcode lookup, premade CRUD/cache invalidation, and premade-to-day logging, closing the remaining functional gap left by unreliable emulator camera injection and form-tap automation. Branch: `main`. Commit: `f9938c7`.
 
 ---
 
@@ -305,16 +305,19 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 
 **Goal**: Tap a day → detailed report screen. Water reminders scheduling.
 
-- [ ] 🎨 `DayReportScreen` (pushed): calories total, macro breakdown, meal list grouped by type, each meal expandable
-- [ ] 🎨 Alternative calendar visual: day name + vertical bar filled by calories (per expanded-features spec) — toggle or always-on TBD in Session 6 review
-- [ ] `expo-notifications` setup, permission flow
-- [ ] 🎨 Water reminder onboarding prompt: frequency picker (every N min/hours) + quiet-hours picker (e.g., 22:00–08:00)
-- [ ] Scheduler service: cancel + reschedule on settings change; respects quiet hours
-- [ ] Settings write to `users/{uid}/settings/prefs`
-- [ ] 🍏 `expo-notifications` works on both OS — no platform branching needed
+- [x] 🎨 `DayReportScreen` (pushed): calories total, macro breakdown, meal list grouped by type, each meal expandable
+- [x] 🎨 Alternative calendar visual: day name + vertical bar filled by calories (per expanded-features spec) — implemented as always-on in the dashboard week strip
+- [x] `expo-notifications` setup, permission flow
+- [x] 🎨 Water reminder onboarding prompt: frequency picker (every N min/hours) + quiet-hours picker (e.g., 22:00–08:00)
+- [x] Scheduler service: cancel + reschedule on settings change; respects quiet hours
+- [x] Settings write to `users/{uid}/settings/prefs`
+- [x] 🍏 `expo-notifications` works on both OS — no platform branching needed
 - [ ] Checkpoint commit
 
 **Stop point**: Day report opens; water notifications fire on time, silent in quiet hours.
+
+> **Handoff — Session 9 implementation complete, checkpoint commit pending.**
+> Finished items 1–7. Stopped at item 8 because no checkpoint commit was created in this session. Next session starts at **Session 9 checkpoint commit** or proceeds to **Session 10** after committing. Branch: `main`. Commit: pending.
 
 ---
 
