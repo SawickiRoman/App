@@ -2,7 +2,7 @@ import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useTranslation } from '../i18n';
 import { DashboardScreen } from '../screens/dashboard/DashboardScreen';
-import { DayMealsScreen } from '../screens/dashboard/DayMealsScreen';
+import { DayReportScreen } from '../screens/dashboard/DayReportScreen';
 import { MacroDetailScreen } from '../screens/dashboard/MacroDetailScreen';
 import { useTheme } from '../theme';
 
@@ -14,7 +14,7 @@ export type DashboardStackParamList = {
     carbsGrams: number;
     calorieTarget: number;
   };
-  DayMeals:
+  DayReport:
     | {
         dateKey?: string;
       }
@@ -55,9 +55,9 @@ export function DashboardStack() {
         options={{ title: t('dashboard.macroBreakdown') }}
       />
       <Stack.Screen
-        name="DayMeals"
-        component={DayMealsScreen}
-        options={{ title: t('dashboard.dayLog') }}
+        name="DayReport"
+        component={DayReportScreen}
+        options={{ title: t('dashboard.dayReport') }}
       />
     </Stack.Navigator>
   );

@@ -9,6 +9,7 @@ import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { useAuthStore } from '../store/authStore';
 import { getUserProfile, onAuthChange, requiresEmailVerification } from '../services/auth';
+import { configureNotificationsAsync } from '../services/notifications';
 import { getCurrentProfileWithCache } from '../services/profile';
 import { getSettingsWithCache } from '../services/settings';
 
@@ -51,6 +52,10 @@ export function RootNavigator() {
     setSettings,
     setHydrating,
   } = useAuthStore();
+
+  React.useEffect(() => {
+    void configureNotificationsAsync();
+  }, []);
 
   React.useEffect(() => {
     let isActive = true;

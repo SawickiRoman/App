@@ -10,7 +10,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
 
-type Props = NativeStackScreenProps<DashboardStackParamList, 'DayMeals'>;
+type Props = NativeStackScreenProps<DashboardStackParamList, 'DayReport'>;
 
 export function DayMealsScreen({ route }: Props) {
   const { colors } = useTheme();

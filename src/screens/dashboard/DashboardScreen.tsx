@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { format } from 'date-fns';
+import { addDays, format, startOfWeek } from 'date-fns';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CaloriesDonut } from '../../components/CaloriesDonut';
 import { MacrosHalfPie } from '../../components/MacrosHalfPie';
@@ -12,8 +12,10 @@ import type { DashboardStackParamList } from '../../navigation/DashboardStack';
 import {
   ensureTodayDayDoc,
   getEmptyDayDoc,
+  subscribeToWeekDaySummaries,
   subscribeToDayDoc,
   type DayListenerState,
+  type WeekDaySummary,
 } from '../../services/dashboard';
 import { requestCurrentLocation } from '../../services/location';
 import { updateWeatherAdjustment } from '../../services/profile';
@@ -37,11 +39,19 @@ export function DashboardScreen({ navigation }: Props) {
     status: 'loading',
     data: getEmptyDayDoc(format(new Date(), 'yyyy-MM-dd')),
   });
+  const [weekSummaries, setWeekSummaries] = React.useState<WeekDaySummary[]>([]);
 
   const todayKey = format(new Date(), 'yyyy-MM-dd');
   const dateKey = format(selectedDate, 'yyyy-MM-dd');
   const waterGoal = currentProfile?.goals.waterMl ?? 0;
   const caloriesTarget = currentProfile?.goals.calories ?? 0;
+  const weekStart = settings?.weekStart ?? 'sunday';
+  const weekBase = React.useMemo(
+    () => startOfWeek(selectedDate, { weekStartsOn: weekStart === 'monday' ? 1 : 0 }),
+    [selectedDate, weekStart],
+  );
+  const weekStartKey = format(weekBase, 'yyyy-MM-dd');
+  const weekEndKey = format(addDays(weekBase, 6), 'yyyy-MM-dd');
 
   React.useEffect(() => {
     let isMounted = true;
@@ -122,6 +132,21 @@ export function DashboardScreen({ navigation }: Props) {
     return unsubscribe;
   }, [dateKey, todayKey, user?.uid]);
 
+  React.useEffect(() => {
+    if (!user?.uid) {
+      setWeekSummaries([]);
+      return;
+    }
+
+    const unsubscribe = subscribeToWeekDaySummaries(
+      user.uid,
+      weekStartKey,
+      weekEndKey,
+      setWeekSummaries,
+    );
+    return unsubscribe;
+  }, [user?.uid, weekEndKey, weekStartKey]);
+
   const renderContent = () => {
     if (dayState.status === 'loading') {
       return (
@@ -183,7 +208,7 @@ export function DashboardScreen({ navigation }: Props) {
         <CaloriesDonut
           eaten={day.totals.calories}
           target={caloriesTarget}
-          onPress={() => navigation.navigate('DayMeals', { dateKey })}
+          onPress={() => navigation.navigate('DayReport', { dateKey })}
         />
 
         <MacrosHalfPie
@@ -222,7 +247,7 @@ export function DashboardScreen({ navigation }: Props) {
           </View>
           <Pressable
             accessibilityRole="button"
-            onPress={() => navigation.navigate('DayMeals', { dateKey })}
+            onPress={() => navigation.navigate('DayReport', { dateKey })}
             style={[
               styles.logButton,
               { backgroundColor: colors.surface, borderColor: colors.border },
@@ -236,8 +261,13 @@ export function DashboardScreen({ navigation }: Props) {
 
         <WeekStrip
           selectedDate={selectedDate}
-          weekStart={settings?.weekStart ?? 'sunday'}
-          onSelectDate={setSelectedDate}
+          weekStart={weekStart}
+          calorieTarget={caloriesTarget}
+          daySummaries={weekSummaries}
+          onSelectDate={(nextDate) => {
+            setSelectedDate(nextDate);
+            navigation.navigate('DayReport', { dateKey: format(nextDate, 'yyyy-MM-dd') });
+          }}
         />
 
         {bannerMessage ? (

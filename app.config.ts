@@ -37,6 +37,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-secure-store',
     'expo-location',
     [
+      'expo-notifications',
+      {
+        icon: './assets/adaptive-icon.png',
+        color: '#0EA5E9',
+      },
+    ],
+    [
       'expo-camera',
       {
         cameraPermission: 'Allow GoFit to scan food barcodes for meal logging.',

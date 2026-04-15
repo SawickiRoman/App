@@ -312,12 +312,12 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 - [x] Scheduler service: cancel + reschedule on settings change; respects quiet hours
 - [x] Settings write to `users/{uid}/settings/prefs`
 - [x] 🍏 `expo-notifications` works on both OS — no platform branching needed
-- [ ] Checkpoint commit
+- [x] Checkpoint commit
 
 **Stop point**: Day report opens; water notifications fire on time, silent in quiet hours.
 
-> **Handoff — Session 9 implementation complete, checkpoint commit pending.**
-> Finished items 1–7. Stopped at item 8 because no checkpoint commit was created in this session. Next session starts at **Session 9 checkpoint commit** or proceeds to **Session 10** after committing. Branch: `main`. Commit: pending.
+> **Handoff — Session 9 checkpoint committed.**
+> Finished items 1–8. Remaining full reminder smoke verification is tracked in the manual checklist at the end of this file; if it passes, continue to **Session 10 — "More" tab: Settings & Goals 🎨**. Branch: `main`. Commit: pending.
 
 ---
 
@@ -444,3 +444,20 @@ _Side quests found during implementation go here. Format: `[ ] <issue> — found
 
 - [ ] Calorie target goal not loaded on Dashboard: goal label shows nothing AND CaloriesDonut does not fill (no denominator for % calc) — likely profile/goals not being read from Firestore after onboarding — found in Session 7
 - [ ] Food search error handling misleading: shows "No internet connection" for any failure (API error, no results, etc.); needs proper error classification and empty-state for no-match — found in Session 7
+
+## Reminder manual test checklist
+
+_Remaining manual verification for Session 9 reminders. Keep this until reminders are fully smoke-tested on device._
+
+- [ ] Rebuild Android client if needed after adding `expo-notifications` (`npx expo run:android`)
+- [ ] Dashboard day-report flow: tap a day in the week strip and confirm the pushed `Day Report` screen opens with calories, water, macros, grouped meals, and expandable meal cards
+- [ ] Dashboard shortcut flow: tap the donut and `Day Log` button and confirm both route to the same `Day Report` screen for the selected date
+- [ ] Week strip visual: confirm each day shows a vertical calorie bar, today is highlighted, and higher-calorie days render taller fills
+- [ ] More tab reminder entry: confirm the reminder card renders and the setup prompt appears when reminders are disabled
+- [ ] Reminder settings screen: confirm toggle, frequency options, and quiet-hour `HH:MM` inputs render and accept changes
+- [ ] Notification permission flow: enable reminders and save, then confirm the OS permission prompt appears and success/denial states are handled correctly
+- [ ] Settings persistence: save reminder settings, restart the app, reopen `More -> Reminders`, and confirm values persist
+- [ ] Firestore persistence: confirm `users/{uid}/settings/prefs` updates `reminders.enabled`, `reminders.intervalMinutes`, and `reminders.quietHours`
+- [ ] Schedule timing: set a short interval, save just before the next boundary, background the app, and confirm a local notification fires at the next allowed boundary
+- [ ] Quiet-hours suppression: set quiet hours to cover the next boundary, confirm no notification fires, then move quiet hours away and confirm the next allowed boundary fires
+- [ ] Failure notes: if any reminder test fails, record local time saved, interval, quiet hours, permission state, observed behavior, and expected behavior
