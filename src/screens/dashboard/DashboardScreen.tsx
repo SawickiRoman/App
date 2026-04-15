@@ -23,6 +23,7 @@ import { getWeather } from '../../services/weather';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
+import { shouldShowWeighInNudge } from '../../utils/goals';
 
 type Props = NativeStackScreenProps<DashboardStackParamList, 'DashboardHome'>;
 
@@ -52,6 +53,9 @@ export function DashboardScreen({ navigation }: Props) {
   );
   const weekStartKey = format(weekBase, 'yyyy-MM-dd');
   const weekEndKey = format(addDays(weekBase, 6), 'yyyy-MM-dd');
+  const showWeighInNudge = currentProfile
+    ? shouldShowWeighInNudge(currentProfile.lastWeighInAt)
+    : false;
 
   React.useEffect(() => {
     let isMounted = true;
@@ -275,6 +279,16 @@ export function DashboardScreen({ navigation }: Props) {
             style={[styles.banner, { backgroundColor: colors.surface, borderColor: colors.border }]}
           >
             <Text style={[styles.bannerText, { color: colors.textPrimary }]}>{bannerMessage}</Text>
+          </View>
+        ) : null}
+
+        {showWeighInNudge ? (
+          <View
+            style={[styles.banner, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <Text style={[styles.bannerText, { color: colors.textPrimary }]}>
+              {t('dashboard.weighInNudge')}
+            </Text>
           </View>
         ) : null}
 

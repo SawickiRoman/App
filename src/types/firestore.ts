@@ -1,4 +1,20 @@
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+export type GoalDirection = 'lose' | 'maintain' | 'gain';
+
+export interface UserGoalTargets {
+  calories: number;
+  proteinGrams: number;
+  fatGrams: number;
+  carbsGrams: number;
+  waterMl: number;
+}
+
+export interface UserGoalOverrides {
+  calories: number | null;
+  proteinGrams: number | null;
+  fatGrams: number | null;
+  carbsGrams: number | null;
+}
 
 export interface UserMealEntry {
   id: string;
@@ -28,17 +44,16 @@ export interface UserProfileCurrentDoc {
   sex: 'male' | 'female';
   age: number;
   weightKg: number;
+  startingWeightKg?: number;
+  desiredWeightKg?: number;
   heightCm: number;
-  goalDirection: 'lose' | 'maintain' | 'gain';
+  goalDirection: GoalDirection;
   paceKgPerWeek: number;
   activityLevel: 'sedentary' | 'light' | 'moderate' | 'very';
-  goals: {
-    calories: number;
-    proteinGrams: number;
-    fatGrams: number;
-    carbsGrams: number;
-    waterMl: number;
-  };
+  lastWeighInAt?: string;
+  goals: UserGoalTargets;
+  computedGoals?: UserGoalTargets;
+  goalOverrides?: UserGoalOverrides;
   weather?: {
     tempC: number;
     isHot: boolean;

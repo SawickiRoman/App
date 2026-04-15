@@ -9,12 +9,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
 import { TextField } from '../../components/TextField';
 import { useTranslation } from '../../i18n';
-import type { AddMealStackParamList } from '../../navigation/AddMealStack';
 import {
   searchFoods,
   type FoodNutritionPer100g,
@@ -30,7 +28,16 @@ import type { PremadeDishIngredient } from '../../types/firestore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
 
-type Props = NativeStackScreenProps<AddMealStackParamList, 'PremadeEditor'>;
+interface Props {
+  navigation: {
+    goBack: () => void;
+  };
+  route: {
+    params?: {
+      dish?: PremadeDishRecord;
+    };
+  };
+}
 
 interface DraftIngredient extends Omit<PremadeDishIngredient, 'grams' | 'nutritionPer100g'> {
   gramsInput: string;

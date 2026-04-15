@@ -1,9 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { calculateDailyGoals } from '../calc/engine';
 import { calculateWaterGoal } from '../calc/water';
 import { db } from './firebase';
 import type { ActivityLevel, GoalDirection, Sex } from '../store/onboardingStore';
-import type { UserProfileCurrentDoc } from '../types/firestore';
+import type { UserGoalOverrides, UserGoalTargets, UserProfileCurrentDoc } from '../types/firestore';
+import {
+  applyGoalOverrides,
+  buildDefaultDesiredWeightKg,
+  normalizeGoalOverrides,
+  roundWeightKg,
+} from '../utils/goals';
 import { ensureUserSettings } from './settings';
 
 const PROFILE_CACHE_PREFIX = 'gofit:profile:';
@@ -25,15 +32,72 @@ export interface CurrentProfilePayload {
   };
 }
 
+export interface UpdateCurrentProfileGoalsInput {
+  weightKg: number;
+  desiredWeightKg: number;
+  goalDirection: GoalDirection;
+  paceKgPerWeek: number;
+  goalOverrides?: Partial<UserGoalOverrides>;
+}
+
+function normalizeGoalTargets(targets: UserGoalTargets): UserGoalTargets {
+  return {
+    calories: Math.round(targets.calories),
+    proteinGrams: Math.round(targets.proteinGrams),
+    fatGrams: Math.round(targets.fatGrams),
+    carbsGrams: Math.round(targets.carbsGrams),
+    waterMl: Math.round(targets.waterMl),
+  };
+}
+
+function getUpdatedAtString(updatedAt: UserProfileCurrentDoc['updatedAt']): string | undefined {
+  return typeof updatedAt === 'string' ? updatedAt : undefined;
+}
+
+function buildActiveGoals(
+  computedGoals: UserGoalTargets,
+  goalOverrides?: Partial<UserGoalOverrides> | null,
+): UserGoalTargets {
+  return applyGoalOverrides(normalizeGoalTargets(computedGoals), goalOverrides);
+}
+
+function normalizeCurrentProfile(profile: UserProfileCurrentDoc): UserProfileCurrentDoc {
+  const computedGoals = normalizeGoalTargets(profile.computedGoals ?? profile.goals);
+  const goalOverrides = normalizeGoalOverrides(profile.goalOverrides);
+  const updatedAt = getUpdatedAtString(profile.updatedAt);
+
+  return {
+    ...profile,
+    weightKg: roundWeightKg(profile.weightKg),
+    startingWeightKg: roundWeightKg(profile.startingWeightKg ?? profile.weightKg),
+    desiredWeightKg: roundWeightKg(
+      profile.desiredWeightKg ??
+        buildDefaultDesiredWeightKg(profile.weightKg, profile.goalDirection),
+    ),
+    paceKgPerWeek: profile.goalDirection === 'maintain' ? 0 : profile.paceKgPerWeek,
+    lastWeighInAt: profile.lastWeighInAt ?? updatedAt ?? new Date().toISOString(),
+    computedGoals,
+    goalOverrides,
+    goals: buildActiveGoals(computedGoals, goalOverrides),
+  };
+}
+
 export async function saveOnboardingProfile(
   uid: string,
   payload: CurrentProfilePayload,
 ): Promise<void> {
+  const nowIso = new Date().toISOString();
   const currentProfileRef = doc(db, 'users', uid, 'profile', 'current');
   const userRef = doc(db, 'users', uid);
   const profileDoc: UserProfileCurrentDoc = {
     ...payload,
-    updatedAt: new Date().toISOString(),
+    weightKg: roundWeightKg(payload.weightKg),
+    startingWeightKg: roundWeightKg(payload.weightKg),
+    desiredWeightKg: buildDefaultDesiredWeightKg(payload.weightKg, payload.goalDirection),
+    lastWeighInAt: nowIso,
+    computedGoals: normalizeGoalTargets(payload.goals),
+    goalOverrides: normalizeGoalOverrides(),
+    updatedAt: nowIso,
   };
 
   await setDoc(currentProfileRef, {
@@ -57,7 +121,7 @@ export async function getCurrentProfileWithCache(
 
   if (cached) {
     void refreshCurrentProfileCache(uid);
-    return JSON.parse(cached) as UserProfileCurrentDoc;
+    return normalizeCurrentProfile(JSON.parse(cached) as UserProfileCurrentDoc);
   }
 
   return refreshCurrentProfileCache(uid);
@@ -73,7 +137,7 @@ export async function refreshCurrentProfileCache(
     return null;
   }
 
-  const data = snapshot.data() as UserProfileCurrentDoc;
+  const data = normalizeCurrentProfile(snapshot.data() as UserProfileCurrentDoc);
   await AsyncStorage.setItem(`${PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(data));
   return data;
 }
@@ -83,18 +147,21 @@ export async function updateWeatherAdjustment(
   profile: UserProfileCurrentDoc,
   snapshot: { tempC: number; isHot: boolean },
 ): Promise<UserProfileCurrentDoc> {
+  const normalizedProfile = normalizeCurrentProfile(profile);
   const adjustedWaterMl = calculateWaterGoal({
-    weightKg: profile.weightKg,
-    activityLevel: profile.activityLevel,
+    weightKg: normalizedProfile.weightKg,
+    activityLevel: normalizedProfile.activityLevel,
     isHotClimate: snapshot.isHot,
+  });
+  const computedGoals = normalizeGoalTargets({
+    ...(normalizedProfile.computedGoals ?? normalizedProfile.goals),
+    waterMl: adjustedWaterMl,
   });
 
   const nextProfile: UserProfileCurrentDoc = {
-    ...profile,
-    goals: {
-      ...profile.goals,
-      waterMl: adjustedWaterMl,
-    },
+    ...normalizedProfile,
+    computedGoals,
+    goals: buildActiveGoals(computedGoals, normalizedProfile.goalOverrides),
     weather: {
       tempC: snapshot.tempC,
       isHot: snapshot.isHot,
@@ -102,6 +169,59 @@ export async function updateWeatherAdjustment(
       updatedAt: new Date().toISOString(),
     },
     updatedAt: new Date().toISOString(),
+  };
+
+  await setDoc(
+    doc(db, 'users', uid, 'profile', 'current'),
+    {
+      ...nextProfile,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+
+  await AsyncStorage.setItem(`${PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(nextProfile));
+  return nextProfile;
+}
+
+export async function updateCurrentProfileGoals(
+  uid: string,
+  profile: UserProfileCurrentDoc,
+  input: UpdateCurrentProfileGoalsInput,
+): Promise<UserProfileCurrentDoc> {
+  const normalizedProfile = normalizeCurrentProfile(profile);
+  const nextWeightKg = roundWeightKg(input.weightKg);
+  const nextDesiredWeightKg = roundWeightKg(input.desiredWeightKg);
+  const nextGoalDirection = input.goalDirection;
+  const nextPaceKgPerWeek =
+    nextGoalDirection === 'maintain' ? 0 : Math.max(Number(input.paceKgPerWeek.toFixed(2)), 0);
+  const nextGoalOverrides = normalizeGoalOverrides(input.goalOverrides);
+  const nowIso = new Date().toISOString();
+  const computedGoals = calculateDailyGoals({
+    sex: normalizedProfile.sex,
+    age: normalizedProfile.age,
+    weightKg: nextWeightKg,
+    heightCm: normalizedProfile.heightCm,
+    goalDirection: nextGoalDirection,
+    paceKgPerWeek: nextPaceKgPerWeek,
+    activityLevel: normalizedProfile.activityLevel,
+    isHotClimate: normalizedProfile.weather?.isHot ?? false,
+  });
+  const normalizedComputedGoals = normalizeGoalTargets(computedGoals);
+  const nextProfile: UserProfileCurrentDoc = {
+    ...normalizedProfile,
+    weightKg: nextWeightKg,
+    desiredWeightKg: nextDesiredWeightKg,
+    goalDirection: nextGoalDirection,
+    paceKgPerWeek: nextPaceKgPerWeek,
+    lastWeighInAt:
+      nextWeightKg !== normalizedProfile.weightKg
+        ? nowIso
+        : (normalizedProfile.lastWeighInAt ?? nowIso),
+    computedGoals: normalizedComputedGoals,
+    goalOverrides: nextGoalOverrides,
+    goals: buildActiveGoals(normalizedComputedGoals, nextGoalOverrides),
+    updatedAt: nowIso,
   };
 
   await setDoc(

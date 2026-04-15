@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useColorScheme } from 'react-native';
+import { useAuthStore } from '../store/authStore';
 import { colors, type ColorScheme, type ThemeColors } from './tokens';
 
 interface ThemeContextValue {
@@ -12,13 +13,14 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme() ?? 'dark';
+  const settingsTheme = useAuthStore((state) => state.settings?.theme ?? 'system');
   const [override, setOverride] = useState<ColorScheme | 'system'>('system');
 
   const scheme: ColorScheme = override === 'system' ? systemScheme : override;
 
   useEffect(() => {
-    // Override can be persisted via settings store in Session 10
-  }, [override]);
+    setOverride(settingsTheme);
+  }, [settingsTheme]);
 
   return (
     <ThemeContext.Provider value={{ scheme, colors: colors[scheme], setScheme: setOverride }}>

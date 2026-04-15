@@ -325,24 +325,27 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 
 **Goal**: Full settings surface + editable goals + log out + terms.
 
-- [ ] 🎨 More tab landing screen with rows
-- [ ] 🎨 Language picker (en for now; structure ready for he with RTL)
-- [ ] 🎨 Premade dishes entry (reuses Session 8 screens)
-- [ ] 🎨 Week start day picker (Sun default)
-- [ ] 🎨 Theme toggle: System / Light / Dark (persisted, applied live)
-- [ ] 🎨 Goals screen:
+- [x] 🎨 More tab landing screen with rows
+- [x] 🎨 Language picker (en for now; structure ready for he with RTL)
+- [x] 🎨 Premade dishes entry (reuses Session 8 screens)
+- [x] 🎨 Week start day picker (Sun default)
+- [x] 🎨 Theme toggle: System / Light / Dark (persisted, applied live)
+- [x] 🎨 Goals screen:
   - starting weight (read-only after onboarding)
   - current weight (editable — triggers re-calc prompt if > 0.5 kg change)
   - desired weight
   - weekly goal (direction + pace)
   - calories & macros (percent and absolute — user can override computed values)
-- [ ] 🎨 Reminders settings (edits Session 9 schedule)
-- [ ] 🎨 Log out (confirm dialog)
-- [ ] 🎨 Terms screen (static localized text)
-- [ ] 7-day re-calc nudge: banner on Dashboard if > 7 days since last weigh-in
-- [ ] Checkpoint commit
+- [x] 🎨 Reminders settings (edits Session 9 schedule)
+- [x] 🎨 Log out (confirm dialog)
+- [x] 🎨 Terms screen (static localized text)
+- [x] 7-day re-calc nudge: banner on Dashboard if > 7 days since last weigh-in
+- [x] Checkpoint commit: `session 10: complete more tab settings and goals`
 
 **Stop point**: All settings persist and take effect.
+
+> **Handoff — Session 10 complete.**
+> Finished items 1–11. `More` now has a full landing surface, settings/language/terms/goals flows, premade-dish management entry, live theme/week-start persistence, logout confirmation, and the 7-day dashboard weigh-in nudge. Manual UI smoke passed, `npm test -- --runInBand` (65 tests / 14 suites) and `npx tsc --noEmit` are green. Next session starts at **Session 11 — Offline, polish, accessibility, RTL audit**. Branch: `main`. Commit: pending.
 
 ---
 
