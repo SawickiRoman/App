@@ -33,7 +33,7 @@ function getScaledValues(food: OpenFoodFactsFood, grams: number) {
 
 export function FoodDetailScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const [food, setFood] = React.useState<OpenFoodFactsFood | null>(
     route.params.initialFood ?? null,
@@ -54,7 +54,7 @@ export function FoodDetailScreen({ navigation, route }: Props) {
     let isActive = true;
     setIsLoading(true);
 
-    void getProduct(route.params.productId)
+    void getProduct(route.params.productId, i18n.resolvedLanguage ?? i18n.language)
       .then((nextFood) => {
         if (isActive) {
           setFood(nextFood);
@@ -69,7 +69,7 @@ export function FoodDetailScreen({ navigation, route }: Props) {
     return () => {
       isActive = false;
     };
-  }, [route.params.initialFood, route.params.productId, route.params.skipLookup]);
+  }, [i18n.language, route.params.initialFood, route.params.productId, route.params.skipLookup]);
 
   const parsedGrams = Math.max(1, Number(grams) || 0);
   const scaled = food ? getScaledValues(food, parsedGrams) : null;

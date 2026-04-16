@@ -21,7 +21,7 @@ const barcodeTypes: BarcodeType[] = ['ean13', 'ean8', 'upc_a', 'upc_e'];
 
 export function BarcodeScanScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const [permission, requestPermission] = useCameraPermissions();
   const [isLookingUp, setIsLookingUp] = React.useState(false);
   const [scanError, setScanError] = React.useState<string | null>(null);
@@ -41,7 +41,7 @@ export function BarcodeScanScreen({ navigation, route }: Props) {
       setIsLookingUp(true);
       setScanError(null);
 
-      const food = await getByBarcode(barcode);
+      const food = await getByBarcode(barcode, i18n.resolvedLanguage ?? i18n.language);
 
       navigation.replace('FoodDetail', {
         mealType: route.params.mealType,

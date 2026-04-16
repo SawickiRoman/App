@@ -16,9 +16,7 @@ function AppContent() {
   const user = useAuthStore((state) => state.user);
 
   React.useEffect(() => {
-    if (language) {
-      void i18n.changeLanguage(language);
-    }
+    void i18n.changeLanguage(language ?? 'en');
   }, [language]);
 
   React.useEffect(() => {

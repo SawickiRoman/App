@@ -109,7 +109,7 @@ export interface PremadeDishDoc {
 
 export interface UserSettingsDoc {
   theme: 'system' | 'light' | 'dark';
-  language: 'en';
+  language: 'en' | 'he' | 'ru';
   weekStart: 'sunday' | 'monday';
   reminders: {
     enabled: boolean;

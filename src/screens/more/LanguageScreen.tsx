@@ -6,6 +6,7 @@ import { updateUserSettings } from '../../services/settings';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
+import type { UserSettingsDoc } from '../../types/firestore';
 
 export function LanguageScreen() {
   const { colors } = useTheme();
@@ -14,15 +15,24 @@ export function LanguageScreen() {
   const settings = useAuthStore((state) => state.settings);
   const setSettings = useAuthStore((state) => state.setSettings);
   const [isSaving, setIsSaving] = React.useState(false);
+  const languageOptions: {
+    value: UserSettingsDoc['language'];
+    titleKey: 'settings.english' | 'settings.hebrew' | 'settings.russian';
+    bodyKey: 'settings.englishBody' | 'settings.hebrewBody' | 'settings.russianBody';
+  }[] = [
+    { value: 'en', titleKey: 'settings.english', bodyKey: 'settings.englishBody' },
+    { value: 'he', titleKey: 'settings.hebrew', bodyKey: 'settings.hebrewBody' },
+    { value: 'ru', titleKey: 'settings.russian', bodyKey: 'settings.russianBody' },
+  ];
 
-  const saveLanguage = async () => {
+  const saveLanguage = async (language: UserSettingsDoc['language']) => {
     if (!user?.uid) {
       return;
     }
 
     try {
       setIsSaving(true);
-      const nextSettings = await updateUserSettings(user.uid, { language: 'en' });
+      const nextSettings = await updateUserSettings(user.uid, { language });
       setSettings(nextSettings);
     } catch {
       Alert.alert(t('errors.generic'));
@@ -41,54 +51,44 @@ export function LanguageScreen() {
           </Text>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            void saveLanguage();
-          }}
-          style={[
-            styles.option,
-            {
-              backgroundColor: colors.surface,
-              borderColor: settings?.language === 'en' ? colors.primary : colors.border,
-            },
-          ]}
-        >
-          <View style={styles.optionCopy}>
-            <Text style={[styles.optionTitle, { color: colors.textPrimary }]}>
-              {t('settings.english')}
-            </Text>
-            <Text style={[styles.optionBody, { color: colors.textSecondary }]}>
-              {t('settings.englishBody')}
-            </Text>
-          </View>
-          <Text style={[styles.optionMeta, { color: colors.primary }]}>
-            {settings?.language === 'en' ? t('settings.active') : t('common.done')}
-          </Text>
-        </Pressable>
+        {languageOptions.map((language) => {
+          const isActive = settings?.language === language.value;
 
-        <View
-          style={[
-            styles.option,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              opacity: 0.6,
-            },
-          ]}
-        >
-          <View style={styles.optionCopy}>
-            <Text style={[styles.optionTitle, { color: colors.textPrimary }]}>
-              {t('settings.hebrew')}
-            </Text>
-            <Text style={[styles.optionBody, { color: colors.textSecondary }]}>
-              {t('settings.hebrewBody')}
-            </Text>
-          </View>
-          <Text style={[styles.optionMeta, { color: colors.textSecondary }]}>
-            {t('settings.comingSoon')}
-          </Text>
-        </View>
+          return (
+            <Pressable
+              key={language.value}
+              accessibilityRole="button"
+              disabled={isSaving}
+              onPress={() => {
+                void saveLanguage(language.value);
+              }}
+              style={[
+                styles.option,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: isActive ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <View style={styles.optionCopy}>
+                <Text style={[styles.optionTitle, { color: colors.textPrimary }]}>
+                  {t(language.titleKey)}
+                </Text>
+                <Text style={[styles.optionBody, { color: colors.textSecondary }]}>
+                  {t(language.bodyKey)}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.optionMeta,
+                  { color: isActive ? colors.primary : colors.textSecondary },
+                ]}
+              >
+                {isActive ? t('settings.active') : t('common.done')}
+              </Text>
+            </Pressable>
+          );
+        })}
 
         {isSaving ? (
           <Text style={[styles.savingText, { color: colors.textSecondary }]}>

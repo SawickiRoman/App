@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-  FlatList,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Screen } from '../../components/Screen';
 import { SkeletonBlock } from '../../components/Skeleton';
@@ -61,7 +54,7 @@ function FoodSearchRow({ food, onPress }: { food: OpenFoodFactsFood; onPress: ()
 
 export function SearchFoodScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const [query, setQuery] = React.useState('');
   const [results, setResults] = React.useState<OpenFoodFactsFood[]>([]);
   const [isLoading, setIsLoading] = React.useState(false);
@@ -82,7 +75,7 @@ export function SearchFoodScreen({ navigation, route }: Props) {
       setIsLoading(true);
       setError(null);
 
-      void searchFoods(normalizedQuery)
+      void searchFoods(normalizedQuery, i18n.resolvedLanguage ?? i18n.language)
         .then((foods) => {
           if (isActive) {
             setResults(foods);
@@ -105,7 +98,7 @@ export function SearchFoodScreen({ navigation, route }: Props) {
       isActive = false;
       clearTimeout(timeout);
     };
-  }, [query, t]);
+  }, [i18n.language, query, t]);
 
   return (
     <Screen>
@@ -133,7 +126,10 @@ export function SearchFoodScreen({ navigation, route }: Props) {
             {Array.from({ length: 3 }).map((_, index) => (
               <View
                 key={`search-skeleton-${index}`}
-                style={[styles.resultCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                style={[
+                  styles.resultCard,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
               >
                 <SkeletonBlock height={72} width={72} borderRadius={radius.md} />
                 <View style={styles.resultCopy}>

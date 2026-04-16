@@ -360,7 +360,7 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 - [~] a11y pass: labels, roles, hit-slop ≥ 44 px — shared button/text-field primitives improved, broader manual audit pending
 - [~] RTL dry run: temporarily force `I18nManager.forceRTL(true)` — visually audit every screen, fix any hardcoded left/right — screen primitive direction support and known hardcoded alignments updated, full RTL sweep pending
 - [~] 🍏 iOS portability checklist (see end of plan) — Expo plugin/API choices preserved, manual re-check still pending
-- [ ] Checkpoint commit
+- [x] Checkpoint commit
 
 **Stop point**: Airplane-mode demo works; RTL mirror test passes.
 
@@ -374,7 +374,7 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 - [x] RTL audit completed with forced RTL and visual fixes applied across all implemented screens
 - [x] iOS portability checklist re-verified after all Session 11 changes
 - [x] `plan.md` updated only after verification is complete
-- [ ] Checkpoint commit created with the verified Session 11 changes
+- [x] Checkpoint commit created with the verified Session 11 changes
 
 ### Session 11 manual verification checklist
 
@@ -386,7 +386,7 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 - [x] Temporarily force `I18nManager.forceRTL(true)`, relaunch, and visually audit Dashboard, Add Meal flows, More screens, auth screens, onboarding screens, and reports for broken alignment or hardcoded left/right behavior
 - [x] In forced RTL, confirm navigational chrome, charts, list rows, and form layouts remain readable and tappable
 - [x] Re-check Apple Sign-In conditional rendering, Expo-only APIs, and absence of Android-only regressions after the RTL/offline work
-- [ ] Re-run `npx tsc --noEmit` and `npm test -- --runInBand` after final fixes, then update Session 11 checkboxes and commit
+- [x] Re-run `npx tsc --noEmit` and `npm test -- --runInBand` after final fixes, then update Session 11 checkboxes and commit
 
 > **Progress — Session 11 verification complete except checkpoint commit.**
 > Offline-safe meal writes, cache-backed account/profile/settings/day/week bootstrapping, shared skeletons, app-shell error boundary, Sentry wiring (`EXPO_PUBLIC_SENTRY_DSN`), and RTL/a11y fixes are verified. `npm test -- --runInBand` is green (65 tests / 14 suites) and `npx tsc --noEmit` passes. In dev-client mode, exact cold airplane-mode relaunch still shows the React Native `Unable to load script` redbox before app code runs, so cache verification was completed via the warm offline path plus reconnect-flush checks. Only the checkpoint commit remains open for Session 11.
@@ -399,13 +399,69 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 
 - [ ] Integration tests: auth → onboarding → log meal → dashboard totals update
 - [ ] E2E smoke via Maestro (lightweight, no native build needed) — optional
-- [ ] `eas.json` profiles: development, preview, production
+- [ ] Create `eas.json` with three profiles (no `channel`/`runtimeVersion` yet — those come in Session 13):
+  ```json
+  {
+    "cli": { "version": ">= 16.0.0", "appVersionSource": "local" },
+    "build": {
+      "development": {
+        "developmentClient": true,
+        "distribution": "internal",
+        "android": { "buildType": "apk", "gradleCommand": ":app:assembleDebug" }
+      },
+      "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
+      "production": { "distribution": "store", "android": { "buildType": "app-bundle" } }
+    },
+    "submit": {
+      "production": {
+        "android": {
+          "serviceAccountKeyPath": "./google-play-service-account.json",
+          "track": "internal"
+        }
+      }
+    }
+  }
+  ```
+- [ ] Add build scripts to `package.json`: `build:preview`, `build:development`, `build:production`
+- [ ] Verify `.gitignore` excludes `*.jks`, `*.keystore`, `google-play-service-account.json`
 - [ ] `eas build -p android --profile preview` → APK
 - [ ] Install APK on emulator, run full manual smoke
 - [ ] Document `README.md`: setup, env vars, run/build commands
 - [ ] Final commit, tag `v1.0.0-preview`
 
 **Stop point**: APK file in hand, install works, all flows pass.
+
+---
+
+## Session 13 — Fast iteration setup (OTA + dev client)
+
+**Goal**: Unlock Tier 1 (2-second Fast Refresh) and Tier 2 (OTA push) so all future JS-only
+fixes ship in minutes without redistributing the APK. See `Update_plan.md` for the full
+three-tier model used in all post-v1 sessions.
+
+- [ ] `npx expo install expo-dev-client expo-updates`
+- [ ] Add `channel` fields to all three `eas.json` profiles: `"development"`, `"preview"`, `"production"`
+- [ ] Update `app.config.ts` — add inside config object:
+  ```typescript
+  updates: {
+    url: 'https://u.expo.dev/<eas-project-id>',  // from: eas project:info
+    enabled: true,
+    checkAutomatically: 'ON_LOAD',
+    fallbackToCacheTimeout: 5000,
+  },
+  runtimeVersion: { policy: 'appVersion' },
+  ```
+- [ ] Add update scripts to `package.json`: `update:preview`, `update:production`
+- [ ] `eas build -p android --profile development` → dev client APK (one-time, ~10–15 min)
+- [ ] Install dev client APK on emulator; confirm `npm run start:dev-client` connects
+- [ ] Push OTA baseline: `eas update --branch preview --message "chore: establish OTA baseline"`
+- [ ] Confirm baseline update is applied on fresh app launch (force-stop → relaunch)
+- [ ] Fix the two known discovered issues (see Discovered issues section):
+  - Calorie target goal not loading on Dashboard (donut empty)
+  - Food search error showing "No internet" for all failures
+- [ ] Checkpoint commit, tag `v1.0.1`
+
+**Stop point**: Dev client APK installed; `eas update` delivers a JS change without reinstalling APK; both discovered issues resolved.
 
 ---
 

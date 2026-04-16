@@ -1,13 +1,5 @@
 import React from 'react';
-import {
-  Alert,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
 import { SkeletonBlock } from '../../components/Skeleton';
@@ -153,7 +145,7 @@ function SearchResultRow({ food, onPress }: { food: OpenFoodFactsFood; onPress: 
 
 export function PremadeEditorScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const dish = route.params?.dish;
   const [name, setName] = React.useState(dish?.name ?? '');
@@ -183,7 +175,7 @@ export function PremadeEditorScreen({ navigation, route }: Props) {
       setIsSearching(true);
       setSearchError(null);
 
-      void searchFoods(normalizedQuery)
+      void searchFoods(normalizedQuery, i18n.resolvedLanguage ?? i18n.language)
         .then((foods) => {
           if (isActive) {
             setSearchResults(foods);
@@ -206,7 +198,7 @@ export function PremadeEditorScreen({ navigation, route }: Props) {
       isActive = false;
       clearTimeout(timeout);
     };
-  }, [searchQuery, t]);
+  }, [i18n.language, searchQuery, t]);
 
   const normalizedIngredients = normalizeDraftIngredients(ingredients);
   const totals = calculatePremadeDishTotals(normalizedIngredients);
@@ -338,7 +330,10 @@ export function PremadeEditorScreen({ navigation, route }: Props) {
               {Array.from({ length: 2 }).map((_, index) => (
                 <View
                   key={`premade-search-skeleton-${index}`}
-                  style={[styles.resultCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                  style={[
+                    styles.resultCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
                 >
                   <SkeletonBlock height={64} width={64} borderRadius={radius.md} />
                   <View style={styles.resultCopy}>

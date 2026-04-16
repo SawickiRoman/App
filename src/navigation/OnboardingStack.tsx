@@ -1,6 +1,6 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { ActivityIndicator, I18nManager, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { ActivityLevelScreen } from '../screens/onboarding/ActivityLevelScreen';
 import { AgeScreen } from '../screens/onboarding/AgeScreen';
 import { GoalDirectionScreen } from '../screens/onboarding/GoalDirectionScreen';
@@ -29,7 +29,7 @@ const Stack = createNativeStackNavigator<OnboardingStackParamList>();
 export function OnboardingStack() {
   const hasHydrated = useOnboardingStore((state) => state.hasHydrated);
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
 
   if (!hasHydrated) {
     return (
@@ -52,7 +52,10 @@ export function OnboardingStack() {
     <Stack.Navigator
       screenOptions={{
         headerShown: false,
-        animation: I18nManager.isRTL ? 'slide_from_left' : 'slide_from_right',
+        animation:
+          i18n.dir(i18n.resolvedLanguage ?? i18n.language) === 'rtl'
+            ? 'slide_from_left'
+            : 'slide_from_right',
       }}
     >
       <Stack.Screen name="Sex" component={SexScreen} />

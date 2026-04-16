@@ -1,6 +1,7 @@
 import React from 'react';
-import { I18nManager, StyleSheet, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 
 interface ScreenProps {
@@ -17,7 +18,8 @@ export function Screen({
   noPadding = false,
 }: ScreenProps) {
   const { colors } = useTheme();
-  const direction = I18nManager.isRTL ? 'rtl' : 'ltr';
+  const { i18n } = useTranslation();
+  const direction = i18n.dir(i18n.resolvedLanguage ?? i18n.language);
 
   return (
     <SafeAreaView
