@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -12,6 +11,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useIsFocused } from '@react-navigation/native';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
+import { SkeletonBlock } from '../../components/Skeleton';
 import { useTranslation } from '../../i18n';
 import type { MoreStackParamList } from '../../navigation/MoreStack';
 import {
@@ -112,11 +112,17 @@ export function PremadeManageScreen({ navigation }: Props) {
         />
 
         {isLoading ? (
-          <View style={styles.feedback}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={[styles.feedbackText, { color: colors.textSecondary }]}>
-              {t('common.loading')}
-            </Text>
+          <View style={styles.skeletonList}>
+            {Array.from({ length: 2 }).map((_, index) => (
+              <View
+                key={`premade-manage-skeleton-${index}`}
+                style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <SkeletonBlock height={18} width="40%" />
+                <SkeletonBlock height={14} width="58%" />
+                <SkeletonBlock height={14} width="54%" />
+              </View>
+            ))}
           </View>
         ) : error ? (
           <View
@@ -216,6 +222,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: spacing.xl,
     gap: spacing.sm,
+  },
+  skeletonList: {
+    gap: spacing.md,
   },
   feedbackCard: {
     borderWidth: 1,

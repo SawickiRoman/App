@@ -28,6 +28,8 @@ export function PrimaryButton({ label, isLoading, disabled, style, ...props }: P
       disabled={isDisabled}
       activeOpacity={0.8}
       accessibilityRole="button"
+      accessibilityLabel={props.accessibilityLabel ?? label}
+      accessibilityState={{ disabled: Boolean(isDisabled) }}
       {...props}
     >
       {isLoading ? (

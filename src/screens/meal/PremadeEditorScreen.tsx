@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Image,
   Pressable,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
+import { SkeletonBlock } from '../../components/Skeleton';
 import { TextField } from '../../components/TextField';
 import { useTranslation } from '../../i18n';
 import {
@@ -334,11 +334,20 @@ export function PremadeEditorScreen({ navigation, route }: Props) {
           />
 
           {isSearching ? (
-            <View style={styles.feedback}>
-              <ActivityIndicator color={colors.primary} />
-              <Text style={[styles.feedbackText, { color: colors.textSecondary }]}>
-                {t('common.loading')}
-              </Text>
+            <View style={styles.searchSkeletonList}>
+              {Array.from({ length: 2 }).map((_, index) => (
+                <View
+                  key={`premade-search-skeleton-${index}`}
+                  style={[styles.resultCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                >
+                  <SkeletonBlock height={64} width={64} borderRadius={radius.md} />
+                  <View style={styles.resultCopy}>
+                    <SkeletonBlock height={16} width="68%" />
+                    <SkeletonBlock height={13} width="42%" />
+                    <SkeletonBlock height={13} width="58%" />
+                  </View>
+                </View>
+              ))}
             </View>
           ) : searchError ? (
             <Text style={[styles.inlineFeedback, { color: colors.error }]}>{searchError}</Text>
@@ -600,6 +609,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: spacing.md,
+    gap: spacing.sm,
+  },
+  searchSkeletonList: {
     gap: spacing.sm,
   },
   feedbackText: {

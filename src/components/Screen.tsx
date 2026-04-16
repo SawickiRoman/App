@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { I18nManager, StyleSheet, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 
@@ -17,10 +17,16 @@ export function Screen({
   noPadding = false,
 }: ScreenProps) {
   const { colors } = useTheme();
+  const direction = I18nManager.isRTL ? 'rtl' : 'ltr';
 
   return (
-    <SafeAreaView edges={edges} style={[styles.safe, { backgroundColor: colors.background }]}>
-      <View style={[styles.inner, !noPadding && styles.padding, style]}>{children}</View>
+    <SafeAreaView
+      edges={edges}
+      style={[styles.safe, { backgroundColor: colors.background, direction }]}
+    >
+      <View style={[styles.inner, !noPadding && styles.padding, { direction }, style]}>
+        {children}
+      </View>
     </SafeAreaView>
   );
 }

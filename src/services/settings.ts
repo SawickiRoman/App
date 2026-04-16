@@ -93,7 +93,7 @@ export async function getSettingsWithCache(uid: string): Promise<UserSettingsDoc
 
   const cached = await AsyncStorage.getItem(cacheKey);
   if (cached) {
-    void refreshSettingsCache(uid);
+    void refreshSettingsCache(uid).catch(() => undefined);
     return normalizeSettings(JSON.parse(cached) as UserSettingsDoc);
   }
 

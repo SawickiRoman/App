@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -13,6 +12,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
+import { SkeletonBlock } from '../../components/Skeleton';
 import { useTranslation } from '../../i18n';
 import type { AddMealStackParamList } from '../../navigation/AddMealStack';
 import { addPremadeDishMealToDay } from '../../services/dayMeals';
@@ -139,11 +139,17 @@ export function PremadeListScreen({ navigation, route }: Props) {
         />
 
         {isLoading ? (
-          <View style={styles.feedback}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={[styles.feedbackText, { color: colors.textSecondary }]}>
-              {t('common.loading')}
-            </Text>
+          <View style={styles.skeletonList}>
+            {Array.from({ length: 2 }).map((_, index) => (
+              <View
+                key={`premade-skeleton-${index}`}
+                style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <SkeletonBlock height={18} width="44%" />
+                <SkeletonBlock height={14} width="62%" />
+                <SkeletonBlock height={40} borderRadius={radius.md} />
+              </View>
+            ))}
           </View>
         ) : error ? (
           <View
@@ -249,6 +255,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: spacing.xl,
     gap: spacing.sm,
+  },
+  skeletonList: {
+    gap: spacing.md,
   },
   feedbackCard: {
     borderWidth: 1,

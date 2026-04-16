@@ -41,10 +41,11 @@ export function MacrosHalfPie({ proteinGrams, fatGrams, carbsGrams, onPress }: M
   const total = proteinGrams + fatGrams + carbsGrams;
   const safeTotal = total > 0 ? total : 1;
   const size = 240;
+  const svgHeight = 156;
   const strokeWidth = 28;
   const centerX = size / 2;
-  const centerY = size - 10;
-  const radiusValue = 84;
+  const centerY = 128;
+  const radiusValue = 82;
   const segments = [
     { key: 'protein', label: t('onboarding.protein'), color: colors.primary, value: proteinGrams },
     { key: 'fat', label: t('onboarding.fat'), color: colors.tertiary, value: fatGrams },
@@ -70,13 +71,10 @@ export function MacrosHalfPie({ proteinGrams, fatGrams, carbsGrams, onPress }: M
         <Text style={[styles.eyebrow, { color: colors.textSecondary }]}>
           {t('dashboard.macros')}
         </Text>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>
-          {t('dashboard.macroSummary', { protein: proteinGrams, fat: fatGrams, carbs: carbsGrams })}
-        </Text>
       </View>
 
       <View style={styles.chartWrap}>
-        <Svg width={size} height={140}>
+        <Svg width={size} height={svgHeight}>
           <Path
             d={describeArc(centerX, centerY, radiusValue, 180, 360)}
             stroke={colors.border}
@@ -139,14 +137,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.6,
   },
-  title: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginTop: spacing.xs,
-  },
   chartWrap: {
     alignItems: 'center',
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
   },
   legend: {
     gap: spacing.sm,

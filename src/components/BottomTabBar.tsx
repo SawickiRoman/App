@@ -53,7 +53,6 @@ export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarPro
               <View style={[styles.fab, { backgroundColor: colors.primary }]}>
                 <Text style={styles.fabIcon}>+</Text>
               </View>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>
             </Pressable>
           );
         }
@@ -103,7 +102,7 @@ const styles = StyleSheet.create({
   centerSlot: {
     flex: 1,
     alignItems: 'center',
-    gap: spacing.xs,
+    justifyContent: 'center',
   },
   fab: {
     width: 58,
@@ -111,7 +110,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -28,
+    marginTop: -36,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.18,

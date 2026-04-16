@@ -5,6 +5,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CaloriesDonut } from '../../components/CaloriesDonut';
 import { MacrosHalfPie } from '../../components/MacrosHalfPie';
 import { Screen } from '../../components/Screen';
+import { SkeletonBlock } from '../../components/Skeleton';
 import { WaterBar } from '../../components/WaterBar';
 import { WeekStrip } from '../../components/WeekStrip';
 import { useTranslation } from '../../i18n';
@@ -154,18 +155,12 @@ export function DashboardScreen({ navigation }: Props) {
   const renderContent = () => {
     if (dayState.status === 'loading') {
       return (
-        <View
-          style={[
-            styles.feedbackCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.feedbackTitle, { color: colors.textPrimary }]}>
-            {t('common.loading')}
-          </Text>
-          <Text style={[styles.feedbackBody, { color: colors.textSecondary }]}>
-            {t('dashboard.loadingBody')}
-          </Text>
+        <View style={[styles.skeletonCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <SkeletonBlock height={14} width="28%" />
+          <SkeletonBlock height={32} width="52%" />
+          <SkeletonBlock height={188} borderRadius={radius.lg} />
+          <SkeletonBlock height={168} borderRadius={radius.lg} />
+          <SkeletonBlock height={116} borderRadius={radius.lg} />
         </View>
       );
     }
@@ -349,6 +344,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: spacing.lg,
     gap: spacing.sm,
+  },
+  skeletonCard: {
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.md,
   },
   feedbackTitle: {
     fontSize: 18,

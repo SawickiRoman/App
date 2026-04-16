@@ -1,6 +1,6 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, I18nManager, Text, View } from 'react-native';
 import { ActivityLevelScreen } from '../screens/onboarding/ActivityLevelScreen';
 import { AgeScreen } from '../screens/onboarding/AgeScreen';
 import { GoalDirectionScreen } from '../screens/onboarding/GoalDirectionScreen';
@@ -49,7 +49,12 @@ export function OnboardingStack() {
   }
 
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+    <Stack.Navigator
+      screenOptions={{
+        headerShown: false,
+        animation: I18nManager.isRTL ? 'slide_from_left' : 'slide_from_right',
+      }}
+    >
       <Stack.Screen name="Sex" component={SexScreen} />
       <Stack.Screen name="Age" component={AgeScreen} />
       <Stack.Screen name="Weight" component={WeightScreen} />

@@ -4,7 +4,9 @@
   "main": "index.ts",
   "scripts": {
     "start": "expo start",
-    "android": "expo run:android",
+    "start:dev-client": "expo start --dev-client",
+    "android": "node ./scripts/run-android.js",
+    "android:expo": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "prepare": "husky",
@@ -32,6 +34,7 @@
     "@react-navigation/bottom-tabs": "^7.15.9",
     "@react-navigation/native": "^7.2.2",
     "@react-navigation/native-stack": "^7.14.10",
+    "@sentry/react-native": "~7.2.0",
     "date-fns": "^4.1.0",
     "expo": "~54.0.33",
     "expo-apple-authentication": "~8.0.8",

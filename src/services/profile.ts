@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { calculateDailyGoals } from '../calc/engine';
 import { calculateWaterGoal } from '../calc/water';
+import { patchUserProfileCache } from './auth';
 import { db } from './firebase';
 import type { ActivityLevel, GoalDirection, Sex } from '../store/onboardingStore';
 import type { UserGoalOverrides, UserGoalTargets, UserProfileCurrentDoc } from '../types/firestore';
@@ -108,6 +109,7 @@ export async function saveOnboardingProfile(
   await updateDoc(userRef, {
     onboardingComplete: true,
   });
+  await patchUserProfileCache(uid, { onboardingComplete: true });
 
   await ensureUserSettings(uid);
   await AsyncStorage.setItem(`${PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(profileDoc));
@@ -120,7 +122,7 @@ export async function getCurrentProfileWithCache(
   const cached = await AsyncStorage.getItem(cacheKey);
 
   if (cached) {
-    void refreshCurrentProfileCache(uid);
+    void refreshCurrentProfileCache(uid).catch(() => undefined);
     return normalizeCurrentProfile(JSON.parse(cached) as UserProfileCurrentDoc);
   }
 

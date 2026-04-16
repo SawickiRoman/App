@@ -19,6 +19,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(
         ) : null}
         <TextInput
           ref={ref}
+          accessibilityLabel={props.accessibilityLabel ?? label ?? props.placeholder}
           style={[
             styles.input,
             {

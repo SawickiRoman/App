@@ -11,9 +11,12 @@ import {
   type User,
   type Unsubscribe,
 } from 'firebase/auth';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { Platform } from 'react-native';
 import { auth, db } from './firebase';
+
+const USER_PROFILE_CACHE_PREFIX = 'gofit:user:';
 
 /** Create account with email/password; returns the new Firebase User. */
 export async function signUpEmail(email: string, password: string): Promise<User> {
@@ -85,6 +88,10 @@ export interface UserProfile {
   onboardingComplete: boolean;
 }
 
+async function writeUserProfileCache(uid: string, profile: UserProfile): Promise<void> {
+  await AsyncStorage.setItem(`${USER_PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(profile));
+}
+
 /** Write the initial users/{uid} document after nickname selection. */
 export async function createUserProfile(
   uid: string,
@@ -99,6 +106,14 @@ export async function createUserProfile(
     createdAt: serverTimestamp(),
     onboardingComplete: false,
   } satisfies Omit<UserProfile, 'createdAt'> & { createdAt: unknown });
+
+  await writeUserProfileCache(uid, {
+    uid,
+    nickname,
+    email,
+    createdAt: new Date().toISOString(),
+    onboardingComplete: false,
+  });
 }
 
 /** Read the top-level users/{uid} account document. */
@@ -110,7 +125,47 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
     return null;
   }
 
-  return snapshot.data() as UserProfile;
+  const profile = snapshot.data() as UserProfile;
+  await writeUserProfileCache(uid, profile);
+  return profile;
+}
+
+export async function getUserProfileWithCache(uid: string): Promise<UserProfile | null> {
+  const cached = await AsyncStorage.getItem(`${USER_PROFILE_CACHE_PREFIX}${uid}`);
+
+  if (cached) {
+    void refreshUserProfileCache(uid).catch(() => undefined);
+    return JSON.parse(cached) as UserProfile;
+  }
+
+  return refreshUserProfileCache(uid);
+}
+
+export async function refreshUserProfileCache(uid: string): Promise<UserProfile | null> {
+  const profile = await getUserProfile(uid);
+
+  if (!profile) {
+    return null;
+  }
+
+  await writeUserProfileCache(uid, profile);
+  return profile;
+}
+
+export async function patchUserProfileCache(
+  uid: string,
+  patch: Partial<UserProfile>,
+): Promise<void> {
+  const cached = await AsyncStorage.getItem(`${USER_PROFILE_CACHE_PREFIX}${uid}`);
+  if (!cached) {
+    return;
+  }
+
+  const current = JSON.parse(cached) as UserProfile;
+  await writeUserProfileCache(uid, {
+    ...current,
+    ...patch,
+  });
 }
 
 export async function refreshCurrentUser(): Promise<User | null> {

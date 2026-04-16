@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { format, parseISO } from 'date-fns';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Screen } from '../../components/Screen';
+import { SkeletonBlock } from '../../components/Skeleton';
 import { useTranslation } from '../../i18n';
 import type { DashboardStackParamList } from '../../navigation/DashboardStack';
 import { getEmptyDayDoc, subscribeToDayDoc, type DayListenerState } from '../../services/dashboard';
@@ -64,7 +65,23 @@ export function DayReportScreen({ route }: Props) {
 
   const renderMeals = () => {
     if (dayState.status === 'loading') {
-      return renderStateCard(t('common.loading'), t('dashboard.loadingBody'));
+      return (
+        <View style={styles.skeletonStack}>
+          <View
+            style={[styles.stateCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <SkeletonBlock height={14} width="36%" />
+            <SkeletonBlock height={18} width="72%" />
+          </View>
+          <View
+            style={[styles.stateCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <SkeletonBlock height={18} width="30%" />
+            <SkeletonBlock height={92} borderRadius={radius.md} />
+            <SkeletonBlock height={92} borderRadius={radius.md} />
+          </View>
+        </View>
+      );
     }
 
     if (dayState.status === 'error') {
@@ -299,6 +316,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: spacing.lg,
     gap: spacing.sm,
+  },
+  skeletonStack: {
+    gap: spacing.md,
   },
   stateTitle: {
     fontSize: 18,

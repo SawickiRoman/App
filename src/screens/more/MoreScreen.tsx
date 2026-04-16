@@ -202,6 +202,6 @@ const styles = StyleSheet.create({
   rowMeta: {
     fontSize: 13,
     fontWeight: '800',
-    textAlign: 'right',
+    textAlign: 'center',
   },
 });

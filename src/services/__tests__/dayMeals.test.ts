@@ -3,7 +3,9 @@ import { addMealToDay, addPremadeDishMealToDay } from '../dayMeals';
 
 jest.mock('firebase/firestore', () => ({
   doc: jest.fn(),
-  runTransaction: jest.fn(),
+  setDoc: jest.fn(),
+  arrayUnion: jest.fn((value) => ({ __op: 'arrayUnion', value })),
+  increment: jest.fn((value) => ({ __op: 'increment', value })),
   serverTimestamp: jest.fn(() => 'TIMESTAMP'),
 }));
 
@@ -12,33 +14,20 @@ jest.mock('../firebase', () => ({
 }));
 
 const mockDoc = Firestore.doc as jest.Mock;
-const mockRunTransaction = Firestore.runTransaction as jest.Mock;
+const mockSetDoc = Firestore.setDoc as jest.Mock;
+const mockArrayUnion = Firestore.arrayUnion as jest.Mock;
+const mockIncrement = Firestore.increment as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockDoc.mockReturnValue({ path: 'users/uid-1/days/2026-04-13' });
+  mockArrayUnion.mockImplementation((value) => ({ __op: 'arrayUnion', value }));
+  mockIncrement.mockImplementation((value) => ({ __op: 'increment', value }));
 });
 
 describe('dayMeals', () => {
   it('adds an Open Food Facts meal into an existing day doc', async () => {
-    const transaction = {
-      get: jest.fn().mockResolvedValue({
-        exists: () => true,
-        data: () => ({
-          date: '2026-04-13',
-          totals: {
-            calories: 120,
-            proteinGrams: 10,
-            fatGrams: 4,
-            carbsGrams: 16,
-          },
-          meals: [{ id: 'existing-meal', calories: 120 }],
-          water_ml: 500,
-        }),
-      }),
-      set: jest.fn(),
-    };
-    mockRunTransaction.mockImplementation(async (_db, updateFn) => updateFn(transaction));
+    mockSetDoc.mockResolvedValueOnce(undefined);
 
     const meal = await addMealToDay({
       uid: 'uid-1',
@@ -67,29 +56,26 @@ describe('dayMeals', () => {
         carbsGrams: 21,
       }),
     );
-    expect(transaction.set).toHaveBeenCalledWith(
+    expect(mockSetDoc).toHaveBeenCalledWith(
       { path: 'users/uid-1/days/2026-04-13' },
-      expect.objectContaining({
+      {
+        date: '2026-04-13',
+        water_ml: { __op: 'increment', value: 0 },
+        meals: { __op: 'arrayUnion', value: meal },
         totals: {
-          calories: 310,
-          proteinGrams: 22,
-          fatGrams: 10,
-          carbsGrams: 37,
+          calories: { __op: 'increment', value: 190 },
+          proteinGrams: { __op: 'increment', value: 12 },
+          fatGrams: { __op: 'increment', value: 6 },
+          carbsGrams: { __op: 'increment', value: 21 },
         },
-        meals: expect.arrayContaining([expect.objectContaining({ id: 'existing-meal' }), meal]),
-      }),
+        updatedAt: 'TIMESTAMP',
+      },
       { merge: true },
     );
   });
 
   it('adds a premade dish meal into an empty day doc', async () => {
-    const transaction = {
-      get: jest.fn().mockResolvedValue({
-        exists: () => false,
-      }),
-      set: jest.fn(),
-    };
-    mockRunTransaction.mockImplementation(async (_db, updateFn) => updateFn(transaction));
+    mockSetDoc.mockResolvedValueOnce(undefined);
 
     const meal = await addPremadeDishMealToDay({
       uid: 'uid-1',
@@ -123,18 +109,20 @@ describe('dayMeals', () => {
         carbsGrams: 79,
       }),
     );
-    expect(transaction.set).toHaveBeenCalledWith(
+    expect(mockSetDoc).toHaveBeenCalledWith(
       { path: 'users/uid-1/days/2026-04-13' },
-      expect.objectContaining({
+      {
         date: '2026-04-13',
+        water_ml: { __op: 'increment', value: 0 },
         totals: {
-          calories: 514,
-          proteinGrams: 26,
-          fatGrams: 11,
-          carbsGrams: 79,
+          calories: { __op: 'increment', value: 514 },
+          proteinGrams: { __op: 'increment', value: 26 },
+          fatGrams: { __op: 'increment', value: 11 },
+          carbsGrams: { __op: 'increment', value: 79 },
         },
-        meals: [meal],
-      }),
+        meals: { __op: 'arrayUnion', value: meal },
+        updatedAt: 'TIMESTAMP',
+      },
       { merge: true },
     );
   });

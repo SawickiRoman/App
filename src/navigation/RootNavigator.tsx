@@ -8,7 +8,7 @@ import { OnboardingStack } from './OnboardingStack';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { useAuthStore } from '../store/authStore';
-import { getUserProfile, onAuthChange, requiresEmailVerification } from '../services/auth';
+import { getUserProfileWithCache, onAuthChange, requiresEmailVerification } from '../services/auth';
 import { configureNotificationsAsync } from '../services/notifications';
 import { getCurrentProfileWithCache } from '../services/profile';
 import { getSettingsWithCache } from '../services/settings';
@@ -80,7 +80,7 @@ export function RootNavigator() {
 
       try {
         const [nextProfile, currentProfile, settings] = await Promise.all([
-          getUserProfile(nextUser.uid),
+          getUserProfileWithCache(nextUser.uid),
           getCurrentProfileWithCache(nextUser.uid),
           getSettingsWithCache(nextUser.uid),
         ]);

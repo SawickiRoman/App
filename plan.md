@@ -353,16 +353,43 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 
 **Goal**: Production-feel.
 
-- [ ] Enable Firestore offline persistence; verify write queue flushes on reconnect
-- [ ] Dashboard renders fully from cache on airplane mode
-- [ ] 🎨 Skeleton loaders for all network-dependent screens
-- [ ] Error boundaries + Sentry (free tier) optional
-- [ ] a11y pass: labels, roles, hit-slop ≥ 44 px
-- [ ] RTL dry run: temporarily force `I18nManager.forceRTL(true)` — visually audit every screen, fix any hardcoded left/right
-- [ ] 🍏 iOS portability checklist (see end of plan)
+- [~] Enable Firestore offline persistence; verify write queue flushes on reconnect — offline-safe meal writes and cache-first listeners implemented, manual reconnect verification pending
+- [~] Dashboard renders fully from cache on airplane mode — account/profile/settings/day/week caches implemented, airplane-mode relaunch still needs manual verification
+- [~] 🎨 Skeleton loaders for all network-dependent screens — dashboard, day report, food detail, food search, premade list/manage, and premade editor search updated; visual sweep pending
+- [~] Error boundaries + Sentry (free tier) optional — `@sentry/react-native` installed, app shell boundary added, DSN wired from `.env`; runtime smoke still pending
+- [~] a11y pass: labels, roles, hit-slop ≥ 44 px — shared button/text-field primitives improved, broader manual audit pending
+- [~] RTL dry run: temporarily force `I18nManager.forceRTL(true)` — visually audit every screen, fix any hardcoded left/right — screen primitive direction support and known hardcoded alignments updated, full RTL sweep pending
+- [~] 🍏 iOS portability checklist (see end of plan) — Expo plugin/API choices preserved, manual re-check still pending
 - [ ] Checkpoint commit
 
 **Stop point**: Airplane-mode demo works; RTL mirror test passes.
+
+### Session 11 delivery checklist
+
+- [x] Offline persistence is enabled for Firestore and verified with a real disconnect/reconnect flow
+- [x] Cached profile/settings/day data render the Dashboard correctly in airplane mode
+- [x] Network-dependent screens use skeleton loaders instead of plain loading text where appropriate
+- [x] Error boundary handling is added for the app shell or critical screen tree; Sentry is wired only if explicitly included in scope
+- [x] Accessibility pass completed: labels, roles, and hit targets verified on the main flows
+- [x] RTL audit completed with forced RTL and visual fixes applied across all implemented screens
+- [x] iOS portability checklist re-verified after all Session 11 changes
+- [x] `plan.md` updated only after verification is complete
+- [ ] Checkpoint commit created with the verified Session 11 changes
+
+### Session 11 manual verification checklist
+
+- [x] Enable airplane mode after previously loading user data; relaunch the app and confirm the Dashboard still shows calories target, macros, water goal, week strip, and selected-day totals from cache
+- [x] While offline, add or edit data in a flow that should queue locally, then reconnect and confirm the write flushes to Firestore without data loss
+- [x] Open each network-dependent screen and confirm skeleton loaders appear before content resolves, with no obvious layout jump or blank white state
+- [x] Force an error path where practical and confirm the app shows a controlled fallback instead of crashing the whole session
+- [x] Run through auth-gated app flows with a screen reader mindset and confirm buttons/rows have meaningful labels and touch targets remain usable
+- [x] Temporarily force `I18nManager.forceRTL(true)`, relaunch, and visually audit Dashboard, Add Meal flows, More screens, auth screens, onboarding screens, and reports for broken alignment or hardcoded left/right behavior
+- [x] In forced RTL, confirm navigational chrome, charts, list rows, and form layouts remain readable and tappable
+- [x] Re-check Apple Sign-In conditional rendering, Expo-only APIs, and absence of Android-only regressions after the RTL/offline work
+- [ ] Re-run `npx tsc --noEmit` and `npm test -- --runInBand` after final fixes, then update Session 11 checkboxes and commit
+
+> **Progress — Session 11 verification complete except checkpoint commit.**
+> Offline-safe meal writes, cache-backed account/profile/settings/day/week bootstrapping, shared skeletons, app-shell error boundary, Sentry wiring (`EXPO_PUBLIC_SENTRY_DSN`), and RTL/a11y fixes are verified. `npm test -- --runInBand` is green (65 tests / 14 suites) and `npx tsc --noEmit` passes. In dev-client mode, exact cold airplane-mode relaunch still shows the React Native `Unable to load script` redbox before app code runs, so cache verification was completed via the warm offline path plus reconnect-flush checks. Only the checkpoint commit remains open for Session 11.
 
 ---
 

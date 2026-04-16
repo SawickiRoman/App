@@ -1,9 +1,10 @@
 import React from 'react';
-import { ActivityIndicator, Alert, Image, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { format } from 'date-fns';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
+import { SkeletonBlock } from '../../components/Skeleton';
 import { TextField } from '../../components/TextField';
 import { useTranslation } from '../../i18n';
 import type { AddMealStackParamList } from '../../navigation/AddMealStack';
@@ -106,11 +107,29 @@ export function FoodDetailScreen({ navigation, route }: Props) {
     <Screen>
       <View style={styles.content}>
         {isLoading ? (
-          <View style={styles.feedback}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={[styles.feedbackText, { color: colors.textSecondary }]}>
-              {t('common.loading')}
-            </Text>
+          <View style={styles.skeletonStack}>
+            <View
+              style={[styles.hero, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            >
+              <SkeletonBlock height={92} width={92} borderRadius={radius.md} />
+              <View style={styles.heroCopy}>
+                <SkeletonBlock height={20} width="74%" />
+                <SkeletonBlock height={14} width="48%" />
+              </View>
+            </View>
+            <View
+              style={[
+                styles.summaryCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <SkeletonBlock height={18} width="36%" />
+              <SkeletonBlock height={14} width="52%" />
+              <SkeletonBlock height={14} width="48%" />
+              <SkeletonBlock height={14} width="42%" />
+              <SkeletonBlock height={14} width="44%" />
+            </View>
+            <SkeletonBlock height={52} borderRadius={radius.md} />
           </View>
         ) : !food ? (
           <View
@@ -244,6 +263,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: spacing.xl,
     gap: spacing.sm,
+  },
+  skeletonStack: {
+    gap: spacing.md,
   },
   feedbackCard: {
     borderWidth: 1,

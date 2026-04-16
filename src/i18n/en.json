@@ -317,7 +317,10 @@
     "network": "No internet connection.",
     "invalidEmail": "Please enter a valid email address.",
     "weakPassword": "Password must be at least 8 characters.",
-    "emailInUse": "This email is already registered."
+    "emailInUse": "This email is already registered.",
+    "boundaryTitle": "GoFit hit an unexpected error.",
+    "boundaryBody": "The app caught the error before it could crash the whole session. Try again, and if the issue repeats it will be available in Sentry.",
+    "tryAgain": "Try Again"
   },
   "common": {
     "cancel": "Cancel",

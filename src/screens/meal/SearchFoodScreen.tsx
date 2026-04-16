@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   Pressable,
@@ -10,6 +9,7 @@ import {
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Screen } from '../../components/Screen';
+import { SkeletonBlock } from '../../components/Skeleton';
 import { TextField } from '../../components/TextField';
 import { useTranslation } from '../../i18n';
 import type { AddMealStackParamList } from '../../navigation/AddMealStack';
@@ -129,11 +129,20 @@ export function SearchFoodScreen({ navigation, route }: Props) {
         />
 
         {isLoading ? (
-          <View style={styles.feedback}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={[styles.feedbackText, { color: colors.textSecondary }]}>
-              {t('common.loading')}
-            </Text>
+          <View style={styles.skeletonList}>
+            {Array.from({ length: 3 }).map((_, index) => (
+              <View
+                key={`search-skeleton-${index}`}
+                style={[styles.resultCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <SkeletonBlock height={72} width={72} borderRadius={radius.md} />
+                <View style={styles.resultCopy}>
+                  <SkeletonBlock height={16} width="70%" />
+                  <SkeletonBlock height={14} width="42%" />
+                  <SkeletonBlock height={14} width="58%" />
+                </View>
+              </View>
+            ))}
           </View>
         ) : error ? (
           <View
@@ -252,6 +261,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: spacing.xl,
     gap: spacing.sm,
+  },
+  skeletonList: {
+    gap: spacing.md,
   },
   feedbackCard: {
     borderWidth: 1,

@@ -12,9 +12,13 @@ import {
   startAt,
   type Unsubscribe,
 } from 'firebase/firestore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { format } from 'date-fns';
 import { db } from './firebase';
 import type { UserDayDoc } from '../types/firestore';
+
+const DAY_CACHE_PREFIX = 'gofit:day:';
+const WEEK_CACHE_PREFIX = 'gofit:week:';
 
 export interface DayListenerState {
   status: 'loading' | 'ready' | 'error';
@@ -51,6 +55,7 @@ export async function ensureTodayDayDoc(uid: string, dateKey: string): Promise<v
       ...nextDoc,
       createdAt: serverTimestamp(),
     });
+    await writeDayCache(uid, dateKey, nextDoc);
   }
 }
 
@@ -59,28 +64,51 @@ export function subscribeToDayDoc(
   dateKey: string,
   onChange: (state: DayListenerState) => void,
 ): Unsubscribe {
+  let isActive = true;
   onChange({
     status: 'loading',
     data: getEmptyDayDoc(dateKey),
   });
 
-  return onSnapshot(
-    doc(db, 'users', uid, 'days', dateKey),
-    (snapshot) => {
+  void readDayCache(uid, dateKey).then((cached) => {
+    if (isActive && cached) {
       onChange({
         status: 'ready',
-        data: snapshot.exists()
-          ? ({ ...getEmptyDayDoc(dateKey), ...(snapshot.data() as UserDayDoc) } as UserDayDoc)
-          : getEmptyDayDoc(dateKey),
+        data: cached,
+      });
+    }
+  });
+
+  const unsubscribe = onSnapshot(
+    doc(db, 'users', uid, 'days', dateKey),
+    (snapshot) => {
+      const nextDay = snapshot.exists()
+        ? ({ ...getEmptyDayDoc(dateKey), ...(snapshot.data() as UserDayDoc) } as UserDayDoc)
+        : getEmptyDayDoc(dateKey);
+      void writeDayCache(uid, dateKey, nextDay);
+      onChange({
+        status: 'ready',
+        data: nextDay,
       });
     },
     () => {
-      onChange({
-        status: 'error',
-        data: getEmptyDayDoc(dateKey),
+      void readDayCache(uid, dateKey).then((cached) => {
+        if (!isActive) {
+          return;
+        }
+
+        onChange({
+          status: cached ? 'ready' : 'error',
+          data: cached ?? getEmptyDayDoc(dateKey),
+        });
       });
     },
   );
+
+  return () => {
+    isActive = false;
+    unsubscribe();
+  };
 }
 
 export function subscribeToWeekDaySummaries(
@@ -89,8 +117,15 @@ export function subscribeToWeekDaySummaries(
   endDateKey: string,
   onChange: (days: WeekDaySummary[]) => void,
 ): Unsubscribe {
+  let isActive = true;
   const seed = buildWeekDaySummaries(startDateKey, endDateKey);
   onChange(seed);
+
+  void readWeekCache(uid, startDateKey, endDateKey).then((cached) => {
+    if (isActive && cached.length > 0) {
+      onChange(cached);
+    }
+  });
 
   const ref = query(
     collection(db, 'users', uid, 'days'),
@@ -99,7 +134,7 @@ export function subscribeToWeekDaySummaries(
     endAt(endDateKey),
   );
 
-  return onSnapshot(
+  const unsubscribe = onSnapshot(
     ref,
     (snapshot) => {
       const summaries = new Map(seed.map((day) => [day.date, day]));
@@ -112,11 +147,65 @@ export function subscribeToWeekDaySummaries(
         });
       });
 
-      onChange(seed.map((day) => summaries.get(day.date) ?? day));
+      const nextSummaries = seed.map((day) => summaries.get(day.date) ?? day);
+      void writeWeekCache(uid, startDateKey, endDateKey, nextSummaries);
+      onChange(nextSummaries);
     },
     () => {
-      onChange(seed);
+      void readWeekCache(uid, startDateKey, endDateKey).then((cached) => {
+        if (!isActive) {
+          return;
+        }
+
+        onChange(cached.length > 0 ? cached : seed);
+      });
     },
+  );
+
+  return () => {
+    isActive = false;
+    unsubscribe();
+  };
+}
+
+async function readDayCache(uid: string, dateKey: string): Promise<UserDayDoc | null> {
+  const raw = await AsyncStorage.getItem(`${DAY_CACHE_PREFIX}${uid}:${dateKey}`);
+  if (!raw) {
+    return null;
+  }
+
+  return {
+    ...getEmptyDayDoc(dateKey),
+    ...(JSON.parse(raw) as UserDayDoc),
+  };
+}
+
+async function writeDayCache(uid: string, dateKey: string, data: UserDayDoc): Promise<void> {
+  await AsyncStorage.setItem(`${DAY_CACHE_PREFIX}${uid}:${dateKey}`, JSON.stringify(data));
+}
+
+async function readWeekCache(
+  uid: string,
+  startDateKey: string,
+  endDateKey: string,
+): Promise<WeekDaySummary[]> {
+  const raw = await AsyncStorage.getItem(`${WEEK_CACHE_PREFIX}${uid}:${startDateKey}:${endDateKey}`);
+  if (!raw) {
+    return [];
+  }
+
+  return JSON.parse(raw) as WeekDaySummary[];
+}
+
+async function writeWeekCache(
+  uid: string,
+  startDateKey: string,
+  endDateKey: string,
+  data: WeekDaySummary[],
+): Promise<void> {
+  await AsyncStorage.setItem(
+    `${WEEK_CACHE_PREFIX}${uid}:${startDateKey}:${endDateKey}`,
+    JSON.stringify(data),
   );
 }
 

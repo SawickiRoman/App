@@ -33,6 +33,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     favicon: './assets/favicon.png',
   },
   plugins: [
+    '@sentry/react-native',
     'expo-localization',
     'expo-secure-store',
     'expo-location',
@@ -62,5 +63,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     googleAndroidClientId: process.env.GOOGLE_ANDROID_CLIENT_ID,
     googleIosClientId: process.env.GOOGLE_IOS_CLIENT_ID,
     weatherFunctionUrl: process.env.WEATHER_FUNCTION_URL,
+    sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
   },
 });

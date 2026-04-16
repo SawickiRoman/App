@@ -1,7 +1,6 @@
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { arrayUnion, doc, increment, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
-import { getEmptyDayDoc } from './dashboard';
-import type { MealType, PremadeDishDoc, UserDayDoc, UserMealEntry } from '../types/firestore';
+import type { MealType, PremadeDishDoc, UserMealEntry } from '../types/firestore';
 
 export interface AddMealInput {
   uid: string;
@@ -27,28 +26,22 @@ function scaleMacro(value: number, grams: number): number {
 async function saveMealEntry(uid: string, dateKey: string, nextMeal: UserMealEntry): Promise<void> {
   const ref = doc(db, 'users', uid, 'days', dateKey);
 
-  await runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(ref);
-    const currentDay = snapshot.exists()
-      ? ({ ...getEmptyDayDoc(dateKey), ...(snapshot.data() as UserDayDoc) } as UserDayDoc)
-      : getEmptyDayDoc(dateKey);
-
-    transaction.set(
-      ref,
-      {
-        ...currentDay,
-        totals: {
-          calories: currentDay.totals.calories + nextMeal.calories,
-          proteinGrams: currentDay.totals.proteinGrams + nextMeal.proteinGrams,
-          fatGrams: currentDay.totals.fatGrams + nextMeal.fatGrams,
-          carbsGrams: currentDay.totals.carbsGrams + nextMeal.carbsGrams,
-        },
-        meals: [...currentDay.meals, nextMeal],
-        updatedAt: serverTimestamp(),
+  await setDoc(
+    ref,
+    {
+      date: dateKey,
+      water_ml: increment(0),
+      meals: arrayUnion(nextMeal),
+      totals: {
+        calories: increment(nextMeal.calories),
+        proteinGrams: increment(nextMeal.proteinGrams),
+        fatGrams: increment(nextMeal.fatGrams),
+        carbsGrams: increment(nextMeal.carbsGrams),
       },
-      { merge: true },
-    );
-  });
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
 }
 
 export async function addMealToDay(input: AddMealInput): Promise<UserMealEntry> {
