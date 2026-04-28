@@ -5,7 +5,12 @@ import { calculateWaterGoal } from '../calc/water';
 import { patchUserProfileCache } from './auth';
 import { db } from './firebase';
 import type { ActivityLevel, GoalDirection, Sex } from '../store/onboardingStore';
-import type { UserGoalOverrides, UserGoalTargets, UserProfileCurrentDoc } from '../types/firestore';
+import type {
+  UserGoalOverrides,
+  UserGoalTargets,
+  UserProfileCurrentDoc,
+  WeightEntrySource,
+} from '../types/firestore';
 import {
   applyGoalOverrides,
   buildDefaultDesiredWeightKg,
@@ -15,6 +20,7 @@ import {
 import { ensureUserSettings } from './settings';
 
 const PROFILE_CACHE_PREFIX = 'gofit:profile:';
+const WEIGHTS_CACHE_PREFIX = 'gofit:weights:';
 
 export interface CurrentProfilePayload {
   sex: Sex;
@@ -49,6 +55,21 @@ function normalizeGoalTargets(targets: UserGoalTargets): UserGoalTargets {
     carbsGrams: Math.round(targets.carbsGrams),
     waterMl: Math.round(targets.waterMl),
   };
+}
+
+function getTodayDateKey(now = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
+async function writeLatestWeightCache(
+  uid: string,
+  entry: { date: string; weightKg: number; source: 'manual'; createdAt: string },
+): Promise<void> {
+  await AsyncStorage.setItem(`${WEIGHTS_CACHE_PREFIX}${uid}:latest`, JSON.stringify(entry));
 }
 
 function getUpdatedAtString(updatedAt: UserProfileCurrentDoc['updatedAt']): string | undefined {
@@ -111,6 +132,23 @@ export async function saveOnboardingProfile(
   });
   await patchUserProfileCache(uid, { onboardingComplete: true });
 
+  const dateKey = getTodayDateKey();
+  await setDoc(
+    doc(db, 'users', uid, 'weights', dateKey),
+    {
+      weightKg: roundWeightKg(payload.weightKg),
+      source: 'manual' as WeightEntrySource,
+      createdAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+  await writeLatestWeightCache(uid, {
+    date: dateKey,
+    weightKg: roundWeightKg(payload.weightKg),
+    source: 'manual',
+    createdAt: nowIso,
+  });
+
   await ensureUserSettings(uid);
   await AsyncStorage.setItem(`${PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(profileDoc));
 }
@@ -147,7 +185,7 @@ export async function refreshCurrentProfileCache(
 export async function updateWeatherAdjustment(
   uid: string,
   profile: UserProfileCurrentDoc,
-  snapshot: { tempC: number; isHot: boolean },
+  snapshot: { tempC: number; isHot: boolean; locationName: string },
 ): Promise<UserProfileCurrentDoc> {
   const normalizedProfile = normalizeCurrentProfile(profile);
   const adjustedWaterMl = calculateWaterGoal({
@@ -167,6 +205,7 @@ export async function updateWeatherAdjustment(
     weather: {
       tempC: snapshot.tempC,
       isHot: snapshot.isHot,
+      locationName: snapshot.locationName,
       adjustedWaterMl,
       updatedAt: new Date().toISOString(),
     },
@@ -234,6 +273,25 @@ export async function updateCurrentProfileGoals(
     },
     { merge: true },
   );
+
+  if (nextWeightKg !== normalizedProfile.weightKg) {
+    const dateKey = getTodayDateKey();
+    await setDoc(
+      doc(db, 'users', uid, 'weights', dateKey),
+      {
+        weightKg: nextWeightKg,
+        source: 'manual',
+        createdAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    await writeLatestWeightCache(uid, {
+      date: dateKey,
+      weightKg: nextWeightKg,
+      source: 'manual',
+      createdAt: nowIso,
+    });
+  }
 
   await AsyncStorage.setItem(`${PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(nextProfile));
   return nextProfile;
