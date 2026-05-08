@@ -11,6 +11,7 @@ import { SearchFoodScreen } from '../screens/meal/SearchFoodScreen';
 import { FoodDetailScreen } from '../screens/meal/FoodDetailScreen';
 import { PremadeListScreen } from '../screens/meal/PremadeListScreen';
 import { PremadeEditorScreen } from '../screens/meal/PremadeEditorScreen';
+import { smoothStackTransitionOptions } from './transitions';
 
 export type AddMealStackParamList = {
   AddMealModal: undefined;
@@ -33,6 +34,7 @@ export type AddMealStackParamList = {
     productId: string;
     initialFood?: OpenFoodFactsFood | null;
     skipLookup?: boolean;
+    autoOpenNutritionEditor?: boolean;
   };
 };
 
@@ -45,6 +47,7 @@ export function AddMealStack() {
   return (
     <Stack.Navigator
       screenOptions={{
+        ...smoothStackTransitionOptions,
         headerShown: true,
         headerShadowVisible: false,
         headerStyle: {
@@ -77,7 +80,7 @@ export function AddMealStack() {
       <Stack.Screen
         name="PremadeList"
         component={PremadeListScreen}
-        options={{ title: t('meal.premade') }}
+        options={{ title: t('meal.premade'), headerTitle: '' }}
       />
       <Stack.Screen
         name="PremadeEditor"

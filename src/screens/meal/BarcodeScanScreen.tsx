@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   CameraView,
@@ -11,13 +11,37 @@ import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
 import { useTranslation } from '../../i18n';
 import type { AddMealStackParamList } from '../../navigation/AddMealStack';
-import { getByBarcode } from '../../services/openFoodFacts';
+import { getByBarcode, type OpenFoodFactsFood } from '../../services/openFoodFacts';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
 
 type Props = NativeStackScreenProps<AddMealStackParamList, 'BarcodeScan'>;
 
 const barcodeTypes: BarcodeType[] = ['ean13', 'ean8', 'upc_a', 'upc_e'];
+
+function toManualFoodOverride(food: OpenFoodFactsFood): OpenFoodFactsFood {
+  return {
+    ...food,
+    nutritionPer100g: null,
+    isSelectable: false,
+  };
+}
+
+function getNonFoodBodyKey(reason?: OpenFoodFactsFood['nonFoodReason']): string {
+  switch (reason) {
+    case 'cosmetic':
+      return 'food.nonFoodDetected.cosmetic';
+    case 'pet_food':
+      return 'food.nonFoodDetected.petFood';
+    case 'household':
+      return 'food.nonFoodDetected.household';
+    case 'medical':
+      return 'food.nonFoodDetected.medical';
+    case 'unknown_non_food':
+    default:
+      return 'food.nonFoodDetected.unknown';
+  }
+}
 
 export function BarcodeScanScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
@@ -42,6 +66,31 @@ export function BarcodeScanScreen({ navigation, route }: Props) {
       setScanError(null);
 
       const food = await getByBarcode(barcode, i18n.resolvedLanguage ?? i18n.language);
+
+      if (food?.classification === 'non_food') {
+        Alert.alert(t('food.nonFoodDetected.title'), t(getNonFoodBodyKey(food.nonFoodReason)), [
+          {
+            text: t('food.nonFoodDetected.cancel'),
+            style: 'cancel',
+            onPress: () => {
+              setIsLookingUp(false);
+            },
+          },
+          {
+            text: t('food.nonFoodDetected.logAnyway'),
+            onPress: () => {
+              navigation.replace('FoodDetail', {
+                mealType: route.params.mealType,
+                productId: barcode,
+                initialFood: toManualFoodOverride(food),
+                skipLookup: true,
+                autoOpenNutritionEditor: true,
+              });
+            },
+          },
+        ]);
+        return;
+      }
 
       navigation.replace('FoodDetail', {
         mealType: route.params.mealType,

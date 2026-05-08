@@ -47,6 +47,8 @@ export function AddMealModalScreen({ navigation }: Props) {
                   ]}
                 >
                   <Text
+                    ellipsizeMode="tail"
+                    numberOfLines={1}
                     style={[
                       styles.choiceTitle,
                       { color: selected ? colors.primary : colors.textPrimary },
@@ -69,6 +71,7 @@ export function AddMealModalScreen({ navigation }: Props) {
               <Pressable
                 key={source.key}
                 accessibilityRole="button"
+                android_ripple={{ color: colors.border }}
                 onPress={() => {
                   if (source.key === 'search') {
                     navigation.navigate('SearchFood', { mealType: selectedMealType });
@@ -90,21 +93,22 @@ export function AddMealModalScreen({ navigation }: Props) {
                   },
                 ]}
               >
-                <View style={styles.sourceCopy}>
-                  <Text style={[styles.sourceTitle, { color: colors.textPrimary }]}>
-                    {t(`meal.${source.key}`)}
-                  </Text>
-                  <Text style={[styles.sourceBody, { color: colors.textSecondary }]}>
-                    {t(
-                      source.key === 'search'
-                        ? 'meal.searchReady'
-                        : source.key === 'barcode'
-                          ? 'meal.barcodeReady'
-                          : 'meal.premadeReady',
-                    )}
-                  </Text>
-                </View>
-                <Text style={[styles.sourceArrow, { color: colors.primary }]}>+</Text>
+                <Text
+                  ellipsizeMode="tail"
+                  numberOfLines={1}
+                  style={[styles.sourceTitle, { color: colors.textPrimary }]}
+                >
+                  {t(`meal.${source.key}`)}
+                </Text>
+                <Text style={[styles.sourceBody, { color: colors.textSecondary }]}>
+                  {t(
+                    source.key === 'search'
+                      ? 'meal.searchReady'
+                      : source.key === 'barcode'
+                        ? 'meal.barcodeReady'
+                        : 'meal.premadeReady',
+                  )}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -152,17 +156,11 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   sourceCard: {
+    width: '100%',
     borderWidth: 1,
     borderRadius: radius.lg,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  sourceCopy: {
-    flex: 1,
     gap: spacing.xs,
   },
   sourceTitle: {
@@ -172,9 +170,5 @@ const styles = StyleSheet.create({
   sourceBody: {
     fontSize: 14,
     lineHeight: 20,
-  },
-  sourceArrow: {
-    fontSize: 28,
-    fontWeight: '300',
   },
 });

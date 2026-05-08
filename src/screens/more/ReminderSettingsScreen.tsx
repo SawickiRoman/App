@@ -1,5 +1,6 @@
 import React from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { AppNotice } from '../../components/AppNotice';
 import { Screen } from '../../components/Screen';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { TextField } from '../../components/TextField';
@@ -9,12 +10,22 @@ import {
   syncWaterReminderScheduleAsync,
 } from '../../services/notifications';
 import { updateUserSettings } from '../../services/settings';
+import {
+  cancelWeightReminderAsync,
+  isWeightReminderEnabledAsync,
+  scheduleWeeklyWeightReminderAsync,
+} from '../../services/weightReminders';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
 import { isValidReminderTime } from '../../utils/reminders';
 
 const INTERVAL_OPTIONS = [30, 60, 120, 180] as const;
+type NoticeState = {
+  title?: string;
+  message: string;
+  tone?: 'info' | 'success' | 'error';
+};
 
 export function ReminderSettingsScreen() {
   const { colors } = useTheme();
@@ -31,8 +42,68 @@ export function ReminderSettingsScreen() {
   );
   const [quietEnd, setQuietEnd] = React.useState(settings?.reminders.quietHours.end ?? '07:00');
   const [isSaving, setIsSaving] = React.useState(false);
+  const [isWeightReminderEnabled, setIsWeightReminderEnabled] = React.useState(false);
+  const [isSavingWeightReminder, setIsSavingWeightReminder] = React.useState(false);
   const [startError, setStartError] = React.useState<string | undefined>();
   const [endError, setEndError] = React.useState<string | undefined>();
+  const [notice, setNotice] = React.useState<NoticeState | null>(null);
+  const weekStart = settings?.weekStart ?? 'monday';
+  const weekStartLabel = t(`settings.${weekStart}`);
+
+  React.useEffect(() => {
+    let isActive = true;
+
+    void isWeightReminderEnabledAsync().then((reminderEnabled) => {
+      if (isActive) {
+        setIsWeightReminderEnabled(reminderEnabled);
+      }
+    });
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  const handleToggleWeightReminder = async (nextEnabled: boolean) => {
+    if (isSavingWeightReminder) {
+      return;
+    }
+
+    setIsSavingWeightReminder(true);
+    try {
+      if (!nextEnabled) {
+        await cancelWeightReminderAsync();
+        setIsWeightReminderEnabled(false);
+        setNotice({
+          title: t('weight.weeklyReminderTitle'),
+          message: t('weight.savedWeightReminderDisabled'),
+          tone: 'success',
+        });
+        return;
+      }
+
+      const enabledWeightReminder = await scheduleWeeklyWeightReminderAsync(weekStart);
+      if (!enabledWeightReminder) {
+        setNotice({
+          title: t('weight.weeklyReminderTitle'),
+          message: t('weight.reminderPermissionDenied'),
+          tone: 'error',
+        });
+        return;
+      }
+
+      setIsWeightReminderEnabled(true);
+      setNotice({
+        title: t('weight.weeklyReminderTitle'),
+        message: t('weight.savedWeightReminderEnabled'),
+        tone: 'success',
+      });
+    } catch {
+      setNotice({ message: t('errors.generic'), tone: 'error' });
+    } finally {
+      setIsSavingWeightReminder(false);
+    }
+  };
 
   const handleSave = async () => {
     const nextStartError = isValidReminderTime(quietStart) ? undefined : t('reminders.invalidTime');
@@ -47,37 +118,45 @@ export function ReminderSettingsScreen() {
 
     setIsSaving(true);
 
+    const nextReminders = {
+      enabled,
+      intervalMinutes,
+      quietHours: {
+        start: quietStart,
+        end: quietEnd,
+      },
+    };
+
     try {
       if (enabled) {
         const granted = await requestReminderPermissionAsync();
 
         if (!granted) {
-          Alert.alert(t('more.reminders'), t('reminders.permissionDenied'));
+          setNotice({
+            title: t('more.reminders'),
+            message: t('reminders.permissionDenied'),
+            tone: 'error',
+          });
           setIsSaving(false);
           return;
         }
       }
 
       const nextSettings = await updateUserSettings(user.uid, {
-        reminders: {
-          enabled,
-          intervalMinutes,
-          quietHours: {
-            start: quietStart,
-            end: quietEnd,
-          },
-        },
+        reminders: nextReminders,
       });
-
-      const scheduledCount = await syncWaterReminderScheduleAsync(nextSettings.reminders);
       setSettings(nextSettings);
+      const scheduledCount = await syncWaterReminderScheduleAsync(nextSettings.reminders);
 
-      Alert.alert(
-        t('more.reminders'),
-        enabled
+      setNotice({
+        title: t('more.reminders'),
+        message: enabled
           ? t('reminders.savedEnabled', { count: scheduledCount })
           : t('reminders.savedDisabled'),
-      );
+        tone: 'success',
+      });
+    } catch {
+      setNotice({ message: t('errors.generic'), tone: 'error' });
     } finally {
       setIsSaving(false);
     }
@@ -95,19 +174,24 @@ export function ReminderSettingsScreen() {
           </Text>
         </View>
 
+        {notice ? (
+          <AppNotice title={notice.title} message={notice.message} tone={notice.tone} />
+        ) : null}
+
         <View
           style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
         >
           <View style={styles.row}>
             <View style={styles.rowCopy}>
               <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
-                {t('reminders.enable')}
+                {t('reminders.waterReminderTitle')}
               </Text>
               <Text style={[styles.rowBody, { color: colors.textSecondary }]}>
-                {t('reminders.enableBody')}
+                {enabled ? t('reminders.enabledBody') : t('reminders.disabledBody')}
               </Text>
             </View>
             <Switch
+              accessibilityLabel={t('reminders.waterReminderTitle')}
               value={enabled}
               onValueChange={setEnabled}
               trackColor={{ true: colors.primary }}
@@ -183,6 +267,35 @@ export function ReminderSettingsScreen() {
             maxLength={5}
             placeholder="07:00"
           />
+        </View>
+
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              opacity: isSavingWeightReminder ? 0.5 : 1,
+            },
+          ]}
+        >
+          <View style={styles.row}>
+            <View style={styles.rowCopy}>
+              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
+                {t('weight.reminderTitle')}
+              </Text>
+              <Text style={[styles.rowBody, { color: colors.textSecondary }]}>
+                {t('weight.weeklyReminderBody', { day: weekStartLabel })}
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel={t('weight.reminderTitle')}
+              disabled={isSavingWeightReminder}
+              value={isWeightReminderEnabled}
+              onValueChange={(nextEnabled) => void handleToggleWeightReminder(nextEnabled)}
+              trackColor={{ true: colors.primary }}
+            />
+          </View>
         </View>
 
         <PrimaryButton

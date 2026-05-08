@@ -1,12 +1,14 @@
 import React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { format } from 'date-fns';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { calculateDailyGoals } from '../../calc/engine';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
 import { SegmentedToggle } from '../../components/SegmentedToggle';
 import { TextField } from '../../components/TextField';
 import { useTranslation } from '../../i18n';
+import type { MoreStackParamList } from '../../navigation/MoreStack';
 import { updateCurrentProfileGoals } from '../../services/profile';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
@@ -31,15 +33,7 @@ function parseOptionalPositiveNumber(value: string): number | null {
   return parseRequiredPositiveNumber(value);
 }
 
-function GoalStatCard({
-  label,
-  value,
-  caption,
-}: {
-  label: string;
-  value: string;
-  caption: string;
-}) {
+function GoalStatCard({ label, value }: { label: string; value: string }) {
   const { colors } = useTheme();
 
   return (
@@ -48,7 +42,6 @@ function GoalStatCard({
     >
       <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{label}</Text>
       <Text style={[styles.statValue, { color: colors.textPrimary }]}>{value}</Text>
-      <Text style={[styles.statCaption, { color: colors.textSecondary }]}>{caption}</Text>
     </View>
   );
 }
@@ -75,7 +68,9 @@ function MacroRow({
   );
 }
 
-export function GoalsScreen() {
+type Props = NativeStackScreenProps<MoreStackParamList, 'Goals'>;
+
+export function GoalsScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const user = useAuthStore((state) => state.user);
@@ -240,7 +235,6 @@ export function GoalsScreen() {
           <GoalStatCard
             label={t('goals.startingWeight')}
             value={`${currentProfile.startingWeightKg ?? currentProfile.weightKg} ${t('common.kg')}`}
-            caption={t('goals.startingWeightBody')}
           />
           <GoalStatCard
             label={t('goals.lastWeighIn')}
@@ -248,9 +242,14 @@ export function GoalsScreen() {
               new Date(currentProfile.lastWeighInAt ?? new Date().toISOString()),
               'MMM d',
             )}
-            caption={t('goals.lastWeighInBody')}
           />
         </View>
+
+        <PrimaryButton
+          accessibilityLabel={t('weight.manualEntryTitle')}
+          label={t('weight.manualEntryTitle')}
+          onPress={() => navigation.navigate('ManualWeightEntry')}
+        />
 
         <View
           style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}

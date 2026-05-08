@@ -1,49 +1,91 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+# Gradle
+.gradle
+.gradle-build-apk*
+.codex-gradle-home*
+gradle-user-home/
+build/
 
-# dependencies
-node_modules/
-
-# Expo
+# Android/Expo local tool state
+.android-home/
 .expo/
-dist/
-web-build/
-expo-env.d.ts
 
-# Native
-.kotlin/
-*.orig.*
-*.jks
-*.p8
-*.p12
-*.key
-*.mobileprovision
+# Local verification artifacts
+.tmp-*
+session*.png
 
-# Metro
-.metro-health-check*
+captures
 
-# debug
-npm-debug.*
-yarn-debug.*
-yarn-error.*
+**/local.properties
 
-# macOS
+# IntelliJ .idea folder
+.idea/workspace.xml
+.idea/libraries
+.idea/caches
+.idea/navEditor.xml
+.idea/tasks.xml
+.idea/modules.xml
+.idea/compiler.xml
+.idea/jarRepositories.xml
+.idea/deploymentTargetDropDown.xml
+.idea/deploymentTargetSelector.xml
+.idea/misc.xml
+.idea/androidTestResultsUserPreferences.xml
+.idea/inspectionProfiles
+.idea/vcs.xml
+
+# Ignore all auto-generated configs except for app.xml. It's needed as template for the build
+.idea/runConfigurations
+!.idea/runConfigurations/app.xml
+
+gradle.xml
+*.iml
+
+# General
 .DS_Store
-*.pem
-
-# local env files
-.env*.local
 .env
+*.env
+*.env.*
+*.log
+*.apk
+.externalNativeBuild
+.vs/
+.claude/settings.local.json
+.superpowers/
+.beads/
 google-services.json
 GoogleService-Info.plist
+*.keystore
+*.jks
+sentry.properties
 
-# typescript
-*.tsbuildinfo
+# Do not commit plain-text signing info
+release/*.properties
+release/*.gpg
 
-# generated native folders
-/ios
-/android
+# VS Code config
+org.eclipse.buildship.core.prefs
+.classpath
+.project
 
-# Beads / Dolt files (added by bd init)
-.dolt/
-*.db
-.beads-credential-key
+# Temporary API docs
+docs/api
+package-list-coil-base
+
+# Mkdocs temporary serving folder
+docs-gen
+site
+*.bak
+.idea/appInsightsSettings.xml
+
+#TFLite
+*.tflite
+node_modules
+node_modules
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+/dist-e2e/

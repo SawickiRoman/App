@@ -1,31 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  collection,
-  doc,
-  documentId,
-  endAt,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc,
-  startAt,
-  type DocumentData,
-  type QueryConstraint,
-  type QuerySnapshot,
-  type Unsubscribe,
-} from 'firebase/firestore';
-import { db } from './firebase';
 import type { WeightEntryDoc, WeightEntrySource } from '../types/firestore';
 import { roundWeightKg } from '../utils/goals';
 
 const WEIGHTS_CACHE_PREFIX = 'gofit:weights:';
 const CURRENT_PROFILE_CACHE_PREFIX = 'gofit:profile:';
 
-export interface WeightEntryRecord extends WeightEntryDoc {
+export interface WeightEntryRecord extends Omit<WeightEntryDoc, 'createdAt'> {
   date: string;
+  createdAt: string;
 }
 
 export interface AddWeightEntryInput {
@@ -46,6 +28,10 @@ function getLatestCacheKey(uid: string): string {
   return `${WEIGHTS_CACHE_PREFIX}${uid}:latest`;
 }
 
+function getLocalHistoryCacheKey(uid: string): string {
+  return `${WEIGHTS_CACHE_PREFIX}${uid}:local-history`;
+}
+
 function getRangeCacheKey(uid: string, fromDate: string, toDate: string): string {
   return `${WEIGHTS_CACHE_PREFIX}${uid}:${fromDate}:${toDate}`;
 }
@@ -59,7 +45,7 @@ function normalizeEntry(date: string, data: Partial<WeightEntryDoc>): WeightEntr
     date,
     weightKg: roundWeightKg(data.weightKg ?? 0),
     source: data.source ?? 'manual',
-    createdAt: data.createdAt ?? date,
+    createdAt: typeof data.createdAt === 'string' ? data.createdAt : date,
   };
 }
 
@@ -70,6 +56,24 @@ async function writeLatestWeightCache(uid: string, entry: WeightEntryRecord): Pr
 async function readLatestWeightCache(uid: string): Promise<WeightEntryRecord | null> {
   const raw = await AsyncStorage.getItem(getLatestCacheKey(uid));
   return raw ? (JSON.parse(raw) as WeightEntryRecord) : null;
+}
+
+async function writeLocalWeightHistory(uid: string, entries: WeightEntryRecord[]): Promise<void> {
+  await AsyncStorage.setItem(
+    getLocalHistoryCacheKey(uid),
+    JSON.stringify(entries.sort((left, right) => left.date.localeCompare(right.date))),
+  );
+}
+
+async function readLocalWeightHistory(uid: string): Promise<WeightEntryRecord[]> {
+  const raw = await AsyncStorage.getItem(getLocalHistoryCacheKey(uid));
+  if (!raw) {
+    return [];
+  }
+
+  return (JSON.parse(raw) as WeightEntryRecord[])
+    .map((entry) => normalizeEntry(entry.date, entry))
+    .sort((left, right) => left.date.localeCompare(right.date));
 }
 
 async function writeWeightHistoryCache(
@@ -127,14 +131,22 @@ async function patchCurrentProfileCache(
   );
 }
 
-function entriesFromSnapshot(snapshot: QuerySnapshot<DocumentData>): WeightEntryRecord[] {
-  const entries: WeightEntryRecord[] = [];
+function filterEntriesByRange(
+  entries: WeightEntryRecord[],
+  fromDate: string | null,
+  toDate: string,
+): WeightEntryRecord[] {
+  return entries.filter((entry) => {
+    if (entry.date > toDate) {
+      return false;
+    }
 
-  snapshot.forEach((documentSnapshot) => {
-    entries.push(normalizeEntry(documentSnapshot.id, documentSnapshot.data() as WeightEntryDoc));
+    return fromDate ? entry.date >= fromDate : true;
   });
+}
 
-  return entries.sort((left, right) => left.date.localeCompare(right.date));
+function getLatestEntry(entries: WeightEntryRecord[]): WeightEntryRecord | null {
+  return entries.length > 0 ? entries[entries.length - 1] : null;
 }
 
 export async function addWeightEntry(
@@ -152,48 +164,34 @@ export async function addWeightEntry(
     createdAt,
   };
 
-  await setDoc(
-    doc(db, 'users', uid, 'weights', dateKey),
-    {
-      weightKg,
-      source,
-      createdAt: serverTimestamp(),
-    } satisfies WeightEntryDoc,
-    { merge: true },
-  );
+  const history = await readLocalWeightHistory(uid);
+  const nextHistory = [...history.filter((item) => item.date !== dateKey), entry];
+  await writeLocalWeightHistory(uid, nextHistory);
 
-  await setDoc(
-    doc(db, 'users', uid, 'profile', 'current'),
-    {
-      weightKg,
-      lastWeighInAt: dateKey,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true },
+  const latest = getLatestEntry(
+    nextHistory.sort((left, right) => left.date.localeCompare(right.date)),
   );
-
-  await writeLatestWeightCache(uid, entry);
-  await patchCurrentProfileCache(uid, {
-    weightKg,
-    lastWeighInAt: dateKey,
-    updatedAt: createdAt,
-  });
+  if (latest) {
+    await writeLatestWeightCache(uid, latest);
+    await patchCurrentProfileCache(uid, {
+      weightKg: latest.weightKg,
+      lastWeighInAt: latest.date,
+      updatedAt: latest.createdAt,
+    });
+  }
 
   return entry;
 }
 
 export async function refreshLatestWeightCache(uid: string): Promise<WeightEntryRecord | null> {
-  const snapshot = await getDocs(
-    query(collection(db, 'users', uid, 'weights'), orderBy(documentId(), 'desc'), limit(1)),
-  );
-  const latestDocument = snapshot.docs[0];
+  const history = await readLocalWeightHistory(uid);
+  const latest = getLatestEntry(history);
 
-  if (!latestDocument) {
+  if (!latest) {
     await AsyncStorage.removeItem(getLatestCacheKey(uid));
     return null;
   }
 
-  const latest = normalizeEntry(latestDocument.id, latestDocument.data() as WeightEntryDoc);
   await writeLatestWeightCache(uid, latest);
   return latest;
 }
@@ -202,28 +200,10 @@ export async function getLatestWeight(uid: string): Promise<WeightEntryRecord | 
   const cached = await readLatestWeightCache(uid);
 
   if (cached) {
-    void refreshLatestWeightCache(uid).catch(() => undefined);
     return cached;
   }
 
   return refreshLatestWeightCache(uid);
-}
-
-async function refreshWeightHistoryCache(
-  uid: string,
-  fromDate: string | null,
-  toDate: string,
-): Promise<WeightEntryRecord[]> {
-  const constraints: QueryConstraint[] = [orderBy(documentId())];
-
-  if (fromDate) {
-    constraints.push(startAt(fromDate), endAt(toDate));
-  }
-
-  const snapshot = await getDocs(query(collection(db, 'users', uid, 'weights'), ...constraints));
-  const entries = entriesFromSnapshot(snapshot);
-  await writeWeightHistorySnapshotCache(uid, fromDate, toDate, entries);
-  return entries;
 }
 
 export async function getWeightHistory(
@@ -231,23 +211,27 @@ export async function getWeightHistory(
   fromDate: string | null,
   toDate: string,
 ): Promise<WeightEntryRecord[]> {
-  const cached = await readWeightHistorySnapshotCache(uid, fromDate, toDate);
+  const localEntries = filterEntriesByRange(await readLocalWeightHistory(uid), fromDate, toDate);
 
-  if (cached !== null && cached.length > 0) {
-    void refreshWeightHistoryCache(uid, fromDate, toDate).catch(() => undefined);
+  if (localEntries.length > 0) {
+    if (fromDate) {
+      await writeWeightHistoryCache(uid, fromDate, toDate, localEntries);
+    }
+    await writeWeightHistorySnapshotCache(uid, fromDate, toDate, localEntries);
+    return localEntries;
+  }
+
+  const cached = await readWeightHistorySnapshotCache(uid, fromDate, toDate);
+  if (cached !== null) {
     return cached;
   }
 
-  try {
-    return await refreshWeightHistoryCache(uid, fromDate, toDate);
-  } catch (error) {
-    if (cached !== null) return cached;
-    const rangeCache = fromDate ? await readWeightHistoryCache(uid, fromDate, toDate) : null;
-    if (rangeCache) {
-      return rangeCache;
-    }
-    throw error;
+  const rangeCache = fromDate ? await readWeightHistoryCache(uid, fromDate, toDate) : null;
+  if (rangeCache) {
+    return rangeCache;
   }
+
+  return [];
 }
 
 export function subscribeWeightHistory(
@@ -256,42 +240,35 @@ export function subscribeWeightHistory(
   toDate: string,
   onChange: (entries: WeightEntryRecord[]) => void,
   onError?: (error: Error) => void,
-): Unsubscribe {
+): () => void {
   let isActive = true;
 
-  void readWeightHistoryCache(uid, fromDate, toDate).then((cached) => {
-    if (isActive && cached) {
-      onChange(cached);
-    }
-  });
-
-  const ref = query(
-    collection(db, 'users', uid, 'weights'),
-    orderBy(documentId()),
-    startAt(fromDate),
-    endAt(toDate),
-  );
-
-  const unsubscribe = onSnapshot(
-    ref,
-    (snapshot) => {
-      const entries = entriesFromSnapshot(snapshot);
-      void writeWeightHistoryCache(uid, fromDate, toDate, entries);
-      void writeWeightHistorySnapshotCache(uid, fromDate, toDate, entries);
-      onChange(entries);
-    },
-    (error) => {
-      void readWeightHistoryCache(uid, fromDate, toDate).then((cached) => {
-        if (isActive && cached) {
-          onChange(cached);
-        }
-      });
-      onError?.(error);
-    },
-  );
+  void getWeightHistory(uid, fromDate, toDate)
+    .then((entries) => {
+      if (isActive) {
+        onChange(entries);
+      }
+    })
+    .catch((error: Error) => {
+      if (isActive) {
+        onError?.(error);
+      }
+    });
 
   return () => {
     isActive = false;
-    unsubscribe();
   };
+}
+
+export function isValidDateKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const date = new Date(`${value}T00:00:00`);
+  return !Number.isNaN(date.getTime()) && getTodayDateKey(date) === value;
+}
+
+export function getDefaultWeightDateKey(now = new Date()): string {
+  return getTodayDateKey(now);
 }

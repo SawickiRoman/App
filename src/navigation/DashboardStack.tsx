@@ -5,14 +5,18 @@ import { DashboardScreen } from '../screens/dashboard/DashboardScreen';
 import { DayReportScreen } from '../screens/dashboard/DayReportScreen';
 import { MacroDetailScreen } from '../screens/dashboard/MacroDetailScreen';
 import { useTheme } from '../theme';
+import type { UserMealEntry } from '../types/firestore';
+import { smoothStackTransitionOptions } from './transitions';
 
 export type DashboardStackParamList = {
   DashboardHome: undefined;
   MacroDetail: {
+    dateKey: string;
     proteinGrams: number;
     fatGrams: number;
     carbsGrams: number;
     calorieTarget: number;
+    meals: UserMealEntry[];
   };
   DayReport:
     | {
@@ -30,6 +34,7 @@ export function DashboardStack() {
   return (
     <Stack.Navigator
       screenOptions={{
+        ...smoothStackTransitionOptions,
         headerShown: true,
         headerShadowVisible: false,
         headerStyle: {
@@ -52,12 +57,12 @@ export function DashboardStack() {
       <Stack.Screen
         name="MacroDetail"
         component={MacroDetailScreen}
-        options={{ title: t('dashboard.macroBreakdown') }}
+        options={{ title: t('dashboard.macroBreakdown'), headerTitle: '' }}
       />
       <Stack.Screen
         name="DayReport"
         component={DayReportScreen}
-        options={{ title: t('dashboard.dayReport') }}
+        options={{ title: t('dashboard.dayReport'), headerTitle: '' }}
       />
     </Stack.Navigator>
   );

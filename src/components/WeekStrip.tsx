@@ -46,20 +46,28 @@ export function WeekStrip({
               styles.day,
               {
                 backgroundColor: isSelected ? colors.primary : colors.surface,
-                borderColor: isToday ? colors.secondary : colors.border,
+                // Today gets a subtle primary ring when not selected
+                borderWidth: isToday && !isSelected ? 1.5 : 0,
+                borderColor: isToday && !isSelected ? `${colors.primary}66` : 'transparent',
               },
             ]}
           >
+            {/* Day name */}
             <Text
-              style={[styles.weekday, { color: isSelected ? '#FFFFFF' : colors.textSecondary }]}
+              style={[
+                styles.weekday,
+                { color: isSelected ? 'rgba(255,255,255,0.75)' : colors.textSecondary },
+              ]}
             >
-              {format(day, 'EEE')}
+              {format(day, 'EEE').slice(0, 2).toUpperCase()}
             </Text>
+
+            {/* Mini calorie bar */}
             <View
               style={[
                 styles.barTrack,
                 {
-                  backgroundColor: isSelected ? 'rgba(255,255,255,0.18)' : colors.background,
+                  backgroundColor: isSelected ? 'rgba(255,255,255,0.22)' : colors.background,
                 },
               ]}
             >
@@ -68,12 +76,21 @@ export function WeekStrip({
                   styles.barFill,
                   {
                     backgroundColor: isSelected ? '#FFFFFF' : colors.secondary,
-                    height: `${Math.max(fillRatio * 100, calories > 0 ? 12 : 0)}%`,
+                    height: `${Math.max(fillRatio * 100, calories > 0 ? 14 : 0)}%`,
                   },
                 ]}
               />
             </View>
-            <Text style={[styles.date, { color: isSelected ? '#FFFFFF' : colors.textPrimary }]}>
+
+            {/* Day number */}
+            <Text
+              style={[
+                styles.date,
+                {
+                  color: isSelected ? '#FFFFFF' : isToday ? colors.primary : colors.textPrimary,
+                },
+              ]}
+            >
               {format(day, 'd')}
             </Text>
           </Pressable>
@@ -86,29 +103,30 @@ export function WeekStrip({
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    gap: spacing.xs + 2,
   },
   day: {
     flex: 1,
-    minHeight: 112,
-    borderWidth: 1,
+    minHeight: 104,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
+    paddingVertical: spacing.sm,
   },
   weekday: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
-    textTransform: 'uppercase',
+    letterSpacing: 0.3,
   },
   date: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
   barTrack: {
-    width: 18,
-    height: 42,
+    width: 14,
+    height: 36,
     borderRadius: 999,
     justifyContent: 'flex-end',
     overflow: 'hidden',

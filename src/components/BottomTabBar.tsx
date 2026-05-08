@@ -1,19 +1,35 @@
 import React from 'react';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
-import { radius, spacing } from '../theme/tokens';
+import { spacing } from '../theme/tokens';
+
+// Ionicons per route — active/inactive variants for a crisp filled/outline look
+const TAB_ICONS: Record<
+  string,
+  { active: keyof typeof Ionicons.glyphMap; inactive: keyof typeof Ionicons.glyphMap }
+> = {
+  Dashboard: { active: 'home', inactive: 'home-outline' },
+  Stats: { active: 'bar-chart', inactive: 'bar-chart-outline' },
+  Connections: { active: 'people', inactive: 'people-outline' },
+  More: { active: 'ellipsis-horizontal-circle', inactive: 'ellipsis-horizontal-circle-outline' },
+};
 
 export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const { colors } = useTheme();
+  const { i18n } = useTranslation();
+  const direction = i18n.dir(i18n.resolvedLanguage ?? i18n.language);
 
   return (
     <View
       style={[
         styles.container,
         {
-          backgroundColor: colors.surface,
+          backgroundColor: colors.background,
           borderTopColor: colors.border,
+          direction,
         },
       ]}
     >
@@ -41,6 +57,7 @@ export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarPro
           }
         };
 
+        // ── Center FAB (Add) ──────────────────────────────────────────────
         if (isCenterTab) {
           return (
             <Pressable
@@ -51,11 +68,23 @@ export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarPro
               style={styles.centerSlot}
             >
               <View style={[styles.fab, { backgroundColor: colors.primary }]}>
-                <Text style={styles.fabIcon}>+</Text>
+                <Ionicons name="add" size={28} color="#FFFFFF" />
               </View>
             </Pressable>
           );
         }
+
+        // ── Regular tabs ──────────────────────────────────────────────────
+        const activeColor = colors.primary;
+        const inactiveColor = colors.textSecondary;
+        const iconColor = isFocused ? activeColor : inactiveColor;
+
+        const iconSet = TAB_ICONS[route.name];
+        const iconName = iconSet
+          ? isFocused
+            ? iconSet.active
+            : iconSet.inactive
+          : 'ellipse-outline';
 
         return (
           <Pressable
@@ -66,16 +95,24 @@ export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarPro
             onPress={onPress}
             style={styles.tab}
           >
+            {/* Vector icon — colour-aware, no emoji rendering artifacts */}
+            <Ionicons name={iconName} size={24} color={iconColor} />
+
+            {/* Label */}
             <Text
-              style={[
-                styles.label,
-                {
-                  color: isFocused ? colors.primary : colors.textSecondary,
-                },
-              ]}
+              ellipsizeMode="tail"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              style={[styles.label, { color: iconColor }, isFocused && styles.labelFocused]}
             >
               {label}
             </Text>
+
+            {/* Active indicator pill */}
+            {isFocused ? (
+              <View style={[styles.activePill, { backgroundColor: activeColor }]} />
+            ) : null}
           </Pressable>
         );
       })}
@@ -86,18 +123,37 @@ export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarPro
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
     alignItems: 'flex-end',
-    minHeight: 84,
+    minHeight: 83,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   tab: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 52,
+    gap: 3,
+  },
+  label: {
+    fontSize: 11,
+    fontFamily: 'Inter-Medium',
+    letterSpacing: 0.2,
+    flexShrink: 1,
+    maxWidth: '100%',
+    textAlign: 'center',
+  },
+  labelFocused: {
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 11.5,
+  },
+  activePill: {
+    width: 16,
+    height: 3,
+    borderRadius: 2,
+    marginTop: 1,
   },
   centerSlot: {
     flex: 1,
@@ -105,26 +161,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fab: {
-    width: 58,
-    height: 58,
-    borderRadius: radius.lg,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: -36,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
+    shadowColor: '#007AFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
     elevation: 8,
-  },
-  fabIcon: {
-    color: '#FFFFFF',
-    fontSize: 30,
-    lineHeight: 32,
-    fontWeight: '700',
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: '600',
   },
 });

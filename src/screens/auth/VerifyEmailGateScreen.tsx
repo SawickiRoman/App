@@ -1,20 +1,29 @@
 import React, { useState } from 'react';
+import { useIsFocused } from '@react-navigation/native';
 import { StyleSheet, Text, View } from 'react-native';
 import { type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
 import type { AuthStackParamList } from '../../navigation/AuthStack';
-import { refreshCurrentUser, sendVerification, signOutSession } from '../../services/auth';
+import {
+  refreshCurrentUser,
+  rememberVerifiedPasswordUserOnDevice,
+  requiresEmailVerification,
+  sendVerification,
+  signOutSession,
+} from '../../services/auth';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { spacing } from '../../theme/tokens';
 import { useTranslation } from '../../i18n';
+import { getNextVerificationPollDelayMs } from '../../utils/verificationBackoff';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'VerifyEmailGate'>;
 
 export function VerifyEmailGateScreen({ route }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
+  const isFocused = useIsFocused();
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
 
@@ -22,10 +31,19 @@ export function VerifyEmailGateScreen({ route }: Props) {
   const [notice, setNotice] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isResending, setIsResending] = useState(false);
+  const isRefreshingRef = React.useRef(false);
+  const pollDelayRef = React.useRef(0);
 
-  async function handleRefresh() {
+  async function handleRefresh(showPendingNotice = true) {
+    if (isRefreshingRef.current) {
+      return;
+    }
+
+    isRefreshingRef.current = true;
     setError('');
-    setNotice('');
+    if (showPendingNotice) {
+      setNotice('');
+    }
     setIsRefreshing(true);
 
     try {
@@ -35,14 +53,16 @@ export function VerifyEmailGateScreen({ route }: Props) {
         return;
       }
 
+      await rememberVerifiedPasswordUserOnDevice(nextUser);
       setUser(nextUser);
 
-      if (!nextUser.emailVerified) {
+      if (showPendingNotice && !nextUser.emailVerified) {
         setNotice(t('auth.verificationPending'));
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t('errors.generic'));
     } finally {
+      isRefreshingRef.current = false;
       setIsRefreshing(false);
     }
   }
@@ -66,6 +86,48 @@ export function VerifyEmailGateScreen({ route }: Props) {
     }
   }
 
+  React.useEffect(() => {
+    if (!isFocused || !user || !requiresEmailVerification(user)) {
+      return;
+    }
+
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let isCancelled = false;
+
+    const scheduleNextPoll = () => {
+      pollDelayRef.current = getNextVerificationPollDelayMs(pollDelayRef.current);
+      timeoutId = setTimeout(() => {
+        if (isCancelled) {
+          return;
+        }
+
+        void handleRefresh(false).finally(() => {
+          if (!isCancelled) {
+            scheduleNextPoll();
+          }
+        });
+      }, pollDelayRef.current);
+    };
+
+    scheduleNextPoll();
+
+    return () => {
+      isCancelled = true;
+      pollDelayRef.current = 0;
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+      }
+    };
+  }, [isFocused, user, t]);
+
+  React.useEffect(() => {
+    if (!isFocused || !user || !requiresEmailVerification(user)) {
+      return;
+    }
+
+    void handleRefresh(false);
+  }, [isFocused, user?.uid]);
+
   return (
     <Screen>
       <View style={styles.container}>
@@ -80,7 +142,9 @@ export function VerifyEmailGateScreen({ route }: Props) {
         <View style={styles.actions}>
           <PrimaryButton
             label={t('auth.checkVerification')}
-            onPress={handleRefresh}
+            onPress={() => {
+              void handleRefresh();
+            }}
             isLoading={isRefreshing}
           />
           <PrimaryButton

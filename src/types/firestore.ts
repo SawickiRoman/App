@@ -51,16 +51,38 @@ export interface UserProfileCurrentDoc {
   paceKgPerWeek: number;
   activityLevel: 'sedentary' | 'light' | 'moderate' | 'very';
   lastWeighInAt?: string;
+  lastWeightCarryForwardAt?: string;
   goals: UserGoalTargets;
   computedGoals?: UserGoalTargets;
   goalOverrides?: UserGoalOverrides;
   weather?: {
     tempC: number;
     isHot: boolean;
+    locationName?: string;
     adjustedWaterMl: number;
     updatedAt: string;
   };
   updatedAt: unknown;
+}
+
+export type WeightEntrySource = 'manual' | 'carryForward';
+
+export interface WeightEntryDoc {
+  weightKg: number;
+  source: WeightEntrySource;
+  createdAt: unknown;
+  carriedFromDate?: string;
+}
+
+export interface HealthSampleDoc {
+  date: string;
+  steps: number;
+  activeKcal: number;
+  sleepMinutes: number;
+  weightKg: number | null;
+  source: 'health_connect';
+  syncedAt: string;
+  updatedAt?: unknown;
 }
 
 export interface UserDayDoc {

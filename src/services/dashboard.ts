@@ -15,9 +15,9 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { format } from 'date-fns';
 import { db } from './firebase';
+import { getCachedDay, normalizeCachedDay, setCachedDay } from './offlineCache';
 import type { UserDayDoc } from '../types/firestore';
 
-const DAY_CACHE_PREFIX = 'gofit:day:';
 const WEEK_CACHE_PREFIX = 'gofit:week:';
 
 export interface DayListenerState {
@@ -31,17 +31,7 @@ export interface WeekDaySummary {
 }
 
 export function getEmptyDayDoc(dateKey: string): UserDayDoc {
-  return {
-    date: dateKey,
-    totals: {
-      calories: 0,
-      proteinGrams: 0,
-      fatGrams: 0,
-      carbsGrams: 0,
-    },
-    meals: [],
-    water_ml: 0,
-  };
+  return normalizeCachedDay(dateKey);
 }
 
 export async function ensureTodayDayDoc(uid: string, dateKey: string): Promise<void> {
@@ -83,7 +73,7 @@ export function subscribeToDayDoc(
     doc(db, 'users', uid, 'days', dateKey),
     (snapshot) => {
       const nextDay = snapshot.exists()
-        ? ({ ...getEmptyDayDoc(dateKey), ...(snapshot.data() as UserDayDoc) } as UserDayDoc)
+        ? normalizeCachedDay(dateKey, snapshot.data() as Partial<UserDayDoc>)
         : getEmptyDayDoc(dateKey);
       void writeDayCache(uid, dateKey, nextDay);
       onChange({
@@ -169,19 +159,11 @@ export function subscribeToWeekDaySummaries(
 }
 
 async function readDayCache(uid: string, dateKey: string): Promise<UserDayDoc | null> {
-  const raw = await AsyncStorage.getItem(`${DAY_CACHE_PREFIX}${uid}:${dateKey}`);
-  if (!raw) {
-    return null;
-  }
-
-  return {
-    ...getEmptyDayDoc(dateKey),
-    ...(JSON.parse(raw) as UserDayDoc),
-  };
+  return getCachedDay(uid, dateKey);
 }
 
 async function writeDayCache(uid: string, dateKey: string, data: UserDayDoc): Promise<void> {
-  await AsyncStorage.setItem(`${DAY_CACHE_PREFIX}${uid}:${dateKey}`, JSON.stringify(data));
+  await setCachedDay(uid, dateKey, data);
 }
 
 async function readWeekCache(
@@ -189,7 +171,9 @@ async function readWeekCache(
   startDateKey: string,
   endDateKey: string,
 ): Promise<WeekDaySummary[]> {
-  const raw = await AsyncStorage.getItem(`${WEEK_CACHE_PREFIX}${uid}:${startDateKey}:${endDateKey}`);
+  const raw = await AsyncStorage.getItem(
+    `${WEEK_CACHE_PREFIX}${uid}:${startDateKey}:${endDateKey}`,
+  );
   if (!raw) {
     return [];
   }

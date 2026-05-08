@@ -1,5 +1,6 @@
 import { arrayUnion, doc, increment, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
+import { updateCachedDay } from './offlineCache';
 import type { MealType, PremadeDishDoc, UserMealEntry } from '../types/firestore';
 
 export interface AddMealInput {
@@ -23,14 +24,25 @@ function scaleMacro(value: number, grams: number): number {
   return Math.round((value * grams) / 100);
 }
 
+export function getDayDocRef(uid: string, dateKey: string) {
+  return doc(db, 'users', uid, 'days', dateKey);
+}
+
+export function buildDayDocBasePatch(dateKey: string, waterMlIncrement = 0) {
+  return {
+    date: dateKey,
+    water_ml: increment(waterMlIncrement),
+    updatedAt: serverTimestamp(),
+  };
+}
+
 async function saveMealEntry(uid: string, dateKey: string, nextMeal: UserMealEntry): Promise<void> {
-  const ref = doc(db, 'users', uid, 'days', dateKey);
+  const ref = getDayDocRef(uid, dateKey);
 
   await setDoc(
     ref,
     {
-      date: dateKey,
-      water_ml: increment(0),
+      ...buildDayDocBasePatch(dateKey),
       meals: arrayUnion(nextMeal),
       totals: {
         calories: increment(nextMeal.calories),
@@ -38,7 +50,6 @@ async function saveMealEntry(uid: string, dateKey: string, nextMeal: UserMealEnt
         fatGrams: increment(nextMeal.fatGrams),
         carbsGrams: increment(nextMeal.carbsGrams),
       },
-      updatedAt: serverTimestamp(),
     },
     { merge: true },
   );
@@ -62,6 +73,16 @@ export async function addMealToDay(input: AddMealInput): Promise<UserMealEntry> 
   };
 
   await saveMealEntry(input.uid, input.dateKey, nextMeal);
+  await updateCachedDay(input.uid, input.dateKey, (current) => ({
+    ...current,
+    meals: [...current.meals, nextMeal],
+    totals: {
+      calories: current.totals.calories + nextMeal.calories,
+      proteinGrams: current.totals.proteinGrams + nextMeal.proteinGrams,
+      fatGrams: current.totals.fatGrams + nextMeal.fatGrams,
+      carbsGrams: current.totals.carbsGrams + nextMeal.carbsGrams,
+    },
+  })).catch(() => undefined);
 
   return nextMeal;
 }
@@ -94,6 +115,16 @@ export async function addPremadeDishMealToDay(
   };
 
   await saveMealEntry(input.uid, input.dateKey, nextMeal);
+  await updateCachedDay(input.uid, input.dateKey, (current) => ({
+    ...current,
+    meals: [...current.meals, nextMeal],
+    totals: {
+      calories: current.totals.calories + nextMeal.calories,
+      proteinGrams: current.totals.proteinGrams + nextMeal.proteinGrams,
+      fatGrams: current.totals.fatGrams + nextMeal.fatGrams,
+      carbsGrams: current.totals.carbsGrams + nextMeal.carbsGrams,
+    },
+  })).catch(() => undefined);
 
   return nextMeal;
 }

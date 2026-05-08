@@ -3,9 +3,11 @@ import { render } from '@testing-library/react-native';
 import { View } from 'react-native';
 import AsyncStorageMock from '@react-native-async-storage/async-storage/jest/async-storage-mock';
 import App from '../App';
+import { sweepExpiredDayCaches } from '../src/services/offlineCache';
 
 const MockView = View;
 const mockAsyncStorage = AsyncStorageMock;
+const mockSweepExpiredDayCaches = sweepExpiredDayCaches as jest.Mock;
 
 // Mock safe-area context
 jest.mock('react-native-safe-area-context', () => {
@@ -36,11 +38,34 @@ jest.mock('expo-secure-store', () => ({
 
 jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
 
+jest.mock('expo-notifications', () => ({
+  AndroidImportance: {
+    DEFAULT: 'default',
+  },
+  IosAuthorizationStatus: {
+    PROVISIONAL: 'provisional',
+  },
+  SchedulableTriggerInputTypes: {
+    WEEKLY: 'weekly',
+  },
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  cancelScheduledNotificationAsync: jest.fn(),
+  getAllScheduledNotificationsAsync: jest.fn().mockResolvedValue([]),
+  getLastNotificationResponse: jest.fn(() => null),
+  getPermissionsAsync: jest.fn().mockResolvedValue({ granted: true }),
+  requestPermissionsAsync: jest.fn().mockResolvedValue({ granted: true }),
+  scheduleNotificationAsync: jest.fn(),
+  setNotificationChannelAsync: jest.fn(),
+  setNotificationHandler: jest.fn(),
+}));
+
 jest.mock('../src/services/auth', () => ({
   getUserProfile: jest.fn().mockResolvedValue(null),
   onAuthChange: jest.fn(() => () => undefined),
   refreshCurrentUser: jest.fn(),
+  rememberVerifiedPasswordUserOnDevice: jest.fn(),
   requiresEmailVerification: jest.fn(() => false),
+  resolveSessionUserForAccess: jest.fn(async (user) => user),
   sendPasswordReset: jest.fn(),
   sendVerification: jest.fn(),
   signInEmail: jest.fn(),
@@ -59,6 +84,14 @@ jest.mock('../src/services/profile', () => ({
 
 jest.mock('../src/services/settings', () => ({
   getSettingsWithCache: jest.fn().mockResolvedValue(null),
+}));
+
+jest.mock('../src/services/offlineCache', () => ({
+  sweepExpiredDayCaches: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('../src/services/weights', () => ({
+  addWeightEntry: jest.fn(),
 }));
 
 jest.mock('../src/services/location', () => ({
@@ -96,8 +129,18 @@ jest.mock('../src/services/premadeDishes', () => ({
 }));
 
 describe('App', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   it('renders without crashing', () => {
     const { toJSON } = render(<App />);
     expect(toJSON()).toBeTruthy();
+  });
+
+  it('sweeps expired offline day caches on app startup', () => {
+    render(<App />);
+
+    expect(mockSweepExpiredDayCaches).toHaveBeenCalledTimes(1);
   });
 });

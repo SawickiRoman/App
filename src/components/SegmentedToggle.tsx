@@ -19,10 +19,14 @@ export function SegmentedToggle<T extends string>({
   value,
   onChange,
 }: SegmentedToggleProps<T>) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+
+  // iOS UISegmentedControl background  colors
+  const trackBg = scheme === 'dark' ? '#3A3A3C' : '#E5E5EA';
+  const thumbBg = scheme === 'dark' ? '#636366' : '#FFFFFF';
 
   return (
-    <View style={[styles.track, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    <View style={[styles.track, { backgroundColor: trackBg }]}>
       {options.map((option) => {
         const selected = option.value === value;
 
@@ -30,10 +34,23 @@ export function SegmentedToggle<T extends string>({
           <TouchableOpacity
             key={option.value}
             accessibilityRole="button"
+            accessibilityState={{ selected }}
             onPress={() => onChange(option.value)}
-            style={[styles.option, { backgroundColor: selected ? colors.primary : 'transparent' }]}
+            style={[
+              styles.option,
+              selected && {
+                backgroundColor: thumbBg,
+              },
+            ]}
           >
-            <Text style={[styles.label, { color: selected ? '#FFFFFF' : colors.textSecondary }]}>
+            <Text
+              ellipsizeMode="tail"
+              numberOfLines={1}
+              style={[
+                styles.label,
+                { color: selected ? colors.textPrimary : colors.textSecondary },
+              ]}
+            >
               {option.label}
             </Text>
           </TouchableOpacity>
@@ -46,20 +63,22 @@ export function SegmentedToggle<T extends string>({
 const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: 4,
-    gap: spacing.xs,
+    borderRadius: radius.sm,
+    padding: 3,
+    gap: 3,
   },
   option: {
     flex: 1,
-    minHeight: 44,
-    borderRadius: radius.sm,
+    minHeight: 32,
+    borderRadius: radius.xs + 2,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
   },
   label: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+    flexShrink: 1,
   },
 });

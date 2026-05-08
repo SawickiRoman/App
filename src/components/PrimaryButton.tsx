@@ -22,11 +22,14 @@ export function PrimaryButton({ label, isLoading, disabled, style, ...props }: P
     <TouchableOpacity
       style={[
         styles.button,
-        { backgroundColor: colors.primary, opacity: isDisabled ? 0.6 : 1 },
+        {
+          backgroundColor: colors.primary,
+          opacity: isDisabled ? 0.5 : 1,
+        },
         style,
       ]}
       disabled={isDisabled}
-      activeOpacity={0.8}
+      activeOpacity={0.82}
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? label}
       accessibilityState={{ disabled: Boolean(isDisabled) }}
@@ -35,7 +38,9 @@ export function PrimaryButton({ label, isLoading, disabled, style, ...props }: P
       {isLoading ? (
         <ActivityIndicator color="#FFFFFF" />
       ) : (
-        <Text style={styles.label}>{label}</Text>
+        <Text ellipsizeMode="tail" numberOfLines={1} style={styles.label}>
+          {label}
+        </Text>
       )}
     </TouchableOpacity>
   );
@@ -43,7 +48,7 @@ export function PrimaryButton({ label, isLoading, disabled, style, ...props }: P
 
 const styles = StyleSheet.create({
   button: {
-    height: 52,
+    height: 50,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -51,8 +56,10 @@ const styles = StyleSheet.create({
   },
   label: {
     color: '#FFFFFF',
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '600',
-    letterSpacing: 0.2,
+    letterSpacing: -0.2,
+    flexShrink: 1,
+    maxWidth: '100%',
   },
 });

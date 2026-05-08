@@ -1,41 +1,72 @@
 import React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { SettingsPickerModal } from '../../components/SettingsPickerModal';
 import { Screen } from '../../components/Screen';
 import { useTranslation } from '../../i18n';
 import type { MoreStackParamList } from '../../navigation/MoreStack';
 import { signOutSession } from '../../services/auth';
+import { signOutAllDevices } from '../../services/sessionSecurity';
+import { updateUserSettings } from '../../services/settings';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
+import type { UserSettingsDoc } from '../../types/firestore';
 
 type Props = NativeStackScreenProps<MoreStackParamList, 'MoreHome'>;
 
 interface MoreRowProps {
   title: string;
-  body: string;
+  body?: string;
   meta?: string;
   destructive?: boolean;
+  disabled?: boolean;
+  isLast?: boolean;
   onPress: () => void;
 }
 
-function MoreRow({ title, body, meta, destructive = false, onPress }: MoreRowProps) {
+function MoreRow({
+  title,
+  body,
+  meta,
+  destructive = false,
+  disabled = false,
+  isLast = false,
+  onPress,
+}: MoreRowProps) {
   const { colors } = useTheme();
+  const { i18n } = useTranslation();
+  const defaultMeta = i18n.dir(i18n.resolvedLanguage ?? i18n.language) === 'rtl' ? '<' : '>';
 
   return (
     <Pressable
       accessibilityRole="button"
+      disabled={disabled}
       onPress={onPress}
-      style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      style={({ pressed }) => [
+        styles.row,
+        pressed && { opacity: 0.6 },
+        !isLast && {
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          borderBottomColor: colors.border,
+        },
+        { opacity: disabled ? 0.5 : 1 },
+      ]}
     >
       <View style={styles.rowCopy}>
-        <Text style={[styles.rowTitle, { color: destructive ? colors.error : colors.textPrimary }]}>
+        <Text
+          ellipsizeMode="tail"
+          numberOfLines={1}
+          style={[styles.rowTitle, { color: destructive ? colors.error : colors.textPrimary }]}
+        >
           {title}
         </Text>
-        <Text style={[styles.rowBody, { color: colors.textSecondary }]}>{body}</Text>
+        {body ? (
+          <Text style={[styles.rowBody, { color: colors.textSecondary }]}>{body}</Text>
+        ) : null}
       </View>
       <Text style={[styles.rowMeta, { color: destructive ? colors.error : colors.primary }]}>
-        {meta ?? '>'}
+        {meta ?? defaultMeta}
       </Text>
     </Pressable>
   );
@@ -44,10 +75,87 @@ function MoreRow({ title, body, meta, destructive = false, onPress }: MoreRowPro
 export function MoreScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
+  const user = useAuthStore((state) => state.user);
   const profile = useAuthStore((state) => state.profile);
   const currentProfile = useAuthStore((state) => state.currentProfile);
   const settings = useAuthStore((state) => state.settings);
+  const setSettings = useAuthStore((state) => state.setSettings);
   const reminders = settings?.reminders;
+  const [isSaving, setIsSaving] = React.useState(false);
+  const [activePicker, setActivePicker] = React.useState<null | 'theme' | 'weekStart' | 'language'>(
+    null,
+  );
+
+  const persist = async (
+    update: Partial<Pick<UserSettingsDoc, 'theme' | 'weekStart' | 'language'>>,
+  ) => {
+    if (!user?.uid) return;
+    try {
+      setIsSaving(true);
+      const nextSettings = await updateUserSettings(user.uid, update);
+      setSettings(nextSettings);
+    } catch {
+      Alert.alert(t('errors.generic'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const themeValue = settings?.theme ?? 'system';
+  const weekStartValue = settings?.weekStart ?? 'sunday';
+  const languageValue = settings?.language ?? 'en';
+  const themeLabel = t(`settings.theme${capitalize(themeValue)}`);
+  const weekStartLabel = t(`settings.${weekStartValue}`);
+  const languageLabel = t(getLanguageTitleKey(languageValue));
+
+  const pickerConfig =
+    activePicker === 'theme'
+      ? {
+          title: t('more.theme'),
+          selectedValue: themeValue,
+          options: [
+            { label: t('settings.themeSystem'), value: 'system' },
+            { label: t('settings.themeLight'), value: 'light' },
+            { label: t('settings.themeDark'), value: 'dark' },
+          ],
+          onSelect: (value: string) => {
+            setActivePicker(null);
+            void persist({ theme: value as UserSettingsDoc['theme'] });
+          },
+        }
+      : activePicker === 'weekStart'
+        ? {
+            title: t('more.weekStart'),
+            selectedValue: weekStartValue,
+            options: [
+              { label: t('settings.sunday'), value: 'sunday' },
+              { label: t('settings.monday'), value: 'monday' },
+            ],
+            onSelect: (value: string) => {
+              setActivePicker(null);
+              void persist({ weekStart: value as UserSettingsDoc['weekStart'] });
+            },
+          }
+        : activePicker === 'language'
+          ? {
+              title: t('more.language'),
+              selectedValue: languageValue,
+              options: [
+                { label: t('settings.english'), value: 'en' },
+                { label: t('settings.hebrew'), value: 'he' },
+                { label: t('settings.russian'), value: 'ru' },
+              ],
+              onSelect: (value: string) => {
+                setActivePicker(null);
+                void persist({ language: value as UserSettingsDoc['language'] });
+              },
+            }
+          : null;
+
+  const openPicker = (picker: 'theme' | 'weekStart' | 'language') => {
+    if (isSaving) return;
+    setActivePicker(picker);
+  };
 
   const handleLogout = () => {
     Alert.alert(t('more.logout'), t('more.logoutConfirm'), [
@@ -64,77 +172,148 @@ export function MoreScreen({ navigation }: Props) {
     ]);
   };
 
+  const handleSignOutAllDevices = () => {
+    Alert.alert(t('more.signOutAllDevices'), t('more.signOutAllDevicesConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('more.signOutAllDevices'),
+        style: 'destructive',
+        onPress: () => {
+          void signOutAllDevices()
+            .then(signOutSession)
+            .catch(() => {
+              Alert.alert(t('errors.generic'));
+            });
+        },
+      },
+    ]);
+  };
+
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.hero}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('more.title')}</Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            {t('more.subtitle')}
-          </Text>
-        </View>
-
-        <View
-          style={[
-            styles.profileCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.profileLabel, { color: colors.textSecondary }]}>
+        {/* Account card */}
+        <View>
+          <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>
             {t('more.account')}
           </Text>
-          <Text style={[styles.profileTitle, { color: colors.textPrimary }]}>
-            {profile?.nickname ?? t('app.name')}
-          </Text>
-          <Text style={[styles.profileBody, { color: colors.textSecondary }]}>
-            {profile?.email ?? t('common.loading')}
-          </Text>
+          <View style={[styles.sectionCard, { backgroundColor: colors.surface }]}>
+            <View style={styles.accountRow}>
+              {/* Avatar initial */}
+              <View style={[styles.avatar, { backgroundColor: `${colors.primary}22` }]}>
+                <Text style={[styles.avatarLetter, { color: colors.primary }]}>
+                  {(profile?.nickname ?? '?')[0]?.toUpperCase()}
+                </Text>
+              </View>
+              <View style={styles.accountCopy}>
+                <Text style={[styles.accountName, { color: colors.textPrimary }]}>
+                  {profile?.nickname ?? t('app.name')}
+                </Text>
+                <Text style={[styles.accountEmail, { color: colors.textSecondary }]}>
+                  {profile?.email ?? t('common.loading')}
+                </Text>
+              </View>
+            </View>
+          </View>
         </View>
 
-        <MoreRow
-          title={t('more.goals')}
-          body={t('more.goalsSummary', {
-            calories: currentProfile?.goals.calories ?? 0,
-            weightKg: currentProfile?.weightKg ?? 0,
-          })}
-          meta={`${currentProfile?.goals.waterMl ?? 0}${t('common.ml')}`}
-          onPress={() => navigation.navigate('Goals')}
-        />
-        <MoreRow
-          title={t('more.settings')}
-          body={t('more.settingsSummary', {
-            theme: t(`settings.theme${capitalize(settings?.theme ?? 'system')}`),
-            weekStart: t(`settings.${settings?.weekStart ?? 'sunday'}`),
-          })}
-          onPress={() => navigation.navigate('Settings')}
-        />
-        <MoreRow
-          title={t('more.reminders')}
-          body={reminders?.enabled ? t('reminders.enabledBody') : t('reminders.disabledBody')}
-          meta={
-            reminders?.enabled
-              ? t('reminders.reminderSummary', { minutes: reminders.intervalMinutes })
-              : t('reminders.offSummary')
-          }
-          onPress={() => navigation.navigate('ReminderSettings')}
-        />
-        <MoreRow
-          title={t('more.premadeDishes')}
-          body={t('more.premadeSummary')}
-          onPress={() => navigation.navigate('PremadeManage')}
-        />
-        <MoreRow
-          title={t('more.terms')}
-          body={t('more.termsSummary')}
-          onPress={() => navigation.navigate('Terms')}
-        />
-        <MoreRow
-          title={t('more.logout')}
-          body={t('more.logoutBody')}
-          destructive
-          onPress={handleLogout}
-        />
+        {/* Settings section */}
+        <View>
+          <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>
+            {t('more.settings') ?? 'Settings'}
+          </Text>
+          <View
+            style={[styles.sectionCard, { backgroundColor: colors.surface, shadowColor: '#000' }]}
+          >
+            <MoreRow
+              title={t('more.goals')}
+              body={t('more.goalsSummary', {
+                calories: currentProfile?.goals.calories ?? 0,
+                weightKg: currentProfile?.weightKg ?? 0,
+              })}
+              meta={`${currentProfile?.goals.waterMl ?? 0}${t('common.ml')}`}
+              onPress={() => navigation.navigate('Goals')}
+            />
+            <MoreRow
+              title={t('more.theme')}
+              meta={themeLabel}
+              disabled={isSaving}
+              onPress={() => openPicker('theme')}
+            />
+            <MoreRow
+              title={t('more.weekStart')}
+              meta={weekStartLabel}
+              disabled={isSaving}
+              onPress={() => openPicker('weekStart')}
+            />
+            <MoreRow
+              title={t('more.language')}
+              meta={languageLabel}
+              disabled={isSaving}
+              onPress={() => openPicker('language')}
+            />
+            <MoreRow
+              title={t('more.reminders')}
+              body={reminders?.enabled ? t('reminders.enabledBody') : t('reminders.disabledBody')}
+              meta={
+                reminders?.enabled
+                  ? t('reminders.reminderSummary', { minutes: reminders.intervalMinutes })
+                  : t('reminders.offSummary')
+              }
+              onPress={() => navigation.navigate('ReminderSettings')}
+            />
+            <MoreRow
+              title={t('more.premadeDishes')}
+              body={t('more.premadeSummary')}
+              onPress={() => navigation.navigate('PremadeManage')}
+            />
+            <MoreRow
+              title={t('more.terms')}
+              body={t('more.termsSummary')}
+              onPress={() => navigation.navigate('Terms')}
+            />
+            <MoreRow
+              title={t('more.feedback')}
+              body={t('more.feedbackSummary')}
+              isLast
+              onPress={() => navigation.navigate('Feedback')}
+            />
+          </View>
+        </View>
+
+        {/* Danger zone */}
+        <View>
+          <View
+            style={[styles.sectionCard, { backgroundColor: colors.surface, shadowColor: '#000' }]}
+          >
+            <MoreRow title={t('more.logout')} destructive onPress={handleLogout} />
+            <MoreRow
+              title={t('more.signOutAllDevices')}
+              destructive
+              isLast
+              onPress={handleSignOutAllDevices}
+            />
+          </View>
+        </View>
+
+        {isSaving ? (
+          <Text style={[styles.savingText, { color: colors.textSecondary }]}>
+            {t('settings.saving')}
+          </Text>
+        ) : null}
       </ScrollView>
+
+      {pickerConfig ? (
+        <SettingsPickerModal
+          disabled={isSaving}
+          onClose={() => setActivePicker(null)}
+          onSelect={pickerConfig.onSelect}
+          options={pickerConfig.options}
+          selectedValue={pickerConfig.selectedValue}
+          title={pickerConfig.title}
+          visible
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -145,63 +324,94 @@ function capitalize(value: string): string {
 
 const styles = StyleSheet.create({
   content: {
-    paddingBottom: spacing.xxl,
+    paddingBottom: 48,
     gap: spacing.md,
   },
-  hero: {
-    gap: spacing.xs,
-  },
-  title: {
-    fontSize: 30,
-    fontWeight: '800',
-  },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  profileCard: {
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.xs,
-  },
-  profileLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+  // iOS grouped section: uppercase label above the card
+  sectionHeader: {
+    fontSize: 13,
+    fontWeight: '600',
     textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    paddingHorizontal: spacing.xs,
+    marginBottom: 6,
   },
-  profileTitle: {
-    fontSize: 22,
-    fontWeight: '800',
+  sectionCard: {
+    borderRadius: radius.md,
+    overflow: 'hidden',
   },
-  profileBody: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  row: {
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
+  // Account block inside sectionCard
+  accountRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    padding: spacing.md,
     gap: spacing.md,
   },
-  rowCopy: {
-    flex: 1,
-    gap: spacing.xs,
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  rowTitle: {
+  avatarLetter: {
     fontSize: 20,
     fontWeight: '700',
   },
+  accountCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  accountName: {
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  accountEmail: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  // Row styles (shared with MoreRow)
+  row: {
+    padding: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+    minHeight: 52,
+  },
+  rowCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  rowTitle: {
+    fontSize: 17,
+    fontWeight: '400',
+  },
   rowBody: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
   },
   rowMeta: {
     fontSize: 13,
-    fontWeight: '800',
+    fontWeight: '500',
+    textAlign: 'right',
+    maxWidth: 132,
+    paddingTop: 2,
+  },
+  savingText: {
+    fontSize: 13,
+    fontWeight: '500',
     textAlign: 'center',
   },
 });
+
+function getLanguageTitleKey(language: UserSettingsDoc['language']) {
+  switch (language) {
+    case 'he':
+      return 'settings.hebrew';
+    case 'ru':
+      return 'settings.russian';
+    case 'en':
+    default:
+      return 'settings.english';
+  }
+}

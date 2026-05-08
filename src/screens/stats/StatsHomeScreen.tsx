@@ -1,0 +1,376 @@
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { BarChart } from '../../components/charts/BarChart';
+import { LineChart } from '../../components/charts/LineChart';
+import { Screen } from '../../components/Screen';
+import { SkeletonBlock } from '../../components/Skeleton';
+import { useTranslation } from '../../i18n';
+import type { StatsStackParamList } from '../../navigation/StatsStack';
+import { getCalorieSeries, getStatsDateRange, getWeightSeries } from '../../services/stats';
+import type { StatPoint } from '../../services/stats';
+import { useAuthStore } from '../../store/authStore';
+import { useTheme } from '../../theme';
+import { radius, spacing } from '../../theme/tokens';
+
+type Props = NativeStackScreenProps<StatsStackParamList, 'StatsHome'>;
+
+interface StatsHomeState {
+  status: 'loading' | 'ready' | 'error';
+  weight: StatPoint[];
+  calories: StatPoint[];
+}
+
+export function StatsHomeScreen({ navigation }: Props) {
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+  const user = useAuthStore((state) => state.user);
+  const [state, setState] = React.useState<StatsHomeState>({
+    status: 'loading',
+    weight: [],
+    calories: [],
+  });
+
+  React.useEffect(() => {
+    if (!user?.uid) {
+      setState({ status: 'error', weight: [], calories: [] });
+      return;
+    }
+
+    let isActive = true;
+    const uid = user.uid;
+
+    setState((current) => ({ ...current, status: 'loading' }));
+
+    const range = getStatsDateRange('7d');
+    Promise.allSettled([
+      getWeightSeries(uid, range.fromDate, range.toDate),
+      getCalorieSeries(uid, range.fromDate, range.toDate),
+    ])
+      .then(([weightResult, calorieResult]) => {
+        if (!isActive) {
+          return;
+        }
+
+        if (weightResult.status === 'rejected') {
+          console.error('[StatsHomeScreen] Failed to load weight stats:', weightResult.reason);
+        }
+
+        if (calorieResult.status === 'rejected') {
+          console.error('[StatsHomeScreen] Failed to load calorie stats:', calorieResult.reason);
+        }
+
+        if (weightResult.status === 'rejected' && calorieResult.status === 'rejected') {
+          setState({ status: 'error', weight: [], calories: [] });
+          return;
+        }
+
+        setState({
+          status: 'ready',
+          weight: weightResult.status === 'fulfilled' ? weightResult.value : [],
+          calories: calorieResult.status === 'fulfilled' ? calorieResult.value : [],
+        });
+      })
+      .catch((error: unknown) => {
+        if (isActive) {
+          console.error('[StatsHomeScreen] Failed to load stats:', error);
+          setState({ status: 'error', weight: [], calories: [] });
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [user?.uid]);
+
+  const renderBody = () => {
+    if (state.status === 'loading') {
+      return <StatsSkeleton />;
+    }
+
+    if (state.status === 'error') {
+      return (
+        <View
+          style={[
+            styles.feedbackCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.feedbackTitle, { color: colors.textPrimary }]}>
+            {t('errors.generic')}
+          </Text>
+          <Text style={[styles.feedbackBody, { color: colors.textSecondary }]}>
+            {t('stats.errorBody')}
+          </Text>
+        </View>
+      );
+    }
+
+    return (
+      <>
+        <StatsCard
+          title={t('stats.weight')}
+          subtitle={t('stats.last7Days')}
+          unit={t('common.kg')}
+          data={state.weight}
+          sparseCount={state.weight.length}
+          currentLabel={t('stats.current')}
+          averageLabel={t('stats.average')}
+          emptyTitle={t('stats.noWeightTitle')}
+          emptyBody={t('stats.noWeightBody')}
+          sparseBody={t('stats.sparseDataBody')}
+          onPress={() => navigation.navigate('WeightHistory')}
+          chart={
+            <LineChart
+              data={state.weight}
+              height={142}
+              color={colors.primary}
+              interactive={false}
+            />
+          }
+        />
+
+        <StatsCard
+          title={t('stats.caloriesPerDay')}
+          subtitle={t('stats.last7Days')}
+          unit={t('common.kcal')}
+          data={state.calories}
+          sparseCount={state.calories.filter((point) => point.value > 0).length}
+          currentLabel={t('stats.current')}
+          averageLabel={t('stats.average')}
+          emptyTitle={t('stats.noCaloriesTitle')}
+          emptyBody={t('stats.noCaloriesBody')}
+          sparseBody={t('stats.sparseDataBody')}
+          onPress={() => navigation.navigate('CaloriesHistory')}
+          chart={
+            <BarChart
+              data={state.calories}
+              height={142}
+              color={colors.secondary}
+              interactive={false}
+            />
+          }
+        />
+      </>
+    );
+  };
+
+  return (
+    <Screen edges={['top']} noPadding>
+      <ScrollView
+        contentContainerStyle={[styles.content, { backgroundColor: colors.background }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+          {t('stats.subtitle')}
+        </Text>
+
+        {renderBody()}
+      </ScrollView>
+    </Screen>
+  );
+}
+
+interface StatsCardProps {
+  title: string;
+  subtitle: string;
+  unit: string;
+  data: StatPoint[];
+  sparseCount: number;
+  currentLabel: string;
+  averageLabel: string;
+  emptyTitle: string;
+  emptyBody: string;
+  sparseBody: string;
+  onPress: () => void;
+  chart: React.ReactNode;
+}
+
+function StatsCard({
+  title,
+  subtitle,
+  unit,
+  data,
+  sparseCount,
+  currentLabel,
+  averageLabel,
+  emptyTitle,
+  emptyBody,
+  sparseBody,
+  onPress,
+  chart,
+}: StatsCardProps) {
+  const { colors } = useTheme();
+  const nonZeroPoints = data.filter((point) => point.value > 0);
+  const current = nonZeroPoints[nonZeroPoints.length - 1]?.value ?? 0;
+  const average =
+    nonZeroPoints.length > 0
+      ? Math.round(
+          nonZeroPoints.reduce((sum, point) => sum + point.value, 0) / nonZeroPoints.length,
+        )
+      : 0;
+  const hasData = nonZeroPoints.length > 0;
+  const showSparseHint = hasData && sparseCount < 7;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.card,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          opacity: pressed ? 0.76 : 1,
+        },
+      ]}
+    >
+      <View style={styles.cardHeader}>
+        <View style={styles.cardTitleBlock}>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{title}</Text>
+          <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
+        </View>
+      </View>
+
+      {hasData ? (
+        chart
+      ) : (
+        <View style={[styles.emptyChart, { borderColor: colors.border }]}>
+          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>{emptyTitle}</Text>
+          <Text style={[styles.emptyBody, { color: colors.textSecondary }]}>{emptyBody}</Text>
+        </View>
+      )}
+
+      <View style={styles.metricsRow}>
+        <Metric label={currentLabel} value={formatStatValue(current, unit)} />
+        <Metric label={averageLabel} value={formatStatValue(average, unit)} />
+      </View>
+
+      {showSparseHint ? (
+        <Text style={[styles.sparseHint, { color: colors.textSecondary }]}>{sparseBody}</Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  const { colors } = useTheme();
+
+  return (
+    <View style={styles.metric}>
+      <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>{label}</Text>
+      <Text style={[styles.metricValue, { color: colors.textPrimary }]}>{value}</Text>
+    </View>
+  );
+}
+
+function StatsSkeleton() {
+  const { colors } = useTheme();
+
+  return (
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <SkeletonBlock height={16} width="30%" />
+      <SkeletonBlock height={142} borderRadius={radius.lg} />
+      <SkeletonBlock height={42} borderRadius={radius.md} />
+    </View>
+  );
+}
+
+function formatStatValue(value: number, unit: string): string {
+  return value > 0 ? `${value} ${unit}` : '--';
+}
+
+const styles = StyleSheet.create({
+  content: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxl + spacing.lg,
+    gap: spacing.md,
+  },
+  subtitle: {
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  card: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+  },
+  cardTitleBlock: {
+    flex: 1,
+    gap: 3,
+  },
+  cardTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+  },
+  cardSubtitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  emptyChart: {
+    minHeight: 142,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderRadius: radius.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+    gap: spacing.xs,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  emptyBody: {
+    fontSize: 14,
+    lineHeight: 19,
+    textAlign: 'center',
+  },
+  metricsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  metric: {
+    flex: 1,
+    gap: 3,
+  },
+  metricLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  metricValue: {
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  sparseHint: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+  },
+  feedbackCard: {
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.sm,
+  },
+  feedbackTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  feedbackBody: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+});

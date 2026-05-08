@@ -19,6 +19,7 @@ import { Screen } from '../../components/Screen';
 import { signUpEmail, sendVerification } from '../../services/auth';
 import { isGoogleSignInConfigured, useGoogleSignIn } from '../../hooks/useGoogleSignIn';
 import { deriveNicknameFromEmail } from '../../utils/nickname';
+import { getPasswordStrengthScore, validatePasswordPolicy } from '../../utils/passwordPolicy';
 import type { AuthStackParamList } from '../../navigation/AuthStack';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'SignUp'>;
@@ -32,6 +33,8 @@ export function SignUpScreen({ navigation, route }: Props) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const googleEnabled = isGoogleSignInConfigured();
+  const passwordScore = getPasswordStrengthScore(password, [email]);
+  const strengthPercent = password ? ((passwordScore + 1) / 5) * 100 : 0;
 
   async function handleSignUp() {
     if (!email.trim() || !password) {
@@ -42,6 +45,15 @@ export function SignUpScreen({ navigation, route }: Props) {
     setError('');
     setIsLoading(true);
     try {
+      const passwordPolicy = await validatePasswordPolicy(password, email.trim(), {
+        checkPwnedPassword: process.env.NODE_ENV !== 'test',
+      });
+
+      if (!passwordPolicy.isValid) {
+        setError(t('auth.passwordPolicyFailed'));
+        return;
+      }
+
       const user = await signUpEmail(email.trim(), password);
       await sendVerification(user);
       navigation.navigate('VerifyEmailGate', { email: email.trim() });
@@ -86,6 +98,28 @@ export function SignUpScreen({ navigation, route }: Props) {
               onSubmitEditing={handleSignUp}
               placeholder="••••••••"
             />
+            {password ? (
+              <View
+                style={styles.strengthMeter}
+                accessible
+                accessibilityLabel={t('auth.passwordStrength')}
+              >
+                <View style={[styles.strengthTrack, { backgroundColor: colors.border }]}>
+                  <View
+                    style={[
+                      styles.strengthFill,
+                      {
+                        width: `${strengthPercent}%`,
+                        backgroundColor: passwordScore >= 3 ? colors.primary : colors.error,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={[styles.strengthText, { color: colors.textSecondary }]}>
+                  {t('auth.passwordStrengthScore', { score: passwordScore + 1 })}
+                </Text>
+              </View>
+            ) : null}
 
             {error ? (
               <Text style={[styles.errorText, { color: colors.error }]}>{error}</Text>
@@ -164,6 +198,21 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 14,
     marginBottom: spacing.sm,
+  },
+  strengthMeter: {
+    gap: 6,
+  },
+  strengthTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  strengthFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  strengthText: {
+    fontSize: 12,
   },
   dividerRow: {
     flexDirection: 'row',

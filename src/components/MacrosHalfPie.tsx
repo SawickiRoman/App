@@ -9,12 +9,22 @@ interface MacrosHalfPieProps {
   proteinGrams: number;
   fatGrams: number;
   carbsGrams: number;
+  proteinTargetGrams: number;
+  fatTargetGrams: number;
+  carbsTargetGrams: number;
+  onPress?: () => void;
+}
+
+interface MacroHalfDonutRowProps {
+  label: string;
+  accentColor: string;
+  value: number;
+  target: number;
   onPress?: () => void;
 }
 
 function polarToCartesian(cx: number, cy: number, radiusValue: number, angleInDegrees: number) {
   const angleInRadians = (Math.PI / 180) * angleInDegrees;
-
   return {
     x: cx + radiusValue * Math.cos(angleInRadians),
     y: cy + radiusValue * Math.sin(angleInRadians),
@@ -31,49 +41,88 @@ function describeArc(
   const start = polarToCartesian(cx, cy, radiusValue, endAngle);
   const end = polarToCartesian(cx, cy, radiusValue, startAngle);
   const largeArcFlag = endAngle - startAngle <= 180 ? '0' : '1';
-
   return `M ${start.x} ${start.y} A ${radiusValue} ${radiusValue} 0 ${largeArcFlag} 0 ${end.x} ${end.y}`;
 }
 
-export function MacrosHalfPie({ proteinGrams, fatGrams, carbsGrams, onPress }: MacrosHalfPieProps) {
+export function MacrosHalfPie({
+  proteinGrams,
+  fatGrams,
+  carbsGrams,
+  proteinTargetGrams,
+  fatTargetGrams,
+  carbsTargetGrams,
+  onPress,
+}: MacrosHalfPieProps) {
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const total = proteinGrams + fatGrams + carbsGrams;
-  const safeTotal = total > 0 ? total : 1;
-  const size = 240;
-  const svgHeight = 156;
-  const strokeWidth = 28;
-  const centerX = size / 2;
-  const centerY = 128;
-  const radiusValue = 82;
-  const segments = [
-    { key: 'protein', label: t('onboarding.protein'), color: colors.primary, value: proteinGrams },
-    { key: 'fat', label: t('onboarding.fat'), color: colors.tertiary, value: fatGrams },
-    { key: 'carbs', label: t('onboarding.carbs'), color: colors.secondary, value: carbsGrams },
+
+  const macros = [
+    {
+      key: 'protein',
+      label: t('onboarding.protein'),
+      accentColor: colors.primary,
+      value: proteinGrams,
+      target: proteinTargetGrams,
+    },
+    {
+      key: 'fat',
+      label: t('onboarding.fat'),
+      accentColor: colors.tertiary,
+      value: fatGrams,
+      target: fatTargetGrams,
+    },
+    {
+      key: 'carbs',
+      label: t('onboarding.carbs'),
+      accentColor: colors.secondary,
+      value: carbsGrams,
+      target: carbsTargetGrams,
+    },
   ];
 
-  let cursor = 180;
+  return (
+    <View style={[styles.card, { backgroundColor: colors.surface }]}>
+      <Text style={[styles.eyebrow, { color: colors.textSecondary }]}>{t('dashboard.macros')}</Text>
+
+      <View style={styles.rows}>
+        {macros.map((macro) => (
+          <MacroHalfDonutRow
+            key={macro.key}
+            label={macro.label}
+            accentColor={macro.accentColor}
+            value={macro.value}
+            target={macro.target}
+            onPress={onPress}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function MacroHalfDonutRow({ label, accentColor, value, target, onPress }: MacroHalfDonutRowProps) {
+  const { colors } = useTheme();
+  const { t } = useTranslation();
+  const size = 88;
+  const svgHeight = 52;
+  const strokeWidth = 12;
+  const centerX = size / 2;
+  const centerY = 46;
+  const radiusValue = 28;
+  const progress = target > 0 ? Math.min(value / target, 1) : 0;
+  const progressText = `${value}${t('common.g')} / ${target}${t('common.g')}`;
+  const accessibilityLabel = `${label}, ${value}${t('common.g')} of ${target}${t('common.g')}`;
+  const pct = target > 0 ? Math.round((value / target) * 100) : 0;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t('dashboard.macros')}
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      style={[
-        styles.card,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-        },
-      ]}
+      style={styles.row}
     >
-      <View>
-        <Text style={[styles.eyebrow, { color: colors.textSecondary }]}>
-          {t('dashboard.macros')}
-        </Text>
-      </View>
-
-      <View style={styles.chartWrap}>
+      {/* Half-donut chart */}
+      <View style={styles.rowChartWrap}>
         <Svg width={size} height={svgHeight}>
           <Path
             d={describeArc(centerX, centerY, radiusValue, 180, 360)}
@@ -82,43 +131,27 @@ export function MacrosHalfPie({ proteinGrams, fatGrams, carbsGrams, onPress }: M
             strokeLinecap="round"
             fill="none"
           />
-          {segments.map((segment) => {
-            const sweep = 180 * (segment.value / safeTotal);
-            const start = cursor;
-            const end = cursor + sweep;
-            cursor = end;
-
-            if (segment.value <= 0) {
-              return null;
-            }
-
-            return (
-              <Path
-                key={segment.key}
-                d={describeArc(centerX, centerY, radiusValue, start, end)}
-                stroke={segment.color}
-                strokeWidth={strokeWidth}
-                strokeLinecap="round"
-                fill="none"
-              />
-            );
-          })}
+          {progress > 0 ? (
+            <Path
+              d={describeArc(centerX, centerY, radiusValue, 180, 180 + 180 * progress)}
+              stroke={accentColor}
+              strokeWidth={strokeWidth}
+              strokeLinecap="round"
+              fill="none"
+            />
+          ) : null}
         </Svg>
       </View>
 
-      <View style={styles.legend}>
-        {segments.map((segment) => (
-          <View key={segment.key} style={styles.legendItem}>
-            <View style={[styles.swatch, { backgroundColor: segment.color }]} />
-            <Text style={[styles.legendLabel, { color: colors.textSecondary }]}>
-              {segment.label}
-            </Text>
-            <Text style={[styles.legendValue, { color: colors.textPrimary }]}>
-              {segment.value}
-              {t('common.g')}
-            </Text>
-          </View>
-        ))}
+      {/* Label + value */}
+      <View style={styles.rowCopy}>
+        <Text style={[styles.rowLabel, { color: colors.textPrimary }]}>{label}</Text>
+        <Text style={[styles.rowValue, { color: colors.textSecondary }]}>{progressText}</Text>
+      </View>
+
+      {/* Percentage badge */}
+      <View style={[styles.pctBadge, { backgroundColor: `${accentColor}18` }]}>
+        <Text style={[styles.pctText, { color: accentColor }]}>{pct}%</Text>
       </View>
     </Pressable>
   );
@@ -126,41 +159,57 @@ export function MacrosHalfPie({ proteinGrams, fatGrams, carbsGrams, onPress }: M
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
     borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.md,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
   },
   eyebrow: {
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  chartWrap: {
-    alignItems: 'center',
-    marginTop: spacing.xs,
-  },
-  legend: {
-    gap: spacing.sm,
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  swatch: {
-    width: 10,
-    height: 10,
-    borderRadius: 999,
-  },
-  legendLabel: {
-    flex: 1,
     fontSize: 13,
     fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: spacing.xs,
   },
-  legendValue: {
-    fontSize: 14,
+  rows: {
+    gap: 0,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    gap: spacing.sm,
+    minHeight: 68,
+  },
+
+  rowChartWrap: {
+    width: 88,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  rowCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  rowLabel: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  rowValue: {
+    fontSize: 13,
+    fontWeight: '400',
+  },
+  pctBadge: {
+    minWidth: 44,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+  },
+  pctText: {
+    fontSize: 12,
     fontWeight: '700',
   },
 });

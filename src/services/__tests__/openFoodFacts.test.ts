@@ -9,6 +9,10 @@ import {
 describe('openFoodFacts', () => {
   const fetchMock = jest.fn();
 
+  function getFetchUrl(callIndex = 0) {
+    return new URL(String(fetchMock.mock.calls[callIndex][0]));
+  }
+
   beforeEach(() => {
     fetchMock.mockReset();
     global.fetch = fetchMock as unknown as typeof fetch;
@@ -39,6 +43,7 @@ describe('openFoodFacts', () => {
         carbsGrams: 3.9,
       },
       isSelectable: true,
+      classification: 'unknown',
     });
   });
 
@@ -72,6 +77,7 @@ describe('openFoodFacts', () => {
         carbsGrams: 3.9,
       },
       isSelectable: true,
+      classification: 'unknown',
     });
   });
 
@@ -92,18 +98,19 @@ describe('openFoodFacts', () => {
       imageUrl: null,
       nutritionPer100g: null,
       isSelectable: false,
+      classification: 'unknown',
     });
   });
 
-  it('searches foods with the required user agent header', async () => {
+  it('searches foods through Search-a-licious with the required headers', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
-        products: [
+        hits: [
           {
             code: 'abc',
             product_name: 'Chicken Breast',
-            brands: 'Farm',
+            brands: ['Farm'],
             image_front_small_url: 'https://example.com/chicken.jpg',
             nutriments: {
               'energy-kcal_100g': 165,
@@ -129,26 +136,30 @@ describe('openFoodFacts', () => {
           carbsGrams: 0,
         },
         isSelectable: true,
+        classification: 'unknown',
       },
     ]);
 
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/cgi/search.pl?'),
+      expect.stringContaining('https://search.openfoodfacts.org/search?'),
       expect.objectContaining({
         headers: expect.objectContaining({
+          'Accept-Language': 'en',
           'User-Agent': openFoodFactsClient.userAgent,
         }),
       }),
     );
+
+    const searchUrl = getFetchUrl();
+    expect(searchUrl.searchParams.get('langs')).toBe('en');
+    expect(searchUrl.searchParams.get('q')).toBe('chicken');
   });
 
-  it('tries a locale-aware search first and falls back to the generic search', async () => {
+  it('falls back to the legacy world search when Search-a-licious returns 5xx', async () => {
     fetchMock
       .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          products: [],
-        }),
+        ok: false,
+        status: 503,
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -169,6 +180,12 @@ describe('openFoodFacts', () => {
             },
           ],
         }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          products: [],
+        }),
       });
 
     await expect(searchFoods('творог', 'ru')).resolves.toEqual([
@@ -184,27 +201,348 @@ describe('openFoodFacts', () => {
           carbsGrams: 3.4,
         },
         isSelectable: true,
+        classification: 'unknown',
       },
     ]);
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
-      expect.stringContaining('lc=ru'),
+      expect.stringContaining('https://search.openfoodfacts.org/search?'),
       expect.objectContaining({
         headers: expect.objectContaining({
+          'Accept-Language': 'ru',
           'User-Agent': openFoodFactsClient.userAgent,
         }),
       }),
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
-      expect.not.stringContaining('lc=ru'),
+      expect.stringContaining('https://world.openfoodfacts.org/cgi/search.pl?'),
       expect.objectContaining({
         headers: expect.objectContaining({
+          'Accept-Language': 'ru',
           'User-Agent': openFoodFactsClient.userAgent,
         }),
       }),
     );
+
+    const legacyUrl = getFetchUrl(1);
+    expect(legacyUrl.searchParams.get('tagtype_0')).toBe('categories');
+    expect(legacyUrl.searchParams.get('tag_contains_0')).toBe('does_not_contain');
+    expect(legacyUrl.searchParams.get('tag_0')).toBe('cosmetics');
+    expect(legacyUrl.searchParams.get('tagtype_1')).toBe('categories');
+    expect(legacyUrl.searchParams.get('tag_1')).toBe('pet-foods');
+    expect(legacyUrl.searchParams.get('tagtype_2')).toBe('categories');
+    expect(legacyUrl.searchParams.get('tag_2')).toBe('non-food-products');
+  });
+
+  it('falls back to the legacy world search when Search-a-licious returns 4xx', async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 422,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          products: [
+            {
+              code: 'fallback-1',
+              product_name: 'Chicken Breast',
+              brands: 'Farm',
+              nutriments: {
+                'energy-kcal_100g': 165,
+                proteins_100g: 31,
+                fat_100g: 3.6,
+                carbohydrates_100g: 0,
+              },
+            },
+          ],
+        }),
+      });
+
+    await expect(searchFoods('chicken')).resolves.toEqual([
+      {
+        id: 'fallback-1',
+        name: 'Chicken Breast',
+        brand: 'Farm',
+        imageUrl: null,
+        nutritionPer100g: {
+          calories: 165,
+          proteinGrams: 31,
+          fatGrams: 3.6,
+          carbsGrams: 0,
+        },
+        isSelectable: true,
+        classification: 'unknown',
+      },
+    ]);
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('https://world.openfoodfacts.org/cgi/search.pl?'),
+      expect.anything(),
+    );
+  });
+
+  it('merges locale mirror results for russian searches', async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          hits: [
+            {
+              code: 'ru-primary',
+              product_name: 'Молоко',
+              brands: ['Farm'],
+              nutriments: {
+                'energy-kcal_100g': 60,
+                proteins_100g: 3,
+                fat_100g: 3.2,
+                carbohydrates_100g: 4.8,
+              },
+            },
+          ],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          products: [
+            {
+              code: 'ru-mirror',
+              product_name_ru: 'Молоко фермерское',
+              brands: 'Mirror Farm',
+              nutriments: {
+                'energy-kcal_100g': 63,
+                proteins_100g: 3.1,
+                fat_100g: 3.4,
+                carbohydrates_100g: 4.7,
+              },
+            },
+          ],
+        }),
+      });
+
+    await expect(searchFoods('молоко', 'ru')).resolves.toEqual([
+      {
+        id: 'ru-primary',
+        name: 'Молоко',
+        brand: 'Farm',
+        imageUrl: null,
+        nutritionPer100g: {
+          calories: 60,
+          proteinGrams: 3,
+          fatGrams: 3.2,
+          carbsGrams: 4.8,
+        },
+        isSelectable: true,
+        classification: 'unknown',
+      },
+      {
+        id: 'ru-mirror',
+        name: 'Молоко фермерское',
+        brand: 'Mirror Farm',
+        imageUrl: null,
+        nutritionPer100g: {
+          calories: 63,
+          proteinGrams: 3.1,
+          fatGrams: 3.4,
+          carbsGrams: 4.7,
+        },
+        isSelectable: true,
+        classification: 'unknown',
+      },
+    ]);
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('https://ru.openfoodfacts.org/cgi/search.pl?'),
+      expect.anything(),
+    );
+  });
+
+  it('filters non-food products out of search results', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        hits: [
+          {
+            code: 'cosmetic-1',
+            product_name: 'Nivea Cream',
+            product_type: 'beauty',
+            categories_tags: ['en:cosmetics'],
+          },
+          {
+            code: 'food-1',
+            product_name: 'Cottage Cheese',
+            brands: 'Farm',
+            product_type: 'food',
+            nutriments: {
+              'energy-kcal_100g': 98,
+              proteins_100g: 11,
+              fat_100g: 4.3,
+              carbohydrates_100g: 3.4,
+            },
+          },
+        ],
+      }),
+    });
+
+    await expect(searchFoods('nivea')).resolves.toEqual([
+      {
+        id: 'food-1',
+        name: 'Cottage Cheese',
+        brand: 'Farm',
+        imageUrl: null,
+        nutritionPer100g: {
+          calories: 98,
+          proteinGrams: 11,
+          fatGrams: 4.3,
+          carbsGrams: 3.4,
+        },
+        isSelectable: true,
+        classification: 'food',
+      },
+    ]);
+  });
+
+  it('filters products without complete nutrition out of search results', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        hits: [
+          {
+            code: 'missing-nutrition-1',
+            product_name: 'Mystery Bar',
+            product_type: 'food',
+            nutriments: {
+              'energy-kcal_100g': 210,
+              proteins_100g: 7,
+            },
+          },
+          {
+            code: 'food-1',
+            product_name: 'Cottage Cheese',
+            product_type: 'food',
+            nutriments: {
+              'energy-kcal_100g': 98,
+              proteins_100g: 11,
+              fat_100g: 4.3,
+              carbohydrates_100g: 3.4,
+            },
+          },
+        ],
+      }),
+    });
+
+    await expect(searchFoods('bar')).resolves.toEqual([
+      {
+        id: 'food-1',
+        name: 'Cottage Cheese',
+        brand: null,
+        imageUrl: null,
+        nutritionPer100g: {
+          calories: 98,
+          proteinGrams: 11,
+          fatGrams: 4.3,
+          carbsGrams: 3.4,
+        },
+        isSelectable: true,
+        classification: 'food',
+      },
+    ]);
+  });
+
+  it('keeps cocoa butter products that have both cosmetic and food tags', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        hits: [
+          {
+            code: 'cocoa-1',
+            product_name: 'Cocoa Butter',
+            categories_tags: ['en:cosmetics', 'en:fats'],
+            nutriments: {
+              'energy-kcal_100g': 884,
+              proteins_100g: 0,
+              fat_100g: 100,
+              carbohydrates_100g: 0,
+            },
+          },
+        ],
+      }),
+    });
+
+    await expect(searchFoods('cocoa butter')).resolves.toEqual([
+      {
+        id: 'cocoa-1',
+        name: 'Cocoa Butter',
+        brand: null,
+        imageUrl: null,
+        nutritionPer100g: {
+          calories: 884,
+          proteinGrams: 0,
+          fatGrams: 100,
+          carbsGrams: 0,
+        },
+        isSelectable: true,
+        classification: 'food',
+      },
+    ]);
+  });
+
+  it('prefers a food-classified duplicate over a non-food mirror duplicate', async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          hits: [
+            {
+              code: 'shared-1',
+              product_name: 'Cocoa Butter',
+              product_type: 'food',
+              categories_tags: ['en:cosmetics', 'en:fats'],
+              nutriments: {
+                'energy-kcal_100g': 884,
+                proteins_100g: 0,
+                fat_100g: 100,
+                carbohydrates_100g: 0,
+              },
+            },
+          ],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          products: [
+            {
+              code: 'shared-1',
+              product_name: 'Cosmetic cocoa butter',
+              product_type: 'beauty',
+              categories_tags: ['en:cosmetics'],
+            },
+          ],
+        }),
+      });
+
+    await expect(searchFoods('cocoa butter', 'ru')).resolves.toEqual([
+      {
+        id: 'shared-1',
+        name: 'Cocoa Butter',
+        brand: null,
+        imageUrl: null,
+        nutritionPer100g: {
+          calories: 884,
+          proteinGrams: 0,
+          fatGrams: 100,
+          carbsGrams: 0,
+        },
+        isSelectable: true,
+        classification: 'food',
+      },
+    ]);
   });
 
   it('returns null when a product lookup has no usable product payload', async () => {
@@ -251,6 +589,7 @@ describe('openFoodFacts', () => {
         carbsGrams: 41,
       },
       isSelectable: true,
+      classification: 'unknown',
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -306,6 +645,33 @@ describe('openFoodFacts', () => {
         carbsGrams: 71.5,
       },
       isSelectable: true,
+      classification: 'unknown',
+    });
+  });
+
+  it('marks cosmetic barcode lookups as non-food without dropping them', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        status: 1,
+        product: {
+          code: '4005900999991',
+          product_name: 'Shampoo',
+          product_type: 'beauty',
+          categories_tags: ['en:shampoos'],
+        },
+      }),
+    });
+
+    await expect(getByBarcode('4005900999991')).resolves.toEqual({
+      id: '4005900999991',
+      name: 'Shampoo',
+      brand: null,
+      imageUrl: null,
+      nutritionPer100g: null,
+      isSelectable: false,
+      classification: 'non_food',
+      nonFoodReason: 'cosmetic',
     });
   });
 });

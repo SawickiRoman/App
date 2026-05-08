@@ -13,38 +13,40 @@ interface CaloriesDonutProps {
 
 export function CaloriesDonut({ eaten, target, onPress }: CaloriesDonutProps) {
   const { colors } = useTheme();
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
+  const isRtl = i18n.dir(i18n.resolvedLanguage ?? i18n.language) === 'rtl';
   const progress = target > 0 ? Math.min(eaten / target, 1) : 0;
   const remaining = Math.max(target - eaten, 0);
-  const size = 168;
-  const strokeWidth = 16;
+  const overBudget = eaten > target && target > 0;
+  const centerValue = overBudget ? eaten : remaining;
+  const size = 160;
+  const strokeWidth = 18;
   const radiusValue = (size - strokeWidth) / 2;
   const circumference = Math.PI * 2 * radiusValue;
+  const eatenTargetLabel = isRtl
+    ? `\u200E${eaten} / ${target}\u200E ${t('common.kcal')}`
+    : t('dashboard.eatenTarget', { eaten, target });
+
+  const arcColor = overBudget ? colors.tertiary : colors.primary;
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t('dashboard.calories')}
       onPress={onPress}
-      style={[
-        styles.card,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-        },
-      ]}
+      style={[styles.card, { backgroundColor: colors.surface }]}
     >
-      <View>
+      {/* Top row: label + eaten/target */}
+      <View style={styles.topRow}>
         <Text style={[styles.eyebrow, { color: colors.textSecondary }]}>
           {t('dashboard.calories')}
         </Text>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>
-          {t('dashboard.eatenTarget', { eaten, target })}
-        </Text>
+        <Text style={[styles.eatenlabel, { color: colors.textSecondary }]}>{eatenTargetLabel}</Text>
       </View>
 
       <View style={styles.chartWrap}>
         <Svg width={size} height={size}>
+          {/* Track */}
           <Circle
             cx={size / 2}
             cy={size / 2}
@@ -53,11 +55,12 @@ export function CaloriesDonut({ eaten, target, onPress }: CaloriesDonutProps) {
             strokeWidth={strokeWidth}
             fill="none"
           />
+          {/* Progress arc */}
           <Circle
             cx={size / 2}
             cy={size / 2}
             r={radiusValue}
-            stroke={colors.primary}
+            stroke={arcColor}
             strokeWidth={strokeWidth}
             fill="none"
             strokeDasharray={`${circumference} ${circumference}`}
@@ -68,26 +71,19 @@ export function CaloriesDonut({ eaten, target, onPress }: CaloriesDonutProps) {
           />
         </Svg>
 
+        {/* Center label */}
         <View style={styles.chartCenter}>
-          <Text style={[styles.centerValue, { color: colors.textPrimary }]}>{eaten}</Text>
+          <Text
+            style={[
+              styles.centerValue,
+              { color: overBudget ? colors.tertiary : colors.textPrimary },
+            ]}
+          >
+            {centerValue}
+          </Text>
           <Text style={[styles.centerUnit, { color: colors.textSecondary }]}>
             {t('common.kcal')}
           </Text>
-        </View>
-      </View>
-
-      <View style={styles.metricsRow}>
-        <View style={styles.metric}>
-          <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
-            {t('dashboard.remaining')}
-          </Text>
-          <Text style={[styles.metricValue, { color: colors.textPrimary }]}>{remaining}</Text>
-        </View>
-        <View style={styles.metric}>
-          <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
-            {t('dashboard.target')}
-          </Text>
-          <Text style={[styles.metricValue, { color: colors.textPrimary }]}>{target}</Text>
         </View>
       </View>
     </Pressable>
@@ -96,21 +92,24 @@ export function CaloriesDonut({ eaten, target, onPress }: CaloriesDonutProps) {
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
     borderRadius: radius.lg,
     padding: spacing.lg,
-    gap: spacing.md,
+    gap: spacing.sm,
+  },
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   eyebrow: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '600',
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
-  title: {
-    fontSize: 22,
-    fontWeight: '700',
-    marginTop: spacing.xs,
+  eatenlabel: {
+    fontSize: 13,
+    fontWeight: '500',
   },
   chartWrap: {
     alignItems: 'center',
@@ -121,27 +120,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   centerValue: {
-    fontSize: 34,
+    fontSize: 38,
     fontWeight: '800',
+    letterSpacing: -1,
   },
   centerUnit: {
     fontSize: 13,
     fontWeight: '600',
+    marginTop: -2,
   },
-  metricsRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  metric: {
-    flex: 1,
-    gap: spacing.xs,
-  },
-  metricLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  metricValue: {
-    fontSize: 18,
-    fontWeight: '700',
+  centerCaption: {
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
 });

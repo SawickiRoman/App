@@ -50,7 +50,13 @@ export function SocialButton({
       ) : (
         <View style={styles.content}>
           {icon ? <View style={styles.iconWrapper}>{icon}</View> : null}
-          <Text style={[styles.label, { color: colors.textPrimary }]}>{label}</Text>
+          <Text
+            ellipsizeMode="tail"
+            numberOfLines={1}
+            style={[styles.label, { color: colors.textPrimary }]}
+          >
+            {label}
+          </Text>
         </View>
       )}
     </TouchableOpacity>
@@ -69,7 +75,9 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: spacing.sm,
+    width: '100%',
   },
   iconWrapper: {
     width: 20,
@@ -80,5 +88,6 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 16,
     fontWeight: '500',
+    flexShrink: 1,
   },
 });

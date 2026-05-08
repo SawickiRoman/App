@@ -6,7 +6,13 @@ import { SkeletonBlock } from '../../components/Skeleton';
 import { TextField } from '../../components/TextField';
 import { useTranslation } from '../../i18n';
 import type { AddMealStackParamList } from '../../navigation/AddMealStack';
-import { searchFoods, type OpenFoodFactsFood } from '../../services/openFoodFacts';
+import { searchCurated } from '../../services/curatedFoods';
+import { search as searchLocalFoods } from '../../services/localFoodIndex';
+import {
+  OpenFoodFactsError,
+  searchFoods,
+  type OpenFoodFactsFood,
+} from '../../services/openFoodFacts';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
 
@@ -19,23 +25,38 @@ function FoodSearchRow({ food, onPress }: { food: OpenFoodFactsFood; onPress: ()
   return (
     <Pressable
       accessibilityRole="button"
-      disabled={!food.isSelectable}
       onPress={onPress}
       style={[
         styles.resultCard,
         {
           backgroundColor: colors.surface,
           borderColor: colors.border,
-          opacity: food.isSelectable ? 1 : 0.6,
         },
       ]}
     >
       {food.imageUrl ? <Image source={{ uri: food.imageUrl }} style={styles.resultImage} /> : null}
       <View style={styles.resultCopy}>
         <Text style={[styles.resultTitle, { color: colors.textPrimary }]}>{food.name}</Text>
-        <Text style={[styles.resultBrand, { color: colors.textSecondary }]}>
-          {food.brand ?? t('meal.unbranded')}
-        </Text>
+        <View style={styles.resultBrandRow}>
+          <Text style={[styles.resultBrand, { color: colors.textSecondary }]}>
+            {food.brand ?? t('meal.unbranded')}
+          </Text>
+          {food.nonFoodReason === 'supplement' ? (
+            <View
+              style={[
+                styles.resultBadge,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.primary,
+                },
+              ]}
+            >
+              <Text style={[styles.resultBadgeText, { color: colors.primary }]}>
+                {t('food.supplementBadge')}
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <Text
           style={[styles.resultMeta, { color: food.isSelectable ? colors.primary : colors.error }]}
         >
@@ -60,6 +81,19 @@ export function SearchFoodScreen({ navigation, route }: Props) {
   const [isLoading, setIsLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
+  function dedupeFoods(foods: OpenFoodFactsFood[]) {
+    const seen = new Set<string>();
+
+    return foods.filter((food) => {
+      if (seen.has(food.id)) {
+        return false;
+      }
+
+      seen.add(food.id);
+      return true;
+    });
+  }
+
   React.useEffect(() => {
     const normalizedQuery = query.trim();
 
@@ -72,26 +106,50 @@ export function SearchFoodScreen({ navigation, route }: Props) {
 
     let isActive = true;
     const timeout = setTimeout(() => {
-      setIsLoading(true);
-      setError(null);
+      void (async () => {
+        setIsLoading(true);
+        setError(null);
 
-      void searchFoods(normalizedQuery, i18n.resolvedLanguage ?? i18n.language)
-        .then((foods) => {
+        const curatedHits = searchCurated(normalizedQuery, i18n.resolvedLanguage ?? i18n.language);
+        const localHits = await searchLocalFoods(normalizedQuery, {
+          mealType: route.params.mealType,
+          hourOfDay: new Date().getHours(),
+        }).catch(() => []);
+
+        try {
+          const remoteHits = await searchFoods(
+            normalizedQuery,
+            i18n.resolvedLanguage ?? i18n.language,
+          );
+
           if (isActive) {
-            setResults(foods);
+            setResults(dedupeFoods([...curatedHits, ...localHits, ...remoteHits]));
           }
-        })
-        .catch(() => {
-          if (isActive) {
+        } catch (searchError) {
+          if (!isActive) {
+            return;
+          }
+
+          if (curatedHits.length > 0 || localHits.length > 0) {
+            setResults(dedupeFoods([...curatedHits, ...localHits]));
+            return;
+          }
+
+          if (
+            searchError instanceof OpenFoodFactsError &&
+            (searchError.kind === 'network' || searchError.kind === 'server')
+          ) {
             setError(t('errors.network'));
-            setResults([]);
+          } else {
+            setError(t('errors.generic'));
           }
-        })
-        .finally(() => {
+          setResults([]);
+        } finally {
           if (isActive) {
             setIsLoading(false);
           }
-        });
+        }
+      })();
     }, 300);
 
     return () => {
@@ -171,10 +229,7 @@ export function SearchFoodScreen({ navigation, route }: Props) {
             ]}
           >
             <Text style={[styles.feedbackTitle, { color: colors.textPrimary }]}>
-              {t('meal.notFound')}
-            </Text>
-            <Text style={[styles.feedbackText, { color: colors.textSecondary }]}>
-              {t('meal.searchEmptyBody')}
+              {t('search.noMatch')}
             </Text>
           </View>
         ) : (
@@ -247,6 +302,22 @@ const styles = StyleSheet.create({
   resultBrand: {
     fontSize: 14,
     lineHeight: 20,
+  },
+  resultBrandRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  resultBadge: {
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+  },
+  resultBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   resultMeta: {
     fontSize: 13,

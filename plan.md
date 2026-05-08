@@ -397,20 +397,29 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
 
 **Goal**: Installable APK + confidence to iterate.
 
-- [ ] Integration tests: auth → onboarding → log meal → dashboard totals update
+- [x] Integration tests: auth → onboarding → log meal → dashboard totals update
 - [ ] E2E smoke via Maestro (lightweight, no native build needed) — optional
-- [ ] Create `eas.json` with three profiles (no `channel`/`runtimeVersion` yet — those come in Session 13):
+- [x] Create `eas.json` with three profiles (no `channel`/`runtimeVersion` yet — those come in Session 13):
   ```json
   {
     "cli": { "version": ">= 16.0.0", "appVersionSource": "local" },
     "build": {
       "development": {
+        "environment": "development",
         "developmentClient": true,
         "distribution": "internal",
         "android": { "buildType": "apk", "gradleCommand": ":app:assembleDebug" }
       },
-      "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
-      "production": { "distribution": "store", "android": { "buildType": "app-bundle" } }
+      "preview": {
+        "environment": "preview",
+        "distribution": "internal",
+        "android": { "buildType": "apk" }
+      },
+      "production": {
+        "environment": "production",
+        "distribution": "store",
+        "android": { "buildType": "app-bundle" }
+      }
     },
     "submit": {
       "production": {
@@ -422,11 +431,11 @@ GoFit is a greenfield calorie, macro and water tracking mobile app. Primary targ
     }
   }
   ```
-- [ ] Add build scripts to `package.json`: `build:preview`, `build:development`, `build:production`
-- [ ] Verify `.gitignore` excludes `*.jks`, `*.keystore`, `google-play-service-account.json`
-- [ ] `eas build -p android --profile preview` → APK
-- [ ] Install APK on emulator, run full manual smoke
-- [ ] Document `README.md`: setup, env vars, run/build commands
+- [x] Add build scripts to `package.json`: `build:preview`, `build:development`, `build:production`
+- [x] Verify `.gitignore` excludes `*.jks`, `*.keystore`, `google-play-service-account.json`
+- [x] `eas build -p android --profile preview` → APK — fixed missing EAS preview Firebase env vars, added `.easignore` to keep the archive small, and build `e624b755-6a1c-4837-a707-59c657d358e5` finished with APK artifact `gofit-preview-eas-fixed.apk`
+- [~] Install APK on emulator, run full manual smoke — EAS APK installed and fresh launch reaches Login without startup crash; local authenticated smoke covered dashboard, Add Meal source picker, and More/settings; full fresh-account auth/onboarding smoke still pending test credentials
+- [x] Document `README.md`: setup, env vars, run/build commands
 - [ ] Final commit, tag `v1.0.0-preview`
 
 **Stop point**: APK file in hand, install works, all flows pass.

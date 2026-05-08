@@ -7,41 +7,49 @@ import { radius, spacing } from '../theme/tokens';
 interface WaterBarProps {
   waterMl: number;
   targetMl: number;
-  onPress?: () => void;
+  onAddPress?: () => void;
+  addDisabled?: boolean;
 }
 
-export function WaterBar({ waterMl, targetMl, onPress }: WaterBarProps) {
+export function WaterBar({ waterMl, targetMl, onAddPress, addDisabled }: WaterBarProps) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const progress = targetMl > 0 ? Math.min(waterMl / targetMl, 1) : 0;
-  const bubbleCount = Math.round(progress * 8);
+  const pct = Math.round(progress * 100);
 
   return (
-    <Pressable
-      accessibilityRole={onPress ? 'button' : undefined}
-      onPress={onPress}
-      style={[
-        styles.card,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-        },
-      ]}
-    >
+    <View style={[styles.card, { backgroundColor: colors.surface }]}>
+      {/* Header */}
       <View style={styles.header}>
-        <View>
+        <View style={styles.headerLeft}>
           <Text style={[styles.eyebrow, { color: colors.textSecondary }]}>
-            {t('dashboard.water')}
+            💧 {t('dashboard.water')}
           </Text>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
             {t('dashboard.waterSummary', { waterMl, targetMl })}
           </Text>
         </View>
-        <Text style={[styles.progressText, { color: colors.secondary }]}>
-          {Math.round(progress * 100)}%
-        </Text>
+
+        {/* Add button — pill style */}
+        <Pressable
+          accessibilityLabel={t('water.add')}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: Boolean(addDisabled) }}
+          disabled={addDisabled}
+          onPress={onAddPress}
+          style={[
+            styles.addButton,
+            {
+              backgroundColor: colors.primary,
+              opacity: addDisabled ? 0.5 : 1,
+            },
+          ]}
+        >
+          <Text style={styles.addButtonLabel}>+ {t('water.add') ?? 'Add'}</Text>
+        </Pressable>
       </View>
 
+      {/* Progress track */}
       <View style={[styles.track, { backgroundColor: colors.border }]}>
         {progress > 0 ? (
           <View
@@ -49,33 +57,23 @@ export function WaterBar({ waterMl, targetMl, onPress }: WaterBarProps) {
               styles.fill,
               {
                 width: `${progress * 100}%`,
-                backgroundColor: colors.secondary,
+                backgroundColor: colors.primary,
               },
             ]}
-          >
-            <View style={styles.bubbles}>
-              {Array.from({ length: bubbleCount }).map((_, index) => (
-                <View
-                  key={index}
-                  style={[
-                    styles.bubble,
-                    {
-                      opacity: 0.45 + index * 0.08,
-                    },
-                  ]}
-                />
-              ))}
-            </View>
-          </View>
+          />
         ) : null}
       </View>
-    </Pressable>
+
+      {/* Percentage label */}
+      <Text style={[styles.pctLabel, { color: colors.textSecondary }]}>
+        {pct}% · {100 - pct}% {t('dashboard.remaining')}
+      </Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
     borderRadius: radius.lg,
     padding: spacing.lg,
     gap: spacing.md,
@@ -83,44 +81,49 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
     gap: spacing.md,
   },
+  headerLeft: {
+    gap: 3,
+    flex: 1,
+  },
   eyebrow: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '600',
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
   title: {
     fontSize: 20,
     fontWeight: '700',
-    marginTop: spacing.xs,
+    letterSpacing: -0.3,
   },
-  progressText: {
-    fontSize: 18,
-    fontWeight: '800',
+  addButton: {
+    height: 34,
+    borderRadius: 17,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addButtonLabel: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
   track: {
-    height: 28,
+    height: 14,
     borderRadius: 999,
     overflow: 'hidden',
   },
   fill: {
     height: '100%',
-    minWidth: 10,
+    minWidth: 14,
     borderRadius: 999,
-    justifyContent: 'center',
   },
-  bubbles: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-  },
-  bubble: {
-    width: 10,
-    height: 10,
-    borderRadius: 999,
-    backgroundColor: '#FFFFFF',
+  pctLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    marginTop: -spacing.xs,
   },
 });

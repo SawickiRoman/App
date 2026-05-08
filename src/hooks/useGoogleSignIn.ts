@@ -8,24 +8,55 @@ import { signInGoogle } from '../services/auth';
 // Required for expo-auth-session on Android
 WebBrowser.maybeCompleteAuthSession();
 
-const webClientId = Constants.expoConfig?.extra?.googleWebClientId as string | undefined;
-const androidClientId = Constants.expoConfig?.extra?.googleAndroidClientId as string | undefined;
-const iosClientId = Constants.expoConfig?.extra?.googleIosClientId as string | undefined;
+export interface GoogleSignInConfig {
+  webClientId?: string;
+  androidClientId?: string;
+  iosClientId?: string;
+}
 
-export function isGoogleSignInConfigured(): boolean {
-  if (!webClientId) {
+type GoogleSignInExtra = {
+  googleWebClientId?: unknown;
+  googleAndroidClientId?: unknown;
+  googleIosClientId?: unknown;
+};
+
+type GoogleSignInPlatform = typeof Platform.OS;
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+export function getGoogleSignInConfig(extra: GoogleSignInExtra): GoogleSignInConfig {
+  return {
+    webClientId: optionalString(extra.googleWebClientId),
+    androidClientId: optionalString(extra.googleAndroidClientId),
+    iosClientId: optionalString(extra.googleIosClientId),
+  };
+}
+
+export function isGoogleSignInConfiguredForPlatform(
+  config: GoogleSignInConfig,
+  platform: GoogleSignInPlatform,
+): boolean {
+  if (!config.webClientId) {
     return false;
   }
 
-  if (Platform.OS === 'android') {
-    return Boolean(androidClientId);
+  if (platform === 'android') {
+    return Boolean(config.androidClientId);
   }
 
-  if (Platform.OS === 'ios') {
-    return Boolean(iosClientId);
+  if (platform === 'ios') {
+    return Boolean(config.iosClientId);
   }
 
   return true;
+}
+
+const googleSignInConfig = getGoogleSignInConfig(Constants.expoConfig?.extra ?? {});
+
+export function isGoogleSignInConfigured(): boolean {
+  return isGoogleSignInConfiguredForPlatform(googleSignInConfig, Platform.OS);
 }
 
 /**
@@ -33,11 +64,7 @@ export function isGoogleSignInConfigured(): boolean {
  * Returns { promptAsync, isLoading } — call promptAsync() from a button handler.
  */
 export function useGoogleSignIn(onSuccess?: () => void, onError?: (err: Error) => void) {
-  const [request, response, promptAsync] = Google.useAuthRequest({
-    webClientId,
-    androidClientId,
-    iosClientId,
-  });
+  const [request, response, promptAsync] = Google.useIdTokenAuthRequest(googleSignInConfig);
 
   const isLoading = !!request && response === null;
 

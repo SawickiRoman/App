@@ -36,36 +36,36 @@ beforeEach(async () => {
 });
 
 describe('stats service', () => {
-  it('loads weight points from the weights subcollection in chronological order', async () => {
-    mockGetDocs.mockResolvedValueOnce({
-      forEach: (visit: (doc: { id: string; data: () => unknown }) => void) => {
-        visit({
-          id: '2026-04-22',
-          data: () => ({ weightKg: 81.04, source: 'manual', createdAt: 'later' }),
-        });
-        visit({
-          id: '2026-04-20',
-          data: () => ({ weightKg: 82.26, source: 'manual', createdAt: 'earlier' }),
-        });
-      },
-    });
+  it('loads local-only weight points in chronological order', async () => {
+    await AsyncStorage.setItem(
+      'gofit:weights:uid-1:local-history',
+      JSON.stringify([
+        { date: '2026-04-22', weightKg: 81.04, source: 'manual', createdAt: 'later' },
+        { date: '2026-04-20', weightKg: 82.26, source: 'manual', createdAt: 'earlier' },
+      ]),
+    );
 
     await expect(getWeightSeries('uid-1', '2026-04-20', '2026-04-23')).resolves.toEqual([
       { date: '2026-04-20', value: 82.3 },
       { date: '2026-04-22', value: 81 },
     ]);
 
-    expect(mockCollection).toHaveBeenCalledWith({}, 'users', 'uid-1', 'weights');
-    expect(mockStartAt).toHaveBeenCalledWith('2026-04-20');
-    expect(mockEndAt).toHaveBeenCalledWith('2026-04-23');
+    expect(mockCollection).not.toHaveBeenCalledWith({}, 'users', 'uid-1', 'weights');
+    expect(mockStartAt).not.toHaveBeenCalledWith('2026-04-20');
+    expect(mockEndAt).not.toHaveBeenCalledWith('2026-04-23');
   });
 
-  it('loads all weight points without range bounds for the all period', async () => {
-    mockGetDocs.mockResolvedValueOnce({ forEach: jest.fn() });
+  it('loads all local weight points without range bounds for the all period', async () => {
+    await AsyncStorage.setItem(
+      'gofit:weights:uid-1:local-history',
+      JSON.stringify([{ date: '2026-04-20', weightKg: 82.26, source: 'manual', createdAt: 'ts' }]),
+    );
 
-    await getWeightSeries('uid-1', null, '2026-04-23');
+    await expect(getWeightSeries('uid-1', null, '2026-04-23')).resolves.toEqual([
+      { date: '2026-04-20', value: 82.3 },
+    ]);
 
-    expect(mockQuery).toHaveBeenCalledWith(
+    expect(mockQuery).not.toHaveBeenCalledWith(
       { path: 'users/uid-1/weights' },
       { op: 'orderBy', field: '__name__', direction: undefined },
     );
@@ -74,7 +74,6 @@ describe('stats service', () => {
   });
 
   it('falls back to the current profile weight when there are no dated weight entries', async () => {
-    mockGetDocs.mockResolvedValueOnce({ forEach: jest.fn() });
     mockGetDoc.mockResolvedValueOnce({
       exists: () => true,
       data: () => ({
@@ -90,6 +89,20 @@ describe('stats service', () => {
     expect(mockDoc).toHaveBeenCalledWith({}, 'users', 'uid-1', 'profile', 'current');
   });
 
+  it('uses the current profile weight for a bounded period when the last weigh-in is older than the period', async () => {
+    mockGetDoc.mockResolvedValueOnce({
+      exists: () => true,
+      data: () => ({
+        weightKg: 80.24,
+        lastWeighInAt: '2026-03-10',
+      }),
+    });
+
+    await expect(getWeightSeries('uid-1', '2026-04-17', '2026-04-23')).resolves.toEqual([
+      { date: '2026-04-23', value: 80.2 },
+    ]);
+  });
+
   it('returns cached weight points when Firestore is unavailable', async () => {
     await AsyncStorage.setItem(
       'gofit:weights:uid-1:2026-04-20:2026-04-23',
@@ -98,8 +111,6 @@ describe('stats service', () => {
         { date: '2026-04-22', weightKg: 81.6, source: 'manual', createdAt: 'cached-2' },
       ]),
     );
-    mockGetDocs.mockRejectedValueOnce(new Error('offline'));
-
     await expect(getWeightSeries('uid-1', '2026-04-20', '2026-04-23')).resolves.toEqual([
       { date: '2026-04-20', value: 82.1 },
       { date: '2026-04-22', value: 81.6 },
@@ -143,20 +154,12 @@ describe('stats service', () => {
     });
   });
 
-  it('re-fetches when cache is an empty array (stale empty)', async () => {
+  it('does not fetch cloud weights when local cache is an empty array', async () => {
     await AsyncStorage.setItem('gofit:weights:uid-1:2026-04-20:2026-04-23', JSON.stringify([]));
-    mockGetDocs.mockResolvedValueOnce({
-      forEach: (visit: (doc: { id: string; data: () => unknown }) => void) => {
-        visit({
-          id: '2026-04-21',
-          data: () => ({ weightKg: 80, source: 'manual', createdAt: 'ts' }),
-        });
-      },
-    });
 
     const result = await getWeightSeries('uid-1', '2026-04-20', '2026-04-23');
 
-    expect(result).toEqual([{ date: '2026-04-21', value: 80 }]);
-    expect(mockGetDocs).toHaveBeenCalled();
+    expect(result).toEqual([]);
+    expect(mockGetDocs).not.toHaveBeenCalled();
   });
 });

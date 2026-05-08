@@ -1,0 +1,44 @@
+# Dependencies and package-manager caches are installed on the EAS worker.
+node_modules/
+functions/node_modules/
+
+# Local Android/Gradle build outputs and caches.
+.gradle/
+.kotlin/
+.codex-gradle-home*/
+.gradle-build-apk*/
+gradle-user-home/
+build/
+android/.gradle/
+android/app/build/
+app/build/
+
+# Local IDE/tool state and generated diagnostics.
+.android/
+.android-home/
+.beads/
+.claude/
+.expo/
+.google/
+.idea/
+.superpowers/
+.tmp-firebase-config/
+.vs/
+Plans/
+*.log
+.tmp-*
+session*.png
+
+# Local APKs and secrets; EAS uses environment/file secrets instead.
+*.apk
+.env
+google-services.json
+google-play-service-account.json
+*.jks
+*.keystore
+
+# Android platform sample sources are unrelated to the Expo app EAS build.
+samples/
+shared/
+app/
+spotless/

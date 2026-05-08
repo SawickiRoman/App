@@ -16,7 +16,18 @@ import { TextField } from '../../components/TextField';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { SocialButton } from '../../components/SocialButton';
 import { Screen } from '../../components/Screen';
-import { getUserProfile, requiresEmailVerification, signInEmail } from '../../services/auth';
+import {
+  getUserProfile,
+  requiresEmailVerification,
+  resolveSessionUserForAccess,
+  signInEmail,
+} from '../../services/auth';
+import {
+  checkLoginAllowed,
+  getLoginAttemptMessage,
+  recordLoginFailure,
+  recordLoginSuccess,
+} from '../../services/authSecurity';
 import { isGoogleSignInConfigured, useGoogleSignIn } from '../../hooks/useGoogleSignIn';
 import type { AuthStackParamList } from '../../navigation/AuthStack';
 
@@ -40,22 +51,41 @@ export function LoginScreen({ navigation }: Props) {
 
     setError('');
     setIsLoading(true);
+    const trimmedEmail = email.trim();
     try {
-      const nextUser = await signInEmail(email.trim(), password);
+      const precheck = await checkLoginAllowed(trimmedEmail);
+      const precheckMessage = getLoginAttemptMessage(precheck);
 
-      if (requiresEmailVerification(nextUser)) {
-        navigation.replace('VerifyEmailGate', { email: nextUser.email ?? email.trim() });
+      if (!precheck.allowed || precheckMessage) {
+        setError(precheckMessage ?? t('auth.loginTemporarilyBlocked'));
         return;
       }
 
-      const existingProfile = await getUserProfile(nextUser.uid);
+      const nextUser = await signInEmail(trimmedEmail, password);
+      await recordLoginSuccess(trimmedEmail);
+      const resolvedUser = await resolveSessionUserForAccess(nextUser);
+
+      if (requiresEmailVerification(resolvedUser)) {
+        navigation.replace('VerifyEmailGate', { email: resolvedUser.email ?? trimmedEmail });
+        return;
+      }
+
+      const existingProfile = await getUserProfile(resolvedUser.uid);
 
       if (!existingProfile) {
         navigation.replace('NicknamePrompt');
         return;
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : t('auth.errorGeneric'));
+      try {
+        const decision = await recordLoginFailure(trimmedEmail);
+        setError(
+          getLoginAttemptMessage(decision) ??
+            (err instanceof Error ? err.message : t('auth.errorGeneric')),
+        );
+      } catch {
+        setError(err instanceof Error ? err.message : t('auth.errorGeneric'));
+      }
     } finally {
       setIsLoading(false);
     }

@@ -22,7 +22,89 @@ jest.mock('@sentry/react-native', () => ({
   ErrorBoundary: ({ children }) => children,
 }));
 
-jest.mock(
-  '@react-native-async-storage/async-storage',
-  () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+
+jest.mock('expo-notifications', () => ({
+  AndroidImportance: {
+    DEFAULT: 'default',
+  },
+  IosAuthorizationStatus: {
+    PROVISIONAL: 'provisional',
+  },
+  SchedulableTriggerInputTypes: {
+    DATE: 'date',
+    WEEKLY: 'weekly',
+  },
+  addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+  cancelScheduledNotificationAsync: jest.fn(),
+  getAllScheduledNotificationsAsync: jest.fn().mockResolvedValue([]),
+  getLastNotificationResponse: jest.fn(() => null),
+  getPermissionsAsync: jest.fn().mockResolvedValue({ granted: true }),
+  requestPermissionsAsync: jest.fn().mockResolvedValue({ granted: true }),
+  scheduleNotificationAsync: jest.fn(),
+  setNotificationChannelAsync: jest.fn(),
+  setNotificationHandler: jest.fn(),
+}));
+
+jest.mock('@react-native-firebase/app', () => ({
+  getApp: jest.fn(() => ({ name: '[DEFAULT]' })),
+}));
+
+jest.mock('@react-native-firebase/app-check', () => {
+  const provider = {
+    configure: jest.fn(),
+    getToken: jest.fn(async () => ({
+      token: 'jest-app-check-token',
+      expireTimeMillis: Date.now() + 60 * 60 * 1000,
+    })),
+  };
+
+  return {
+    ReactNativeFirebaseAppCheckProvider: jest.fn(() => provider),
+    initializeAppCheck: jest.fn(async () => ({ name: '[DEFAULT]' })),
+    getToken: jest.fn(async () => ({ token: 'jest-app-check-token' })),
+  };
+});
+
+jest.mock('victory-native', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+
+  return {
+    CartesianChart: ({ children }) =>
+      React.createElement(
+        View,
+        null,
+        typeof children === 'function'
+          ? children({
+              points: { value: [] },
+              chartBounds: { left: 0, right: 100, top: 0, bottom: 100 },
+            })
+          : children,
+      ),
+    Line: () => React.createElement(View, null),
+    Scatter: () => React.createElement(View, null),
+    Bar: () => React.createElement(View, null),
+  };
+});
+
+jest.mock('@shopify/react-native-skia', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+
+  const PathBuilder = {
+    Make: () => ({
+      addRRect: jest.fn(),
+      detach: jest.fn(() => ({})),
+    }),
+  };
+
+  return {
+    LinearGradient: ({ children }) => React.createElement(View, null, children),
+    Path: ({ children }) => React.createElement(View, null, children),
+    Skia: { PathBuilder },
+    vec: (x, y) => ({ x, y }),
+  };
+});

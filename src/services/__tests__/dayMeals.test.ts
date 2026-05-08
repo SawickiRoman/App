@@ -1,5 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Firestore from 'firebase/firestore';
 import { addMealToDay, addPremadeDishMealToDay } from '../dayMeals';
+import { getCachedDay, setCachedDay } from '../offlineCache';
 
 jest.mock('firebase/firestore', () => ({
   doc: jest.fn(),
@@ -18,8 +20,9 @@ const mockSetDoc = Firestore.setDoc as jest.Mock;
 const mockArrayUnion = Firestore.arrayUnion as jest.Mock;
 const mockIncrement = Firestore.increment as jest.Mock;
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.clearAllMocks();
+  await AsyncStorage.clear();
   mockDoc.mockReturnValue({ path: 'users/uid-1/days/2026-04-13' });
   mockArrayUnion.mockImplementation((value) => ({ __op: 'arrayUnion', value }));
   mockIncrement.mockImplementation((value) => ({ __op: 'increment', value }));
@@ -125,5 +128,47 @@ describe('dayMeals', () => {
       },
       { merge: true },
     );
+  });
+
+  it('refreshes the offline day cache after a successful meal write', async () => {
+    mockSetDoc.mockResolvedValueOnce(undefined);
+    await setCachedDay('uid-1', '2026-04-13', {
+      date: '2026-04-13',
+      totals: {
+        calories: 100,
+        proteinGrams: 5,
+        fatGrams: 2,
+        carbsGrams: 15,
+      },
+      meals: [],
+      water_ml: 250,
+    });
+
+    const meal = await addMealToDay({
+      uid: 'uid-1',
+      dateKey: '2026-04-13',
+      mealType: 'lunch',
+      productId: 'cache-product',
+      name: 'Cached Lunch',
+      grams: 100,
+      nutritionPer100g: {
+        calories: 220,
+        proteinGrams: 14,
+        fatGrams: 7,
+        carbsGrams: 24,
+      },
+    });
+
+    await expect(getCachedDay('uid-1', '2026-04-13')).resolves.toEqual({
+      date: '2026-04-13',
+      totals: {
+        calories: 320,
+        proteinGrams: 19,
+        fatGrams: 9,
+        carbsGrams: 39,
+      },
+      meals: [meal],
+      water_ml: 250,
+    });
   });
 });

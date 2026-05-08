@@ -1,7 +1,15 @@
+import {
+  classifyProduct,
+  type FoodClassification,
+  type NonFoodReason,
+} from './openFoodFactsClassifier';
+
 const OPEN_FOOD_FACTS_BASE_URL = 'https://world.openfoodfacts.org';
+const OPEN_FOOD_FACTS_SEARCH_BASE_URL = 'https://search.openfoodfacts.org';
 const OPEN_FOOD_FACTS_USER_AGENT = 'GoFit/1.0 (contact@gofit.app)';
 const SEARCH_PAGE_SIZE = '25';
 const SUPPORTED_SEARCH_LANGUAGES = ['en', 'he', 'ru'] as const;
+const LEGACY_SEARCH_EXCLUSION_TAGS = ['cosmetics', 'pet-foods', 'non-food-products'] as const;
 
 type SupportedSearchLanguage = (typeof SUPPORTED_SEARCH_LANGUAGES)[number];
 
@@ -14,13 +22,19 @@ interface OpenFoodFactsNutriments {
   carbohydrates_100g?: number | string;
 }
 
-interface OpenFoodFactsProduct {
+export interface OpenFoodFactsProduct {
   code?: string;
   product_name?: string;
   product_name_en?: string;
   product_name_he?: string;
   product_name_ru?: string;
-  brands?: string;
+  brands?: string | string[];
+  categories_tags?: string[];
+  food_groups_tags?: string[];
+  product_type?: string;
+  pnns_groups_1?: string;
+  pnns_groups_2?: string;
+  states_tags?: string[];
   image_front_small_url?: string;
   image_front_url?: string;
   image_small_url?: string;
@@ -30,6 +44,10 @@ interface OpenFoodFactsProduct {
 
 interface OpenFoodFactsSearchResponse {
   products?: OpenFoodFactsProduct[];
+}
+
+interface SearchALiciousSearchResponse {
+  hits?: OpenFoodFactsProduct[];
 }
 
 interface OpenFoodFactsProductResponse {
@@ -55,6 +73,18 @@ export interface OpenFoodFactsFood {
   imageUrl: string | null;
   nutritionPer100g: FoodNutritionPer100g | null;
   isSelectable: boolean;
+  classification: FoodClassification;
+  nonFoodReason?: NonFoodReason;
+}
+
+export class OpenFoodFactsError extends Error {
+  kind: 'network' | 'server' | 'client';
+
+  constructor(kind: 'network' | 'server' | 'client', message: string) {
+    super(message);
+    this.kind = kind;
+    this.name = 'OpenFoodFactsError';
+  }
 }
 
 function normalizeSearchLanguage(language?: string): SupportedSearchLanguage {
@@ -71,6 +101,22 @@ function getProductStringField(product: OpenFoodFactsProduct, field: string): st
   const value = product[field as keyof OpenFoodFactsProduct];
 
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+}
+
+function getProductBrands(product: OpenFoodFactsProduct): string | null {
+  if (typeof product.brands === 'string' && product.brands.trim().length > 0) {
+    return product.brands.trim();
+  }
+
+  if (Array.isArray(product.brands)) {
+    const brands = product.brands
+      .map((brand) => (typeof brand === 'string' ? brand.trim() : ''))
+      .filter((brand) => brand.length > 0);
+
+    return brands.length > 0 ? brands.join(', ') : null;
+  }
+
+  return null;
 }
 
 function getPreferredNameFields(language: SupportedSearchLanguage): string[] {
@@ -153,11 +199,12 @@ export function normalizeOpenFoodFactsProduct(
   }
 
   const nutritionPer100g = normalizeNutrition(product.nutriments);
+  const { classification, reason } = classifyProduct(product);
 
   return {
     id: product.code,
     name,
-    brand: product.brands?.trim() || null,
+    brand: getProductBrands(product),
     imageUrl:
       product.image_front_small_url ??
       product.image_front_url ??
@@ -166,30 +213,70 @@ export function normalizeOpenFoodFactsProduct(
       null,
     nutritionPer100g,
     isSelectable: nutritionPer100g !== null,
+    classification,
+    nonFoodReason: reason,
   };
 }
 
-async function fetchOpenFoodFacts<T>(path: string): Promise<T> {
-  const response = await fetch(`${OPEN_FOOD_FACTS_BASE_URL}${path}`, {
-    headers: {
-      Accept: 'application/json',
-      'User-Agent': OPEN_FOOD_FACTS_USER_AGENT,
-    },
-  });
+async function fetchOpenFoodFacts<T>(
+  url: string,
+  preferredLanguage: SupportedSearchLanguage,
+): Promise<T> {
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': preferredLanguage,
+        'User-Agent': OPEN_FOOD_FACTS_USER_AGENT,
+      },
+    });
+  } catch (error) {
+    throw new OpenFoodFactsError(
+      'network',
+      error instanceof Error ? error.message : 'Open Food Facts network request failed',
+    );
+  }
 
   if (!response.ok) {
-    throw new Error(`Open Food Facts request failed with status ${response.status}`);
+    throw new OpenFoodFactsError(
+      response.status >= 500 ? 'server' : 'client',
+      `Open Food Facts request failed with status ${response.status}`,
+    );
   }
 
   return (await response.json()) as T;
 }
 
+async function searchFoodsViaSearchALicious(
+  query: string,
+  preferredLanguage: SupportedSearchLanguage,
+): Promise<OpenFoodFactsFood[]> {
+  const params = new URLSearchParams({
+    q: query,
+    langs: preferredLanguage,
+    page_size: SEARCH_PAGE_SIZE,
+  });
+
+  const response = await fetchOpenFoodFacts<SearchALiciousSearchResponse>(
+    `${OPEN_FOOD_FACTS_SEARCH_BASE_URL}/search?${params.toString()}`,
+    preferredLanguage,
+  );
+
+  return (response.hits ?? [])
+    .map((product) => normalizeOpenFoodFactsProduct(product, preferredLanguage))
+    .filter((product): product is OpenFoodFactsFood => product !== null);
+}
+
 async function searchFoodsByParams(
+  baseUrl: string,
   params: URLSearchParams,
   preferredLanguage: SupportedSearchLanguage,
 ): Promise<OpenFoodFactsFood[]> {
   const response = await fetchOpenFoodFacts<OpenFoodFactsSearchResponse>(
-    `/cgi/search.pl?${params.toString()}`,
+    `${baseUrl}/cgi/search.pl?${params.toString()}`,
+    preferredLanguage,
   );
 
   return (response.products ?? [])
@@ -214,23 +301,90 @@ function buildSearchParams(
     params.set('lc', preferredLanguage);
   }
 
+  LEGACY_SEARCH_EXCLUSION_TAGS.forEach((tag, index) => {
+    params.set(`tagtype_${index}`, 'categories');
+    params.set(`tag_contains_${index}`, 'does_not_contain');
+    params.set(`tag_${index}`, tag);
+  });
+
   return params;
 }
 
+function getLocaleMirrorBaseUrl(language: SupportedSearchLanguage): string | null {
+  switch (language) {
+    case 'ru':
+      return 'https://ru.openfoodfacts.org';
+    case 'he':
+      return 'https://he.openfoodfacts.org';
+    case 'en':
+    default:
+      return null;
+  }
+}
+
 function dedupeFoods(foods: OpenFoodFactsFood[]): OpenFoodFactsFood[] {
-  const seen = new Set<string>();
-  const deduped: OpenFoodFactsFood[] = [];
+  const dedupedById = new Map<string, OpenFoodFactsFood>();
+
+  function getClassificationRank(classification: FoodClassification): number {
+    switch (classification) {
+      case 'food':
+        return 2;
+      case 'unknown':
+        return 1;
+      case 'non_food':
+      default:
+        return 0;
+    }
+  }
 
   for (const food of foods) {
-    if (seen.has(food.id)) {
+    const existing = dedupedById.get(food.id);
+
+    if (!existing) {
+      dedupedById.set(food.id, food);
       continue;
     }
 
-    seen.add(food.id);
-    deduped.push(food);
+    if (
+      getClassificationRank(food.classification) > getClassificationRank(existing.classification)
+    ) {
+      dedupedById.set(food.id, food);
+    }
   }
 
-  return deduped;
+  return [...dedupedById.values()];
+}
+
+async function searchFoodsViaLegacyWorld(
+  query: string,
+  preferredLanguage: SupportedSearchLanguage,
+): Promise<OpenFoodFactsFood[]> {
+  return searchFoodsByParams(
+    OPEN_FOOD_FACTS_BASE_URL,
+    buildSearchParams(query, preferredLanguage, false),
+    preferredLanguage,
+  );
+}
+
+async function searchFoodsViaLocaleMirror(
+  query: string,
+  preferredLanguage: SupportedSearchLanguage,
+): Promise<OpenFoodFactsFood[]> {
+  const mirrorBaseUrl = getLocaleMirrorBaseUrl(preferredLanguage);
+
+  if (!mirrorBaseUrl) {
+    return [];
+  }
+
+  try {
+    return await searchFoodsByParams(
+      mirrorBaseUrl,
+      buildSearchParams(query, preferredLanguage, true),
+      preferredLanguage,
+    );
+  } catch {
+    return [];
+  }
 }
 
 export async function searchFoods(query: string, language?: string): Promise<OpenFoodFactsFood[]> {
@@ -241,24 +395,23 @@ export async function searchFoods(query: string, language?: string): Promise<Ope
   }
 
   const preferredLanguage = normalizeSearchLanguage(language);
-  const localizedSearch =
-    preferredLanguage === 'en'
-      ? []
-      : await searchFoodsByParams(
-          buildSearchParams(normalizedQuery, preferredLanguage, true),
-          preferredLanguage,
-        );
+  let primaryResults: OpenFoodFactsFood[];
 
-  if (localizedSearch.length >= Number(SEARCH_PAGE_SIZE)) {
-    return localizedSearch;
+  try {
+    primaryResults = await searchFoodsViaSearchALicious(normalizedQuery, preferredLanguage);
+  } catch (error) {
+    if (!(error instanceof OpenFoodFactsError)) {
+      throw error;
+    }
+
+    primaryResults = await searchFoodsViaLegacyWorld(normalizedQuery, preferredLanguage);
   }
 
-  const fallbackSearch = await searchFoodsByParams(
-    buildSearchParams(normalizedQuery, preferredLanguage, false),
-    preferredLanguage,
-  );
+  const mirrorResults = await searchFoodsViaLocaleMirror(normalizedQuery, preferredLanguage);
 
-  return dedupeFoods([...localizedSearch, ...fallbackSearch]);
+  return dedupeFoods([...primaryResults, ...mirrorResults]).filter(
+    (food) => food.classification !== 'non_food' && food.isSelectable,
+  );
 }
 
 export async function getProduct(id: string, language?: string): Promise<OpenFoodFactsFood | null> {
@@ -269,7 +422,8 @@ export async function getProduct(id: string, language?: string): Promise<OpenFoo
   }
 
   const response = await fetchOpenFoodFacts<OpenFoodFactsProductResponse>(
-    `/api/v2/product/${encodeURIComponent(productId)}.json`,
+    `${OPEN_FOOD_FACTS_BASE_URL}/api/v2/product/${encodeURIComponent(productId)}.json`,
+    normalizeSearchLanguage(language),
   );
 
   return normalizeOpenFoodFactsProduct(response.product, language);
@@ -286,7 +440,8 @@ export async function getByBarcode(
   }
 
   const response = await fetchOpenFoodFacts<OpenFoodFactsBarcodeResponse>(
-    `/api/v0/product/${encodeURIComponent(normalizedBarcode)}.json`,
+    `${OPEN_FOOD_FACTS_BASE_URL}/api/v0/product/${encodeURIComponent(normalizedBarcode)}.json`,
+    normalizeSearchLanguage(language),
   );
 
   if (response.status === 0) {

@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { format, parseISO } from 'date-fns';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { MealList } from '../../components/MealList';
 import { Screen } from '../../components/Screen';
 import { SkeletonBlock } from '../../components/Skeleton';
 import { useTranslation } from '../../i18n';
@@ -10,18 +11,8 @@ import { getEmptyDayDoc, subscribeToDayDoc, type DayListenerState } from '../../
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
-import type { MealType, UserMealEntry } from '../../types/firestore';
 
 type Props = NativeStackScreenProps<DashboardStackParamList, 'DayReport'>;
-
-const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
-
-function getMealGroups(meals: UserMealEntry[]) {
-  return MEAL_TYPES.map((mealType) => ({
-    mealType,
-    meals: meals.filter((meal) => meal.mealType === mealType),
-  }));
-}
 
 export function DayReportScreen({ route }: Props) {
   const { colors } = useTheme();
@@ -29,7 +20,6 @@ export function DayReportScreen({ route }: Props) {
   const user = useAuthStore((state) => state.user);
   const dateKey = route.params?.dateKey ?? format(new Date(), 'yyyy-MM-dd');
   const parsedDate = parseISO(`${dateKey}T00:00:00`);
-  const [expandedMealIds, setExpandedMealIds] = React.useState<string[]>([]);
   const [dayState, setDayState] = React.useState<DayListenerState>({
     status: 'loading',
     data: getEmptyDayDoc(dateKey),
@@ -48,12 +38,6 @@ export function DayReportScreen({ route }: Props) {
     return unsubscribe;
   }, [dateKey, user?.uid]);
 
-  const toggleMeal = (mealId: string) => {
-    setExpandedMealIds((current) =>
-      current.includes(mealId) ? current.filter((entry) => entry !== mealId) : [...current, mealId],
-    );
-  };
-
   const renderStateCard = (title: string, body: string) => (
     <View
       style={[styles.stateCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
@@ -68,13 +52,19 @@ export function DayReportScreen({ route }: Props) {
       return (
         <View style={styles.skeletonStack}>
           <View
-            style={[styles.stateCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            style={[
+              styles.stateCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
           >
             <SkeletonBlock height={14} width="36%" />
             <SkeletonBlock height={18} width="72%" />
           </View>
           <View
-            style={[styles.stateCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            style={[
+              styles.stateCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
           >
             <SkeletonBlock height={18} width="30%" />
             <SkeletonBlock height={92} borderRadius={radius.md} />
@@ -92,96 +82,13 @@ export function DayReportScreen({ route }: Props) {
       return renderStateCard(t('dashboard.noMealsLogged'), t('dashboard.dayReportEmptyBody'));
     }
 
-    return getMealGroups(dayState.data.meals).map(({ mealType, meals }) => (
-      <View key={mealType} style={styles.group}>
-        <View style={styles.groupHeader}>
-          <Text style={[styles.groupTitle, { color: colors.textPrimary }]}>
-            {t(`meal.${mealType}`)}
-          </Text>
-          <Text style={[styles.groupCount, { color: colors.textSecondary }]}>
-            {t('dashboard.mealCount', { count: meals.length })}
-          </Text>
-        </View>
-
-        {meals.length === 0 ? (
-          <View
-            style={[
-              styles.groupEmptyCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.groupEmptyText, { color: colors.textSecondary }]}>
-              {t('dashboard.noMealsForType')}
-            </Text>
-          </View>
-        ) : (
-          meals.map((meal) => {
-            const isExpanded = expandedMealIds.includes(meal.id);
-            return (
-              <Pressable
-                key={meal.id}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isExpanded ? t('dashboard.collapseMeal') : t('dashboard.expandMeal')
-                }
-                onPress={() => toggleMeal(meal.id)}
-                style={[
-                  styles.mealCard,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <View style={styles.mealHeader}>
-                  <View style={styles.mealHeaderCopy}>
-                    <Text style={[styles.mealName, { color: colors.textPrimary }]}>
-                      {meal.name}
-                    </Text>
-                    <Text style={[styles.mealMeta, { color: colors.textSecondary }]}>
-                      {meal.grams}
-                      {t('common.g')}
-                      {meal.brand ? ` · ${meal.brand}` : ''}
-                    </Text>
-                  </View>
-                  <View style={styles.mealHeaderStats}>
-                    <Text style={[styles.mealCalories, { color: colors.primary }]}>
-                      {meal.calories}
-                      {t('common.kcal')}
-                    </Text>
-                    <Text style={[styles.expandLabel, { color: colors.textSecondary }]}>
-                      {isExpanded ? '-' : '+'}
-                    </Text>
-                  </View>
-                </View>
-
-                {isExpanded ? (
-                  <View style={[styles.mealDetails, { borderTopColor: colors.border }]}>
-                    <Text style={[styles.detailLine, { color: colors.textSecondary }]}>
-                      {t('dashboard.macroSummary', {
-                        protein: meal.proteinGrams,
-                        fat: meal.fatGrams,
-                        carbs: meal.carbsGrams,
-                      })}
-                    </Text>
-                    <Text style={[styles.detailLine, { color: colors.textSecondary }]}>
-                      {t('dashboard.mealSource', {
-                        source:
-                          meal.source === 'premade'
-                            ? t('dashboard.mealSourcePremade')
-                            : t('dashboard.mealSourceOpenFoodFacts'),
-                      })}
-                    </Text>
-                    <Text style={[styles.detailLine, { color: colors.textSecondary }]}>
-                      {t('dashboard.mealLoggedAt', {
-                        time: format(parseISO(meal.createdAt), 'HH:mm'),
-                      })}
-                    </Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            );
-          })
-        )}
-      </View>
-    ));
+    return (
+      <MealList
+        meals={dayState.data.meals}
+        emptyTitle={t('dashboard.noMealsLogged')}
+        emptyBody={t('dashboard.dayReportEmptyBody')}
+      />
+    );
   };
 
   return (
@@ -276,6 +183,7 @@ const styles = StyleSheet.create({
   summaryGrid: {
     flexDirection: 'row',
     gap: spacing.md,
+    marginTop: -spacing.xs,
   },
   summaryCard: {
     flex: 1,
@@ -296,6 +204,7 @@ const styles = StyleSheet.create({
   macroCard: {
     borderWidth: 1,
     borderRadius: radius.lg,
+    marginTop: -spacing.sm,
     padding: spacing.lg,
     gap: spacing.sm,
   },
@@ -325,77 +234,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   stateBody: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  group: {
-    gap: spacing.sm,
-  },
-  groupHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  groupTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  groupCount: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  groupEmptyCard: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  groupEmptyText: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  mealCard: {
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  mealHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  mealHeaderCopy: {
-    flex: 1,
-    gap: spacing.xs,
-  },
-  mealHeaderStats: {
-    alignItems: 'flex-end',
-    gap: spacing.xs,
-  },
-  mealName: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  mealMeta: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  mealCalories: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  expandLabel: {
-    fontSize: 24,
-    fontWeight: '400',
-    lineHeight: 24,
-  },
-  mealDetails: {
-    borderTopWidth: 1,
-    paddingTop: spacing.sm,
-    gap: spacing.xs,
-  },
-  detailLine: {
     fontSize: 14,
     lineHeight: 20,
   },

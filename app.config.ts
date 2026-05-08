@@ -1,10 +1,20 @@
 import 'dotenv/config';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
+const firebaseProjectId = process.env.FIREBASE_PROJECT_ID;
+const weatherFunctionRegion = 'europe-west3';
+const weatherFunctionName = 'getWeather';
+const weatherFunctionUrl =
+  process.env.WEATHER_FUNCTION_URL ??
+  (firebaseProjectId
+    ? `https://${weatherFunctionRegion}-${firebaseProjectId}.cloudfunctions.net/${weatherFunctionName}`
+    : undefined);
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'GoFit',
   slug: 'gofit',
+  scheme: 'com.gofit.app',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
@@ -24,16 +34,26 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#0F172A',
     },
-    googleServicesFile: './google-services.json',
+    googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? './google-services.json',
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
+    permissions: [
+      'android.permission.ACTIVITY_RECOGNITION',
+      'android.permission.health.READ_STEPS',
+      'android.permission.health.READ_ACTIVE_CALORIES_BURNED',
+      'android.permission.health.READ_SLEEP',
+      'android.permission.health.READ_WEIGHT',
+    ],
     package: 'com.gofit.app',
   },
   web: {
     favicon: './assets/favicon.png',
   },
   plugins: [
+    '@react-native-firebase/app',
+    '@react-native-firebase/app-check',
     '@sentry/react-native',
+    'expo-health-connect',
     'expo-localization',
     'expo-secure-store',
     'expo-location',
@@ -53,16 +73,22 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
   ],
   extra: {
+    eas: {
+      projectId: '88855a9d-023a-432a-8501-1f98f985c8cc',
+    },
     firebaseApiKey: process.env.FIREBASE_API_KEY,
     firebaseAuthDomain: process.env.FIREBASE_AUTH_DOMAIN,
     firebaseProjectId: process.env.FIREBASE_PROJECT_ID,
     firebaseStorageBucket: process.env.FIREBASE_STORAGE_BUCKET,
     firebaseMessagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
     firebaseAppId: process.env.FIREBASE_APP_ID,
+    firebaseAppCheckDebugToken: process.env.FIREBASE_APP_CHECK_DEBUG_TOKEN,
     googleWebClientId: process.env.GOOGLE_WEB_CLIENT_ID,
     googleAndroidClientId: process.env.GOOGLE_ANDROID_CLIENT_ID,
     googleIosClientId: process.env.GOOGLE_IOS_CLIENT_ID,
-    weatherFunctionUrl: process.env.WEATHER_FUNCTION_URL,
+    huaweiAppGalleryAppId: process.env.HUAWEI_APPGALLERY_APP_ID,
+    huaweiHealthKitEnabled: process.env.HUAWEI_HEALTH_KIT_ENABLED === 'true',
+    weatherFunctionUrl,
     sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
   },
 });

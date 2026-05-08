@@ -1,4 +1,5 @@
 import {
+  type ActionCodeSettings,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   sendEmailVerification,
@@ -13,10 +14,30 @@ import {
 } from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { auth, db } from './firebase';
+import { clearLocalSessionId } from './sessionSecurity';
 
 const USER_PROFILE_CACHE_PREFIX = 'gofit:user:';
+const VERIFIED_EMAIL_CACHE_PREFIX = 'gofit:verified-email:';
+const extra = Constants.expoConfig?.extra ?? {};
+const verificationLinkUrl = (() => {
+  const authDomain = extra.firebaseAuthDomain as string | undefined;
+
+  if (!authDomain) {
+    return undefined;
+  }
+
+  return authDomain.startsWith('http') ? authDomain : `https://${authDomain}`;
+})();
+
+const verificationActionCodeSettings: ActionCodeSettings | undefined = verificationLinkUrl
+  ? {
+      url: verificationLinkUrl,
+      handleCodeInApp: false,
+    }
+  : undefined;
 
 /** Create account with email/password; returns the new Firebase User. */
 export async function signUpEmail(email: string, password: string): Promise<User> {
@@ -32,7 +53,7 @@ export async function signInEmail(email: string, password: string): Promise<User
 
 /** Send an email-verification link to the given user. */
 export async function sendVerification(user: User): Promise<void> {
-  await sendEmailVerification(user);
+  await sendEmailVerification(user, verificationActionCodeSettings);
 }
 
 /** Send a password-reset email to an existing account. */
@@ -68,6 +89,7 @@ export async function signInApple(identityToken: string, rawNonce: string): Prom
 
 /** Sign the current user out. */
 export async function signOutSession(): Promise<void> {
+  await clearLocalSessionId();
   await signOut(auth);
 }
 
@@ -90,6 +112,20 @@ export interface UserProfile {
 
 async function writeUserProfileCache(uid: string, profile: UserProfile): Promise<void> {
   await AsyncStorage.setItem(`${USER_PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(profile));
+}
+
+function getVerifiedEmailCacheKey(uid: string): string {
+  return `${VERIFIED_EMAIL_CACHE_PREFIX}${uid}`;
+}
+
+function isPasswordUser(user: User | null): user is User {
+  return Boolean(user?.providerData.some((provider) => provider.providerId === 'password'));
+}
+
+function cloneUserWithVerifiedEmail(user: User): User {
+  return Object.assign(Object.create(Object.getPrototypeOf(user)), user, {
+    emailVerified: true,
+  }) as User;
 }
 
 /** Write the initial users/{uid} document after nickname selection. */
@@ -128,6 +164,18 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
   const profile = snapshot.data() as UserProfile;
   await writeUserProfileCache(uid, profile);
   return profile;
+}
+
+export async function rememberVerifiedPasswordUserOnDevice(user: User | null): Promise<void> {
+  if (!user?.uid || !user.emailVerified || !isPasswordUser(user)) {
+    return;
+  }
+
+  await AsyncStorage.setItem(getVerifiedEmailCacheKey(user.uid), 'true');
+}
+
+export async function hasVerifiedPasswordUserOnDevice(uid: string): Promise<boolean> {
+  return (await AsyncStorage.getItem(getVerifiedEmailCacheKey(uid))) === 'true';
 }
 
 export async function getUserProfileWithCache(uid: string): Promise<UserProfile | null> {
@@ -173,16 +221,62 @@ export async function refreshCurrentUser(): Promise<User | null> {
     return null;
   }
 
-  await auth.currentUser.reload();
-  return auth.currentUser;
+  const currentUser = auth.currentUser;
+
+  await currentUser.reload();
+  await currentUser.getIdToken(true);
+
+  const nextUser = auth.currentUser ?? currentUser;
+  return Object.assign(Object.create(Object.getPrototypeOf(nextUser)), nextUser) as User;
+}
+
+export async function resolveSessionUserForAccess(user: User): Promise<User> {
+  await rememberVerifiedPasswordUserOnDevice(user);
+
+  if (!requiresEmailVerification(user)) {
+    return user;
+  }
+
+  const hasTrustedVerification = await hasVerifiedPasswordUserOnDevice(user.uid);
+
+  if (!hasTrustedVerification) {
+    return user;
+  }
+
+  try {
+    const refreshedUser = await refreshCurrentUser();
+
+    if (!refreshedUser) {
+      return user;
+    }
+
+    await rememberVerifiedPasswordUserOnDevice(refreshedUser);
+    return refreshedUser;
+  } catch {
+    return cloneUserWithVerifiedEmail(user);
+  }
 }
 
 export function requiresEmailVerification(user: User): boolean {
-  const usesPasswordProvider = user.providerData.some(
-    (provider) => provider.providerId === 'password',
-  );
+  const usesPasswordProvider = isPasswordUser(user);
 
   return usesPasswordProvider && !user.emailVerified;
+}
+
+export function hasRecentLogin(user: User, nowMs = Date.now(), maxAgeMs = 5 * 60 * 1000): boolean {
+  const lastSignInTime = user.metadata.lastSignInTime;
+
+  if (!lastSignInTime) {
+    return false;
+  }
+
+  const lastSignInMs = new Date(lastSignInTime).getTime();
+
+  if (Number.isNaN(lastSignInMs)) {
+    return false;
+  }
+
+  return nowMs - lastSignInMs <= maxAgeMs;
 }
 
 export const signInWithGoogleCredential = signInGoogle;

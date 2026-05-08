@@ -5,14 +5,20 @@
 // Mock Firebase modules before any imports
 import * as FirebaseAuth from 'firebase/auth';
 import * as Firestore from 'firebase/firestore';
-import {
-  signUpEmail,
-  signInEmail,
-  sendVerification,
-  signInWithGoogleCredential,
-  signOutUser,
-  createUserProfile,
-} from '../auth';
+
+const mockAsyncStorageState = new Map<string, string>();
+const mockAsyncStorage = {
+  getItem: jest.fn(async (key: string) => mockAsyncStorageState.get(key) ?? null),
+  setItem: jest.fn(async (key: string, value: string) => {
+    mockAsyncStorageState.set(key, value);
+  }),
+  removeItem: jest.fn(async (key: string) => {
+    mockAsyncStorageState.delete(key);
+  }),
+  clear: jest.fn(async () => {
+    mockAsyncStorageState.clear();
+  }),
+};
 
 jest.mock('firebase/auth', () => ({
   createUserWithEmailAndPassword: jest.fn(),
@@ -36,11 +42,38 @@ jest.mock('firebase/firestore', () => ({
   serverTimestamp: jest.fn(() => 'TIMESTAMP'),
 }));
 
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  ...mockAsyncStorage,
+  default: mockAsyncStorage,
+}));
+
+jest.mock('expo-constants', () => ({
+  expoConfig: {
+    extra: {
+      firebaseAuthDomain: 'gofit-app.firebaseapp.com',
+    },
+  },
+}));
+
 // Mock our firebase init module
 jest.mock('../firebase', () => ({
   auth: { currentUser: null },
   db: {},
 }));
+
+const authModule = require('../auth') as typeof import('../auth');
+const {
+  refreshCurrentUser,
+  rememberVerifiedPasswordUserOnDevice,
+  resolveSessionUserForAccess,
+  signUpEmail,
+  signInEmail,
+  sendVerification,
+  signInWithGoogleCredential,
+  signOutUser,
+  createUserProfile,
+} = authModule;
 
 const mockSignUp = FirebaseAuth.createUserWithEmailAndPassword as jest.Mock;
 const mockSignIn = FirebaseAuth.signInWithEmailAndPassword as jest.Mock;
@@ -53,11 +86,13 @@ const fakeUser = {
   uid: 'uid-123',
   email: 'test@example.com',
   emailVerified: false,
+  providerData: [{ providerId: 'password' }],
   reload: jest.fn(),
 };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  void mockAsyncStorage.clear();
 });
 
 describe('signUpEmail', () => {
@@ -96,10 +131,85 @@ describe('signInEmail', () => {
 });
 
 describe('sendVerification', () => {
-  it('calls sendEmailVerification with the user', async () => {
+  it('calls sendEmailVerification with the user and action code settings', async () => {
     mockSendVerification.mockResolvedValueOnce(undefined);
     await sendVerification(fakeUser as never);
-    expect(mockSendVerification).toHaveBeenCalledWith(fakeUser);
+    expect(mockSendVerification).toHaveBeenCalledWith(
+      fakeUser,
+      expect.objectContaining({
+        handleCodeInApp: false,
+      }),
+    );
+  });
+});
+
+describe('refreshCurrentUser', () => {
+  it('reloads the user, refreshes the token, and returns a fresh object', async () => {
+    const firebaseModule = jest.requireMock('../firebase') as {
+      auth: { currentUser: typeof fakeUser | null };
+    };
+    const currentUser = {
+      ...fakeUser,
+      getIdToken: jest.fn().mockResolvedValueOnce('token'),
+      reload: jest.fn().mockResolvedValueOnce(undefined),
+    };
+
+    firebaseModule.auth.currentUser = currentUser as never;
+
+    const nextUser = await refreshCurrentUser();
+
+    expect(currentUser.reload).toHaveBeenCalled();
+    expect(currentUser.getIdToken).toHaveBeenCalledWith(true);
+    expect(nextUser).toEqual(currentUser);
+    expect(nextUser).not.toBe(currentUser);
+  });
+});
+
+describe('resolveSessionUserForAccess', () => {
+  it('allows a previously verified password user on this device when refresh is unavailable', async () => {
+    const firebaseModule = jest.requireMock('../firebase') as {
+      auth: { currentUser: typeof fakeUser | null };
+    };
+    const trustedUser = {
+      ...fakeUser,
+      uid: 'trusted-user',
+      emailVerified: true,
+    };
+    const offlineUser = {
+      ...fakeUser,
+      uid: 'trusted-user',
+      emailVerified: false,
+      getIdToken: jest.fn().mockRejectedValueOnce(new Error('offline')),
+      reload: jest.fn().mockRejectedValueOnce(new Error('offline')),
+    };
+
+    await rememberVerifiedPasswordUserOnDevice(trustedUser as never);
+    firebaseModule.auth.currentUser = offlineUser as never;
+
+    const nextUser = await resolveSessionUserForAccess(offlineUser as never);
+
+    expect(nextUser.emailVerified).toBe(true);
+    expect(nextUser).not.toBe(offlineUser);
+  });
+
+  it('keeps an unverified password user blocked when this device never saw verification', async () => {
+    const firebaseModule = jest.requireMock('../firebase') as {
+      auth: { currentUser: typeof fakeUser | null };
+    };
+    const offlineUser = {
+      ...fakeUser,
+      uid: 'new-user',
+      emailVerified: false,
+      getIdToken: jest.fn().mockRejectedValueOnce(new Error('offline')),
+      reload: jest.fn().mockRejectedValueOnce(new Error('offline')),
+    };
+
+    firebaseModule.auth.currentUser = offlineUser as never;
+
+    const nextUser = await resolveSessionUserForAccess(offlineUser as never);
+
+    expect(nextUser.emailVerified).toBe(false);
+    expect(nextUser).toBe(offlineUser);
   });
 });
 

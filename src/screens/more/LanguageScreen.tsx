@@ -18,11 +18,10 @@ export function LanguageScreen() {
   const languageOptions: {
     value: UserSettingsDoc['language'];
     titleKey: 'settings.english' | 'settings.hebrew' | 'settings.russian';
-    bodyKey: 'settings.englishBody' | 'settings.hebrewBody' | 'settings.russianBody';
   }[] = [
-    { value: 'en', titleKey: 'settings.english', bodyKey: 'settings.englishBody' },
-    { value: 'he', titleKey: 'settings.hebrew', bodyKey: 'settings.hebrewBody' },
-    { value: 'ru', titleKey: 'settings.russian', bodyKey: 'settings.russianBody' },
+    { value: 'en', titleKey: 'settings.english' },
+    { value: 'he', titleKey: 'settings.hebrew' },
+    { value: 'ru', titleKey: 'settings.russian' },
   ];
 
   const saveLanguage = async (language: UserSettingsDoc['language']) => {
@@ -41,17 +40,20 @@ export function LanguageScreen() {
     }
   };
 
+  const activeLanguage = settings?.language ?? 'en';
+  const sortedLanguageOptions = [
+    ...languageOptions.filter((language) => language.value === activeLanguage),
+    ...languageOptions.filter((language) => language.value !== activeLanguage),
+  ];
+
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>{t('more.language')}</Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            {t('settings.languagePickerBody')}
-          </Text>
         </View>
 
-        {languageOptions.map((language) => {
+        {sortedLanguageOptions.map((language) => {
           const isActive = settings?.language === language.value;
 
           return (
@@ -71,21 +73,14 @@ export function LanguageScreen() {
               ]}
             >
               <View style={styles.optionCopy}>
-                <Text style={[styles.optionTitle, { color: colors.textPrimary }]}>
+                <Text
+                  ellipsizeMode="tail"
+                  numberOfLines={1}
+                  style={[styles.optionTitle, { color: colors.textPrimary }]}
+                >
                   {t(language.titleKey)}
                 </Text>
-                <Text style={[styles.optionBody, { color: colors.textSecondary }]}>
-                  {t(language.bodyKey)}
-                </Text>
               </View>
-              <Text
-                style={[
-                  styles.optionMeta,
-                  { color: isActive ? colors.primary : colors.textSecondary },
-                ]}
-              >
-                {isActive ? t('settings.active') : t('common.done')}
-              </Text>
             </Pressable>
           );
         })}
@@ -112,10 +107,6 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontWeight: '800',
   },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 22,
-  },
   option: {
     borderWidth: 1,
     borderRadius: radius.lg,
@@ -131,14 +122,6 @@ const styles = StyleSheet.create({
   optionTitle: {
     fontSize: 18,
     fontWeight: '700',
-  },
-  optionBody: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  optionMeta: {
-    fontSize: 13,
-    fontWeight: '800',
   },
   savingText: {
     fontSize: 14,

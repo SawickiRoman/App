@@ -4,18 +4,20 @@ import type { PremadeDishRecord } from '../services/premadeDishes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { MoreScreen } from '../screens/more/MoreScreen';
-import { SettingsScreen } from '../screens/more/SettingsScreen';
 import { GoalsScreen } from '../screens/more/GoalsScreen';
+import { ManualWeightEntryScreen } from '../screens/more/ManualWeightEntryScreen';
 import { LanguageScreen } from '../screens/more/LanguageScreen';
 import { ReminderSettingsScreen } from '../screens/more/ReminderSettingsScreen';
 import { PremadeManageScreen } from '../screens/more/PremadeManageScreen';
 import { PremadeEditorScreen } from '../screens/meal/PremadeEditorScreen';
 import { TermsScreen } from '../screens/more/TermsScreen';
+import { FeedbackScreen } from '../screens/more/FeedbackScreen';
+import { smoothStackTransitionOptions } from './transitions';
 
 export type MoreStackParamList = {
   MoreHome: undefined;
-  Settings: undefined;
   Goals: undefined;
+  ManualWeightEntry: undefined;
   Language: undefined;
   ReminderSettings: undefined;
   PremadeManage: undefined;
@@ -25,6 +27,7 @@ export type MoreStackParamList = {
       }
     | undefined;
   Terms: undefined;
+  Feedback: undefined;
 };
 
 const Stack = createNativeStackNavigator<MoreStackParamList>();
@@ -36,6 +39,7 @@ export function MoreStack() {
   return (
     <Stack.Navigator
       screenOptions={{
+        ...smoothStackTransitionOptions,
         headerShown: true,
         headerShadowVisible: false,
         headerStyle: {
@@ -50,13 +54,21 @@ export function MoreStack() {
         },
       }}
     >
-      <Stack.Screen name="MoreHome" component={MoreScreen} options={{ title: t('more.title') }} />
       <Stack.Screen
-        name="Settings"
-        component={SettingsScreen}
-        options={{ title: t('more.settings') }}
+        name="MoreHome"
+        component={MoreScreen}
+        options={{ title: t('more.title'), headerTitle: '' }}
       />
-      <Stack.Screen name="Goals" component={GoalsScreen} options={{ title: t('more.goals') }} />
+      <Stack.Screen
+        name="Goals"
+        component={GoalsScreen}
+        options={{ title: t('more.goals'), headerTitle: '' }}
+      />
+      <Stack.Screen
+        name="ManualWeightEntry"
+        component={ManualWeightEntryScreen}
+        options={{ title: t('weight.manualEntryTitle') }}
+      />
       <Stack.Screen
         name="Language"
         component={LanguageScreen}
@@ -70,7 +82,7 @@ export function MoreStack() {
       <Stack.Screen
         name="PremadeManage"
         component={PremadeManageScreen}
-        options={{ title: t('more.premadeDishes') }}
+        options={{ title: t('more.premadeDishes'), headerTitle: '' }}
       />
       <Stack.Screen
         name="PremadeEditor"
@@ -79,7 +91,16 @@ export function MoreStack() {
           title: route.params?.dish ? t('meal.editPremade') : t('meal.createPremade'),
         })}
       />
-      <Stack.Screen name="Terms" component={TermsScreen} options={{ title: t('more.terms') }} />
+      <Stack.Screen
+        name="Terms"
+        component={TermsScreen}
+        options={{ title: t('more.terms'), headerTitle: '' }}
+      />
+      <Stack.Screen
+        name="Feedback"
+        component={FeedbackScreen}
+        options={{ title: t('more.feedback') }}
+      />
     </Stack.Navigator>
   );
 }

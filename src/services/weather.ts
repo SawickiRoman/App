@@ -1,22 +1,19 @@
-import Constants from 'expo-constants';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import app, { firestoreRegion } from './firebase';
 
 export interface WeatherSnapshot {
   tempC: number;
   isHot: boolean;
+  locationName: string;
 }
 
-const weatherFunctionUrl = Constants.expoConfig?.extra?.weatherFunctionUrl as string | undefined;
-
 export async function getWeather(lat: number, lon: number): Promise<WeatherSnapshot> {
-  if (!weatherFunctionUrl) {
-    throw new Error('WEATHER_FUNCTION_URL is not configured');
-  }
+  const functions = getFunctions(app, firestoreRegion);
+  const callable = httpsCallable<{ lat: number; lon: number }, WeatherSnapshot>(
+    functions,
+    'getWeather',
+  );
+  const response = await callable({ lat, lon });
 
-  const response = await fetch(`${weatherFunctionUrl}?lat=${lat}&lon=${lon}`);
-
-  if (!response.ok) {
-    throw new Error(`Weather request failed with ${response.status}`);
-  }
-
-  return (await response.json()) as WeatherSnapshot;
+  return response.data;
 }

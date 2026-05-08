@@ -1,8 +1,9 @@
 import { initializeApp, getApps } from 'firebase/app';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getAuth } from 'firebase/auth';
+import { getAuth, type Persistence } from 'firebase/auth';
 import { getFirestore, initializeFirestore } from 'firebase/firestore';
 import Constants from 'expo-constants';
+import { initializeFirebaseAppCheck } from './firebaseAppCheck';
 
 const extra = Constants.expoConfig?.extra ?? {};
 
@@ -19,13 +20,10 @@ const firebaseConfig = {
 
 // Prevent re-initialization in hot-reload environments
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+initializeFirebaseAppCheck(app);
 
-const reactNativeAuth = require('@firebase/auth/dist/rn/index.js') as {
-  initializeAuth: (
-    appInstance: typeof app,
-    deps?: { persistence?: unknown },
-  ) => ReturnType<typeof getAuth>;
-  getReactNativePersistence: (storage: typeof AsyncStorage) => unknown;
+const reactNativeAuth = require('firebase/auth') as typeof import('firebase/auth') & {
+  getReactNativePersistence: (storage: typeof AsyncStorage) => Persistence;
 };
 
 function createAuth() {

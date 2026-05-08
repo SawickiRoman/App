@@ -14,7 +14,7 @@ const activityBonus: Record<ActivityLevel, number> = {
 };
 
 export function calculateWaterGoal({ weightKg, activityLevel, isHotClimate }: WaterInput): number {
-  const base = weightKg * 35;
+  const base = weightKg * 32;
   const total = base + activityBonus[activityLevel] + (isHotClimate ? 500 : 0);
   return Math.round(total / 100) * 100;
 }

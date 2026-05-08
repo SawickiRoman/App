@@ -60,50 +60,83 @@ beforeEach(() => {
 });
 
 describe('weights', () => {
-  it('saves one weight doc per day and patches the current profile', async () => {
-    await addWeightEntry('uid-1', {
+  it('saves one local weight entry per day without writing to Firestore', async () => {
+    const entry = await addWeightEntry('uid-1', {
       dateKey: '2026-04-20',
       weightKg: 82.34,
       source: 'manual',
     });
 
-    expect(mockSetDoc).toHaveBeenCalledWith(
-      { path: 'users/uid-1/weights/2026-04-20' },
-      {
+    expect(entry).toEqual(
+      expect.objectContaining({
+        date: '2026-04-20',
         weightKg: 82.3,
         source: 'manual',
-        createdAt: 'TIMESTAMP',
-      },
-      { merge: true },
-    );
-    expect(mockSetDoc).toHaveBeenCalledWith(
-      { path: 'users/uid-1/profile/current' },
-      expect.objectContaining({
-        weightKg: 82.3,
-        lastWeighInAt: '2026-04-20',
-        updatedAt: 'TIMESTAMP',
       }),
-      { merge: true },
     );
+    expect(mockSetDoc).not.toHaveBeenCalled();
     expect(asyncStorageMock.setItem).toHaveBeenCalledWith(
       'gofit:weights:uid-1:latest',
       expect.stringContaining('"weightKg":82.3'),
     );
+    await expect(AsyncStorage.getItem('gofit:weights:uid-1:local-history')).resolves.toContain(
+      '"date":"2026-04-20"',
+    );
   });
 
-  it('refreshes the latest weight from Firestore and caches it', async () => {
-    mockGetDocs.mockResolvedValueOnce({
-      docs: [
-        {
-          id: '2026-04-20',
-          data: () => ({
-            weightKg: 81.8,
-            source: 'manual',
-            createdAt: 'created',
-          }),
-        },
-      ],
+  it('replaces an existing local entry for the same date', async () => {
+    await addWeightEntry('uid-1', {
+      dateKey: '2026-04-20',
+      weightKg: 82.34,
+      source: 'manual',
     });
+    await addWeightEntry('uid-1', {
+      dateKey: '2026-04-20',
+      weightKg: 81.96,
+      source: 'manual',
+    });
+
+    await expect(getWeightHistory('uid-1', '2026-04-01', '2026-04-30')).resolves.toEqual([
+      expect.objectContaining({
+        date: '2026-04-20',
+        weightKg: 82,
+      }),
+    ]);
+    expect(mockGetDocs).not.toHaveBeenCalled();
+  });
+
+  it('keeps the newest dated local entry as latest when backfilling older dates', async () => {
+    await addWeightEntry('uid-1', {
+      dateKey: '2026-04-20',
+      weightKg: 82.34,
+      source: 'manual',
+    });
+    await addWeightEntry('uid-1', {
+      dateKey: '2026-04-18',
+      weightKg: 83.12,
+      source: 'manual',
+    });
+
+    await expect(getLatestWeight('uid-1')).resolves.toEqual(
+      expect.objectContaining({
+        date: '2026-04-20',
+        weightKg: 82.3,
+      }),
+    );
+  });
+
+  it('refreshes the latest weight from local history and caches it', async () => {
+    await AsyncStorage.setItem(
+      'gofit:weights:uid-1:local-history',
+      JSON.stringify([
+        {
+          date: '2026-04-20',
+          weightKg: 81.8,
+          source: 'manual',
+          createdAt: 'created',
+        },
+      ]),
+    );
 
     await expect(refreshLatestWeightCache('uid-1')).resolves.toEqual({
       date: '2026-04-20',
@@ -121,9 +154,10 @@ describe('weights', () => {
         createdAt: 'created',
       }),
     );
+    expect(mockGetDocs).not.toHaveBeenCalled();
   });
 
-  it('returns cached latest weight immediately and refreshes in the background', async () => {
+  it('returns cached latest weight without refreshing from Firestore', async () => {
     mockAsyncStorageState.set(
       'gofit:weights:uid-1:latest',
       JSON.stringify({
@@ -141,10 +175,10 @@ describe('weights', () => {
       createdAt: 'cached',
     });
 
-    expect(mockGetDocs).toHaveBeenCalled();
+    expect(mockGetDocs).not.toHaveBeenCalled();
   });
 
-  it('emits cached history before live snapshots and updates the range cache', async () => {
+  it('emits cached history without opening a Firestore subscription', async () => {
     mockAsyncStorageState.set(
       'gofit:weights:uid-1:2026-04-01:2026-04-30',
       JSON.stringify([
@@ -156,17 +190,10 @@ describe('weights', () => {
         },
       ]),
     );
-    let liveSnapshot: ((snapshot: unknown) => void) | undefined;
-    const unsubscribe = jest.fn();
-    mockOnSnapshot.mockImplementationOnce((_ref, onNext) => {
-      liveSnapshot = onNext;
-      return unsubscribe;
-    });
     const onChange = jest.fn();
 
     const stop = subscribeWeightHistory('uid-1', '2026-04-01', '2026-04-30', onChange);
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(onChange).toHaveBeenCalledWith([
       {
@@ -177,59 +204,16 @@ describe('weights', () => {
       },
     ]);
 
-    liveSnapshot?.({
-      forEach: (visit: (doc: { id: string; data: () => unknown }) => void) => {
-        visit({
-          id: '2026-04-20',
-          data: () => ({
-            weightKg: 82.6,
-            source: 'manual',
-            createdAt: 'live',
-          }),
-        });
-      },
-    });
-
-    expect(onChange).toHaveBeenLastCalledWith([
-      {
-        date: '2026-04-20',
-        weightKg: 82.6,
-        source: 'manual',
-        createdAt: 'live',
-      },
-    ]);
-    expect(asyncStorageMock.setItem).toHaveBeenCalledWith(
-      'gofit:weights:uid-1:2026-04-01:2026-04-30',
-      JSON.stringify([
-        {
-          date: '2026-04-20',
-          weightKg: 82.6,
-          source: 'manual',
-          createdAt: 'live',
-        },
-      ]),
-    );
-
     stop();
-    expect(unsubscribe).toHaveBeenCalled();
+    expect(mockOnSnapshot).not.toHaveBeenCalled();
   });
 
-  it('re-fetches from Firestore when snapshot cache is empty', async () => {
+  it('does not fetch Firestore when local snapshot cache is empty', async () => {
     mockAsyncStorageState.set('gofit:weights:uid-1:2026-04-01:2026-04-28', JSON.stringify([]));
-    mockGetDocs.mockResolvedValueOnce({
-      docs: [
-        { id: '2026-04-21', data: () => ({ weightKg: 80, source: 'manual', createdAt: 'ts' }) },
-      ],
-      forEach(visit: (doc: { id: string; data: () => unknown }) => void) {
-        this.docs.forEach(visit);
-      },
-    });
 
     const result = await getWeightHistory('uid-1', '2026-04-01', '2026-04-28');
 
-    expect(result).toEqual([
-      { date: '2026-04-21', weightKg: 80, source: 'manual', createdAt: 'ts' },
-    ]);
-    expect(mockGetDocs).toHaveBeenCalled();
+    expect(result).toEqual([]);
+    expect(mockGetDocs).not.toHaveBeenCalled();
   });
 });

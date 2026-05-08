@@ -6,6 +6,7 @@ import { buildReminderScheduleDates } from '../utils/reminders';
 
 const WATER_REMINDER_CHANNEL_ID = 'water-reminders';
 const WATER_REMINDER_NOTIFICATION_TYPE = 'water-reminder';
+const WATER_REMINDER_NOTIFICATION_IDENTIFIER_PREFIX = 'gofit.water-reminder.';
 
 let hasConfiguredNotifications = false;
 
@@ -55,7 +56,9 @@ export async function requestReminderPermissionAsync(): Promise<boolean> {
 export async function cancelWaterRemindersAsync(): Promise<void> {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   const matching = scheduled.filter(
-    (entry) => entry.content.data?.type === WATER_REMINDER_NOTIFICATION_TYPE,
+    (entry) =>
+      entry.identifier.startsWith(WATER_REMINDER_NOTIFICATION_IDENTIFIER_PREFIX) ||
+      entry.content.data?.type === WATER_REMINDER_NOTIFICATION_TYPE,
   );
 
   await Promise.all(
@@ -87,18 +90,19 @@ export async function syncWaterReminderScheduleAsync(
         title,
         body,
         sound: false,
-        data: {
-          type: WATER_REMINDER_NOTIFICATION_TYPE,
-        },
-        ...(Platform.OS === 'android' ? { channelId: WATER_REMINDER_CHANNEL_ID } : {}),
       };
 
       const trigger: Notifications.DateTriggerInput = {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date,
+        ...(Platform.OS === 'android' ? { channelId: WATER_REMINDER_CHANNEL_ID } : {}),
       };
 
-      return Notifications.scheduleNotificationAsync({ content, trigger });
+      return Notifications.scheduleNotificationAsync({
+        identifier: `${WATER_REMINDER_NOTIFICATION_IDENTIFIER_PREFIX}${date.getTime()}`,
+        content,
+        trigger,
+      });
     }),
   );
 
