@@ -4,6 +4,7 @@ describe('initializeFirebaseAppCheck', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.dontMock('react-native');
     jest.dontMock('expo-constants');
     jest.dontMock('firebase/app-check');
@@ -12,17 +13,28 @@ describe('initializeFirebaseAppCheck', () => {
   });
 
   it('bridges native App Check tokens into the Firebase JS SDK custom provider', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation((message?: unknown) => {
+      const text = typeof message === 'string' ? message : '';
+      if (text.includes('React Native Firebase') || text.includes('getToken')) {
+        throw new Error(text);
+      }
+    });
     const nativeApp = { name: '[DEFAULT]' };
     const webApp = { name: '[DEFAULT]' };
+    const expiresAtSeconds = 1893456000;
+    const nativeToken = `header.${btoa(JSON.stringify({ exp: expiresAtSeconds }))}.signature`;
     const nativeProvider = {
       configure: jest.fn(),
-      getToken: jest.fn(async () => ({
-        token: 'native-token',
-        expireTimeMillis: 1893456000000,
-      })),
+      getToken: jest.fn(async () => {
+        throw new Error('provider placeholder should not be used for tokens');
+      }),
     };
+    const nativeAppCheck = { native: true };
+    const getNativeAppCheckToken = jest.fn(async () => ({
+      token: nativeToken,
+    }));
     const getApp = jest.fn(() => nativeApp);
-    const initializeNativeAppCheck = jest.fn(async () => ({ native: true }));
+    const initializeNativeAppCheck = jest.fn(async () => nativeAppCheck);
     const initializeWebAppCheck = jest.fn((_app, options) => ({ web: true, options }));
 
     class MockCustomProvider {
@@ -49,6 +61,7 @@ describe('initializeFirebaseAppCheck', () => {
     jest.doMock('@react-native-firebase/app-check', () => ({
       ReactNativeFirebaseAppCheckProvider: jest.fn(() => nativeProvider),
       initializeAppCheck: initializeNativeAppCheck,
+      getToken: getNativeAppCheckToken,
     }));
 
     const { initializeFirebaseAppCheck } =
@@ -77,10 +90,12 @@ describe('initializeFirebaseAppCheck', () => {
 
     const provider = initializeWebAppCheck.mock.calls[0][1].provider as MockCustomProvider;
     await expect(provider.getToken()).resolves.toEqual({
-      token: 'native-token',
+      token: nativeToken,
       expireTimeMillis: 1893456000000,
     });
-    expect(nativeProvider.getToken).toHaveBeenCalled();
+    expect(getNativeAppCheckToken).toHaveBeenCalledWith(nativeAppCheck, false);
+    expect(nativeProvider.getToken).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 
   it('does not initialize native App Check on web', () => {

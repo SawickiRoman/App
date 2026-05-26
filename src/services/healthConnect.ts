@@ -38,6 +38,7 @@ type StepsRecord = RecordResult<'Steps'>;
 type ActiveCaloriesBurnedRecord = RecordResult<'ActiveCaloriesBurned'>;
 type SleepSessionRecord = RecordResult<'SleepSession'>;
 type WeightRecord = RecordResult<'Weight'>;
+type HealthMetricKey = 'steps' | 'activeKcal' | 'sleepMinutes' | 'weightKg';
 
 function isSamePermission(left: Permission, right: Permission): boolean {
   return left.accessType === right.accessType && left.recordType === right.recordType;
@@ -147,17 +148,83 @@ export async function syncHealthConnectDay(uid: string, dateKey: string): Promis
     readRecords('SleepSession', readOptions),
     readRecords('Weight', readOptions),
   ]);
+  const selectedSteps = selectIncludedRecords(steps.records);
+  const selectedActiveCalories = selectIncludedRecords(activeCalories.records);
+  const selectedSleepSessions = selectIncludedRecords(sleepSessions.records);
+  const selectedWeights = selectIncludedRecords(weights.records);
   const sample: HealthSampleDoc = {
     date: dateKey,
-    steps: sumSteps(steps.records),
-    activeKcal: sumActiveCalories(activeCalories.records),
-    sleepMinutes: sumSleepMinutes(sleepSessions.records, startTime, endTime),
-    weightKg: getLatestWeightKg(weights.records),
+    steps: sumSteps(selectedSteps.records),
+    activeKcal: sumActiveCalories(selectedActiveCalories.records),
+    sleepMinutes: sumSleepMinutes(selectedSleepSessions.records, startTime, endTime),
+    weightKg: getLatestWeightKg(selectedWeights.records),
     source: 'health_connect',
+    selectedSourceIds: getUniqueSourceIds([
+      ...selectedSteps.selectedSourceIds,
+      ...selectedActiveCalories.selectedSourceIds,
+      ...selectedSleepSessions.selectedSourceIds,
+      ...selectedWeights.selectedSourceIds,
+    ]),
+    metricSourceSummary: {
+      steps: toMetricSourceSummary(selectedSteps),
+      activeKcal: toMetricSourceSummary(selectedActiveCalories),
+      sleepMinutes: toMetricSourceSummary(selectedSleepSessions),
+      weightKg: toMetricSourceSummary(selectedWeights),
+    },
     syncedAt: new Date().toISOString(),
   };
 
   return saveHealthSample(uid, sample);
+}
+
+function selectIncludedRecords<T extends { metadata?: unknown }>(
+  records: T[],
+): {
+  records: T[];
+  selectedSourceIds: string[];
+  usedFallback: boolean;
+} {
+  return {
+    records,
+    selectedSourceIds: getUniqueSourceIds(records.map(getDataOrigin)),
+    usedFallback: false,
+  };
+}
+
+function toMetricSourceSummary(selection: {
+  selectedSourceIds: string[];
+  usedFallback: boolean;
+}): NonNullable<HealthSampleDoc['metricSourceSummary']>[HealthMetricKey] {
+  return {
+    selectedSourceIds: selection.selectedSourceIds,
+    usedFallback: selection.usedFallback,
+  };
+}
+
+function getDataOrigin(record: { metadata?: unknown }): string | null {
+  const metadata = record.metadata;
+  if (!metadata || typeof metadata !== 'object' || !('dataOrigin' in metadata)) {
+    return null;
+  }
+
+  const dataOrigin = (metadata as { dataOrigin?: unknown }).dataOrigin;
+  if (typeof dataOrigin === 'string') {
+    return dataOrigin;
+  }
+  if (
+    dataOrigin &&
+    typeof dataOrigin === 'object' &&
+    'packageName' in dataOrigin &&
+    typeof (dataOrigin as { packageName?: unknown }).packageName === 'string'
+  ) {
+    return (dataOrigin as { packageName: string }).packageName;
+  }
+
+  return null;
+}
+
+function getUniqueSourceIds(sourceIds: readonly (string | null)[]): string[] {
+  return [...new Set(sourceIds.filter((sourceId): sourceId is string => Boolean(sourceId)))];
 }
 
 function getDateKeyRange(dateKey: string): { startTime: string; endTime: string } {

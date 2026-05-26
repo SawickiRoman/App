@@ -46,8 +46,10 @@ jest.mock('expo-notifications', () => ({
     PROVISIONAL: 'provisional',
   },
   SchedulableTriggerInputTypes: {
+    DATE: 'date',
     WEEKLY: 'weekly',
   },
+  addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
   cancelScheduledNotificationAsync: jest.fn(),
   getAllScheduledNotificationsAsync: jest.fn().mockResolvedValue([]),

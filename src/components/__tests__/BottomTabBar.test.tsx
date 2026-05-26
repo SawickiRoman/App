@@ -12,14 +12,6 @@ function renderBottomTabBar() {
         theme: 'light',
         language: 'en',
         weekStart: 'sunday',
-        reminders: {
-          enabled: false,
-          intervalMinutes: 120,
-          quietHours: {
-            start: '22:00',
-            end: '07:00',
-          },
-        },
         updatedAt: '2026-04-19T12:00:00.000Z',
       },
       isHydrating: false,

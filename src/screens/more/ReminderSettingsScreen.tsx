@@ -2,17 +2,23 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { AppNotice } from '../../components/AppNotice';
 import { Screen } from '../../components/Screen';
-import { PrimaryButton } from '../../components/PrimaryButton';
 import { TextField } from '../../components/TextField';
 import { useTranslation } from '../../i18n';
 import {
+  cancelWaterRemindersAsync,
   requestReminderPermissionAsync,
   syncWaterReminderScheduleAsync,
 } from '../../services/notifications';
-import { updateUserSettings } from '../../services/settings';
+import {
+  buildDefaultLocalReminderSettings,
+  getLocalReminderSettings,
+  updateLocalWaterReminderSettings,
+  updateLocalWeightReminderSettings,
+  type LocalWaterReminderSettings,
+} from '../../services/localReminderSettings';
 import {
   cancelWeightReminderAsync,
-  isWeightReminderEnabledAsync,
+  getWeightReminderWeekday,
   scheduleWeeklyWeightReminderAsync,
 } from '../../services/weightReminders';
 import { useAuthStore } from '../../store/authStore';
@@ -32,40 +38,248 @@ export function ReminderSettingsScreen() {
   const { t } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const settings = useAuthStore((state) => state.settings);
-  const setSettings = useAuthStore((state) => state.setSettings);
-  const [enabled, setEnabled] = React.useState(settings?.reminders.enabled ?? false);
-  const [intervalMinutes, setIntervalMinutes] = React.useState(
-    settings?.reminders.intervalMinutes ?? 120,
+  const defaults = React.useMemo(() => buildDefaultLocalReminderSettings(), []);
+  const [enabled, setEnabled] = React.useState(defaults.water.enabled);
+  const [startTime, setStartTime] = React.useState(defaults.water.startTime);
+  const [intervalMinutes, setIntervalMinutes] = React.useState(defaults.water.intervalMinutes);
+  const [quietStart, setQuietStart] = React.useState(defaults.water.quietHours.start);
+  const [quietEnd, setQuietEnd] = React.useState(defaults.water.quietHours.end);
+  const [isSavingWaterReminder, setIsSavingWaterReminder] = React.useState(false);
+  const [isWeightReminderEnabled, setIsWeightReminderEnabled] = React.useState(
+    defaults.weight.enabled,
   );
-  const [quietStart, setQuietStart] = React.useState(
-    settings?.reminders.quietHours.start ?? '22:00',
-  );
-  const [quietEnd, setQuietEnd] = React.useState(settings?.reminders.quietHours.end ?? '07:00');
-  const [isSaving, setIsSaving] = React.useState(false);
-  const [isWeightReminderEnabled, setIsWeightReminderEnabled] = React.useState(false);
   const [isSavingWeightReminder, setIsSavingWeightReminder] = React.useState(false);
+  const [startTimeError, setStartTimeError] = React.useState<string | undefined>();
   const [startError, setStartError] = React.useState<string | undefined>();
   const [endError, setEndError] = React.useState<string | undefined>();
   const [notice, setNotice] = React.useState<NoticeState | null>(null);
+  const waterDraftRef = React.useRef({
+    startTime: defaults.water.startTime,
+    quietStart: defaults.water.quietHours.start,
+    quietEnd: defaults.water.quietHours.end,
+  });
   const weekStart = settings?.weekStart ?? 'monday';
   const weekStartLabel = t(`settings.${weekStart}`);
+  const uid = user?.uid;
+  const visibleStartTimeError =
+    startTimeError ?? (isValidReminderTime(startTime) ? undefined : t('reminders.invalidTime'));
+  const visibleStartError =
+    startError ?? (isValidReminderTime(quietStart) ? undefined : t('reminders.invalidTime'));
+  const visibleEndError =
+    endError ?? (isValidReminderTime(quietEnd) ? undefined : t('reminders.invalidTime'));
 
   React.useEffect(() => {
+    if (!uid) {
+      return;
+    }
+
     let isActive = true;
 
-    void isWeightReminderEnabledAsync().then((reminderEnabled) => {
-      if (isActive) {
-        setIsWeightReminderEnabled(reminderEnabled);
+    void getLocalReminderSettings(uid).then((localSettings) => {
+      if (!isActive) {
+        return;
       }
+
+      setEnabled(localSettings.water.enabled);
+      setStartTime(localSettings.water.startTime);
+      setIntervalMinutes(localSettings.water.intervalMinutes);
+      setQuietStart(localSettings.water.quietHours.start);
+      setQuietEnd(localSettings.water.quietHours.end);
+      waterDraftRef.current = {
+        startTime: localSettings.water.startTime,
+        quietStart: localSettings.water.quietHours.start,
+        quietEnd: localSettings.water.quietHours.end,
+      };
+      setIsWeightReminderEnabled(localSettings.weight.enabled);
     });
 
     return () => {
       isActive = false;
     };
-  }, []);
+  }, [uid]);
+
+  const validateWaterTimes = React.useCallback(
+    (nextStartTime: string, nextQuietStart: string, nextQuietEnd: string) => {
+      const nextStartTimeError = isValidReminderTime(nextStartTime)
+        ? undefined
+        : t('reminders.invalidTime');
+      const nextStartError = isValidReminderTime(nextQuietStart)
+        ? undefined
+        : t('reminders.invalidTime');
+      const nextEndError = isValidReminderTime(nextQuietEnd)
+        ? undefined
+        : t('reminders.invalidTime');
+
+      setStartTimeError(nextStartTimeError);
+      setStartError(nextStartError);
+      setEndError(nextEndError);
+
+      return !nextStartTimeError && !nextStartError && !nextEndError;
+    },
+    [t],
+  );
+
+  const handleStartTimeChange = React.useCallback(
+    (value: string) => {
+      waterDraftRef.current = { ...waterDraftRef.current, startTime: value };
+      setStartTime(value);
+      setStartTimeError(isValidReminderTime(value) ? undefined : t('reminders.invalidTime'));
+    },
+    [t],
+  );
+
+  const handleQuietStartChange = React.useCallback(
+    (value: string) => {
+      waterDraftRef.current = { ...waterDraftRef.current, quietStart: value };
+      setQuietStart(value);
+      setStartError(isValidReminderTime(value) ? undefined : t('reminders.invalidTime'));
+    },
+    [t],
+  );
+
+  const handleQuietEndChange = React.useCallback(
+    (value: string) => {
+      waterDraftRef.current = { ...waterDraftRef.current, quietEnd: value };
+      setQuietEnd(value);
+      setEndError(isValidReminderTime(value) ? undefined : t('reminders.invalidTime'));
+    },
+    [t],
+  );
+
+  const showWaterScheduledNotice = React.useCallback(
+    (scheduledCount: number) => {
+      setNotice({
+        title: t('more.reminders'),
+        message: t('reminders.savedEnabled', { count: scheduledCount }),
+        tone: 'success',
+      });
+    },
+    [t],
+  );
+
+  const syncWaterIfEnabled = React.useCallback(
+    async (water: LocalWaterReminderSettings) => {
+      if (!water.enabled) {
+        return;
+      }
+
+      const scheduledCount = await syncWaterReminderScheduleAsync(water);
+      showWaterScheduledNotice(scheduledCount);
+    },
+    [showWaterScheduledNotice],
+  );
+
+  const handleToggleWaterReminder = async (nextEnabled: boolean) => {
+    if (isSavingWaterReminder || !uid) {
+      return;
+    }
+
+    const draft = waterDraftRef.current;
+    if (!validateWaterTimes(draft.startTime, draft.quietStart, draft.quietEnd)) {
+      return;
+    }
+
+    setIsSavingWaterReminder(true);
+
+    try {
+      if (!nextEnabled) {
+        const nextSettings = await updateLocalWaterReminderSettings(uid, { enabled: false });
+        await cancelWaterRemindersAsync();
+        setEnabled(nextSettings.water.enabled);
+        setNotice({
+          title: t('more.reminders'),
+          message: t('reminders.savedDisabled'),
+          tone: 'success',
+        });
+        return;
+      }
+
+      const granted = await requestReminderPermissionAsync();
+      if (!granted) {
+        const nextSettings = await updateLocalWaterReminderSettings(uid, {
+          enabled: false,
+          startTime: draft.startTime,
+          intervalMinutes,
+          quietHours: {
+            start: draft.quietStart,
+            end: draft.quietEnd,
+          },
+        });
+        setEnabled(nextSettings.water.enabled);
+        setNotice({
+          title: t('more.reminders'),
+          message: t('reminders.permissionDenied'),
+          tone: 'error',
+        });
+        return;
+      }
+
+      const nextSettings = await updateLocalWaterReminderSettings(uid, {
+        enabled: true,
+        startTime: draft.startTime,
+        intervalMinutes,
+        quietHours: {
+          start: draft.quietStart,
+          end: draft.quietEnd,
+        },
+      });
+      setEnabled(nextSettings.water.enabled);
+      await syncWaterIfEnabled(nextSettings.water);
+    } catch {
+      setNotice({ message: t('errors.generic'), tone: 'error' });
+    } finally {
+      setIsSavingWaterReminder(false);
+    }
+  };
+
+  const handleSelectInterval = async (nextIntervalMinutes: number) => {
+    if (isSavingWaterReminder || !uid || intervalMinutes === nextIntervalMinutes) {
+      return;
+    }
+
+    setIntervalMinutes(nextIntervalMinutes);
+    setIsSavingWaterReminder(true);
+    try {
+      const nextSettings = await updateLocalWaterReminderSettings(uid, {
+        intervalMinutes: nextIntervalMinutes,
+      });
+      await syncWaterIfEnabled(nextSettings.water);
+    } catch {
+      setNotice({ message: t('errors.generic'), tone: 'error' });
+    } finally {
+      setIsSavingWaterReminder(false);
+    }
+  };
+
+  const handleCommitWaterTimes = async () => {
+    if (isSavingWaterReminder || !uid) {
+      return;
+    }
+
+    const draft = waterDraftRef.current;
+    if (!validateWaterTimes(draft.startTime, draft.quietStart, draft.quietEnd)) {
+      return;
+    }
+
+    setIsSavingWaterReminder(true);
+    try {
+      const nextSettings = await updateLocalWaterReminderSettings(uid, {
+        startTime: draft.startTime,
+        quietHours: {
+          start: draft.quietStart,
+          end: draft.quietEnd,
+        },
+      });
+      await syncWaterIfEnabled(nextSettings.water);
+    } catch {
+      setNotice({ message: t('errors.generic'), tone: 'error' });
+    } finally {
+      setIsSavingWaterReminder(false);
+    }
+  };
 
   const handleToggleWeightReminder = async (nextEnabled: boolean) => {
-    if (isSavingWeightReminder) {
+    if (isSavingWeightReminder || !uid) {
       return;
     }
 
@@ -73,6 +287,7 @@ export function ReminderSettingsScreen() {
     try {
       if (!nextEnabled) {
         await cancelWeightReminderAsync();
+        await updateLocalWeightReminderSettings(uid, { enabled: false });
         setIsWeightReminderEnabled(false);
         setNotice({
           title: t('weight.weeklyReminderTitle'),
@@ -84,6 +299,7 @@ export function ReminderSettingsScreen() {
 
       const enabledWeightReminder = await scheduleWeeklyWeightReminderAsync(weekStart);
       if (!enabledWeightReminder) {
+        await updateLocalWeightReminderSettings(uid, { enabled: false });
         setNotice({
           title: t('weight.weeklyReminderTitle'),
           message: t('weight.reminderPermissionDenied'),
@@ -92,6 +308,12 @@ export function ReminderSettingsScreen() {
         return;
       }
 
+      await updateLocalWeightReminderSettings(uid, {
+        enabled: true,
+        weekday: getWeightReminderWeekday(weekStart),
+        hour: 9,
+        minute: 0,
+      });
       setIsWeightReminderEnabled(true);
       setNotice({
         title: t('weight.weeklyReminderTitle'),
@@ -102,63 +324,6 @@ export function ReminderSettingsScreen() {
       setNotice({ message: t('errors.generic'), tone: 'error' });
     } finally {
       setIsSavingWeightReminder(false);
-    }
-  };
-
-  const handleSave = async () => {
-    const nextStartError = isValidReminderTime(quietStart) ? undefined : t('reminders.invalidTime');
-    const nextEndError = isValidReminderTime(quietEnd) ? undefined : t('reminders.invalidTime');
-
-    setStartError(nextStartError);
-    setEndError(nextEndError);
-
-    if (nextStartError || nextEndError || !user?.uid) {
-      return;
-    }
-
-    setIsSaving(true);
-
-    const nextReminders = {
-      enabled,
-      intervalMinutes,
-      quietHours: {
-        start: quietStart,
-        end: quietEnd,
-      },
-    };
-
-    try {
-      if (enabled) {
-        const granted = await requestReminderPermissionAsync();
-
-        if (!granted) {
-          setNotice({
-            title: t('more.reminders'),
-            message: t('reminders.permissionDenied'),
-            tone: 'error',
-          });
-          setIsSaving(false);
-          return;
-        }
-      }
-
-      const nextSettings = await updateUserSettings(user.uid, {
-        reminders: nextReminders,
-      });
-      setSettings(nextSettings);
-      const scheduledCount = await syncWaterReminderScheduleAsync(nextSettings.reminders);
-
-      setNotice({
-        title: t('more.reminders'),
-        message: enabled
-          ? t('reminders.savedEnabled', { count: scheduledCount })
-          : t('reminders.savedDisabled'),
-        tone: 'success',
-      });
-    } catch {
-      setNotice({ message: t('errors.generic'), tone: 'error' });
-    } finally {
-      setIsSaving(false);
     }
   };
 
@@ -179,7 +344,14 @@ export function ReminderSettingsScreen() {
         ) : null}
 
         <View
-          style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              opacity: isSavingWaterReminder ? 0.5 : 1,
+            },
+          ]}
         >
           <View style={styles.row}>
             <View style={styles.rowCopy}>
@@ -192,8 +364,9 @@ export function ReminderSettingsScreen() {
             </View>
             <Switch
               accessibilityLabel={t('reminders.waterReminderTitle')}
+              disabled={isSavingWaterReminder}
               value={enabled}
-              onValueChange={setEnabled}
+              onValueChange={(nextEnabled) => void handleToggleWaterReminder(nextEnabled)}
               trackColor={{ true: colors.primary }}
             />
           </View>
@@ -213,12 +386,14 @@ export function ReminderSettingsScreen() {
                   key={option}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  onPress={() => setIntervalMinutes(option)}
+                  disabled={isSavingWaterReminder}
+                  onPress={() => void handleSelectInterval(option)}
                   style={[
                     styles.option,
                     {
                       backgroundColor: selected ? colors.primary : colors.background,
                       borderColor: selected ? colors.primary : colors.border,
+                      opacity: isSavingWaterReminder ? 0.6 : 1,
                     },
                   ]}
                 >
@@ -240,6 +415,26 @@ export function ReminderSettingsScreen() {
           style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
         >
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+            {t('reminders.startTime')}
+          </Text>
+          <TextField
+            label={t('reminders.startTime')}
+            value={startTime}
+            onBlur={() => void handleCommitWaterTimes()}
+            onChangeText={handleStartTimeChange}
+            error={visibleStartTimeError}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="numbers-and-punctuation"
+            maxLength={5}
+            placeholder="08:00"
+          />
+        </View>
+
+        <View
+          style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        >
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
             {t('reminders.quietHours')}
           </Text>
           <Text style={[styles.sectionBody, { color: colors.textSecondary }]}>
@@ -248,8 +443,9 @@ export function ReminderSettingsScreen() {
           <TextField
             label={t('reminders.quietStart')}
             value={quietStart}
-            onChangeText={setQuietStart}
-            error={startError}
+            onBlur={() => void handleCommitWaterTimes()}
+            onChangeText={handleQuietStartChange}
+            error={visibleStartError}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="numbers-and-punctuation"
@@ -259,8 +455,9 @@ export function ReminderSettingsScreen() {
           <TextField
             label={t('reminders.quietEnd')}
             value={quietEnd}
-            onChangeText={setQuietEnd}
-            error={endError}
+            onBlur={() => void handleCommitWaterTimes()}
+            onChangeText={handleQuietEndChange}
+            error={visibleEndError}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="numbers-and-punctuation"
@@ -297,12 +494,6 @@ export function ReminderSettingsScreen() {
             />
           </View>
         </View>
-
-        <PrimaryButton
-          label={t('auth.save')}
-          onPress={() => void handleSave()}
-          isLoading={isSaving}
-        />
       </ScrollView>
     </Screen>
   );

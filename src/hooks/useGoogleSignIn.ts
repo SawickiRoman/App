@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { signInGoogle } from '../services/auth';
+import type { User } from 'firebase/auth';
 
 // Required for expo-auth-session on Android
 WebBrowser.maybeCompleteAuthSession();
@@ -63,7 +64,7 @@ export function isGoogleSignInConfigured(): boolean {
  * Hook that provides a Google Sign-In prompt and handles the Firebase credential exchange.
  * Returns { promptAsync, isLoading } — call promptAsync() from a button handler.
  */
-export function useGoogleSignIn(onSuccess?: () => void, onError?: (err: Error) => void) {
+export function useGoogleSignIn(onSuccess?: (user: User) => void, onError?: (err: Error) => void) {
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest(googleSignInConfig);
 
   const isLoading = !!request && response === null;
@@ -76,7 +77,7 @@ export function useGoogleSignIn(onSuccess?: () => void, onError?: (err: Error) =
         return;
       }
       signInGoogle(idToken)
-        .then(() => onSuccess?.())
+        .then((user) => onSuccess?.(user))
         .catch((err: Error) => onError?.(err));
     } else if (response?.type === 'error') {
       onError?.(new Error(response.error?.message ?? 'Google sign-in cancelled'));

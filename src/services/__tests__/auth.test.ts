@@ -66,6 +66,7 @@ const authModule = require('../auth') as typeof import('../auth');
 const {
   refreshCurrentUser,
   rememberVerifiedPasswordUserOnDevice,
+  requiresEmailVerification,
   resolveSessionUserForAccess,
   signUpEmail,
   signInEmail,
@@ -210,6 +211,18 @@ describe('resolveSessionUserForAccess', () => {
 
     expect(nextUser.emailVerified).toBe(false);
     expect(nextUser).toBe(offlineUser);
+  });
+});
+
+describe('requiresEmailVerification', () => {
+  it('does not require email verification for Google provider users', () => {
+    expect(
+      requiresEmailVerification({
+        ...fakeUser,
+        emailVerified: false,
+        providerData: [{ providerId: 'google.com' }],
+      } as never),
+    ).toBe(false);
   });
 });
 

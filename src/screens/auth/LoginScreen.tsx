@@ -9,6 +9,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { type NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { User } from 'firebase/auth';
 import { useTheme } from '../../theme';
 import { spacing } from '../../theme/tokens';
 import { useTranslation } from '../../i18n';
@@ -91,6 +92,19 @@ export function LoginScreen({ navigation }: Props) {
     }
   }
 
+  async function handleGoogleSuccess(nextUser: User) {
+    setError('');
+    try {
+      const existingProfile = await getUserProfile(nextUser.uid);
+
+      if (!existingProfile) {
+        navigation.replace('NicknamePrompt');
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : t('auth.errorGeneric'));
+    }
+  }
+
   return (
     <Screen>
       <KeyboardAvoidingView
@@ -144,7 +158,10 @@ export function LoginScreen({ navigation }: Props) {
             </View>
 
             {googleEnabled ? (
-              <GoogleLoginButton onError={(message) => setError(message)} />
+              <GoogleLoginButton
+                onSuccess={(nextUser) => void handleGoogleSuccess(nextUser)}
+                onError={(message) => setError(message)}
+              />
             ) : (
               <Text style={[styles.googleUnavailableText, { color: colors.textSecondary }]}>
                 {t('auth.googleUnavailable')}
@@ -170,9 +187,15 @@ export function LoginScreen({ navigation }: Props) {
   );
 }
 
-function GoogleLoginButton({ onError }: { onError: (message: string) => void }) {
+function GoogleLoginButton({
+  onSuccess,
+  onError,
+}: {
+  onSuccess: (user: User) => void;
+  onError: (message: string) => void;
+}) {
   const { t } = useTranslation();
-  const { promptAsync, isLoading } = useGoogleSignIn(undefined, (err) => onError(err.message));
+  const { promptAsync, isLoading } = useGoogleSignIn(onSuccess, (err) => onError(err.message));
 
   return (
     <SocialButton

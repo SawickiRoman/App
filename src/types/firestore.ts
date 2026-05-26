@@ -81,6 +81,16 @@ export interface HealthSampleDoc {
   sleepMinutes: number;
   weightKg: number | null;
   source: 'health_connect';
+  selectedSourceIds?: string[];
+  metricSourceSummary?: Partial<
+    Record<
+      'steps' | 'activeKcal' | 'sleepMinutes' | 'weightKg',
+      {
+        selectedSourceIds: string[];
+        usedFallback: boolean;
+      }
+    >
+  >;
   syncedAt: string;
   updatedAt?: unknown;
 }
@@ -133,13 +143,5 @@ export interface UserSettingsDoc {
   theme: 'system' | 'light' | 'dark';
   language: 'en' | 'he' | 'ru';
   weekStart: 'sunday' | 'monday';
-  reminders: {
-    enabled: boolean;
-    intervalMinutes: number;
-    quietHours: {
-      start: string;
-      end: string;
-    };
-  };
   updatedAt: unknown;
 }

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { deleteField, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import type { UserSettingsDoc } from '../types/firestore';
 
@@ -10,14 +10,6 @@ export function buildDefaultSettings(): Omit<UserSettingsDoc, 'updatedAt'> {
     theme: 'system',
     language: 'en',
     weekStart: 'sunday',
-    reminders: {
-      enabled: false,
-      intervalMinutes: 120,
-      quietHours: {
-        start: '22:00',
-        end: '07:00',
-      },
-    },
   };
 }
 
@@ -27,9 +19,6 @@ export interface UserSettingsUpdate {
   theme?: UserSettingsDoc['theme'];
   language?: UserSettingsDoc['language'];
   weekStart?: UserSettingsDoc['weekStart'];
-  reminders?: Partial<UserSettingsDoc['reminders']> & {
-    quietHours?: Partial<UserSettingsDoc['reminders']['quietHours']>;
-  };
 }
 
 function normalizeSettings(data?: Partial<UserSettingsDoc> | null): UserSettingsDoc {
@@ -39,14 +28,6 @@ function normalizeSettings(data?: Partial<UserSettingsDoc> | null): UserSettings
     theme: data?.theme ?? defaults.theme,
     language: data?.language ?? defaults.language,
     weekStart: data?.weekStart ?? defaults.weekStart,
-    reminders: {
-      enabled: data?.reminders?.enabled ?? defaults.reminders.enabled,
-      intervalMinutes: data?.reminders?.intervalMinutes ?? defaults.reminders.intervalMinutes,
-      quietHours: {
-        start: data?.reminders?.quietHours?.start ?? defaults.reminders.quietHours.start,
-        end: data?.reminders?.quietHours?.end ?? defaults.reminders.quietHours.end,
-      },
-    },
     updatedAt: data?.updatedAt ?? new Date().toISOString(),
   };
 }
@@ -59,25 +40,27 @@ function mergeSettings(current: UserSettingsDoc, update: UserSettingsUpdate): Us
   return {
     ...current,
     ...update,
-    reminders: update.reminders
-      ? {
-          ...current.reminders,
-          ...update.reminders,
-          quietHours: update.reminders.quietHours
-            ? {
-                ...current.reminders.quietHours,
-                ...update.reminders.quietHours,
-              }
-            : current.reminders.quietHours,
-        }
-      : current.reminders,
     updatedAt: new Date().toISOString(),
   };
+}
+
+function hasLegacyReminderSettings(data?: Partial<UserSettingsDoc> | null): boolean {
+  return typeof data === 'object' && data !== null && 'reminders' in data;
+}
+
+async function deleteLegacyReminderSettings(uid: string): Promise<void> {
+  const ref = doc(db, 'users', uid, 'settings', 'prefs');
+  await setDoc(ref, { reminders: deleteField() }, { merge: true });
 }
 
 export async function ensureUserSettings(uid: string): Promise<void> {
   const ref = doc(db, 'users', uid, 'settings', 'prefs');
   const snapshot = await getDoc(ref);
+  const data = snapshot.exists() ? (snapshot.data() as Partial<UserSettingsDoc>) : null;
+
+  if (hasLegacyReminderSettings(data)) {
+    await deleteLegacyReminderSettings(uid);
+  }
 
   if (!snapshot.exists()) {
     await setDoc(ref, {
@@ -98,7 +81,12 @@ export async function getSettingsWithCache(uid: string): Promise<UserSettingsDoc
   }
 
   const snapshot = await getDoc(ref);
-  const data = normalizeSettings(snapshot.exists() ? (snapshot.data() as UserSettingsDoc) : null);
+  const snapshotData = snapshot.exists() ? (snapshot.data() as Partial<UserSettingsDoc>) : null;
+  const data = normalizeSettings(snapshotData);
+
+  if (hasLegacyReminderSettings(snapshotData)) {
+    await deleteLegacyReminderSettings(uid);
+  }
 
   await AsyncStorage.setItem(cacheKey, JSON.stringify(data));
   return data;
@@ -107,7 +95,12 @@ export async function getSettingsWithCache(uid: string): Promise<UserSettingsDoc
 export async function refreshSettingsCache(uid: string): Promise<UserSettingsDoc> {
   const ref = doc(db, 'users', uid, 'settings', 'prefs');
   const snapshot = await getDoc(ref);
-  const data = normalizeSettings(snapshot.exists() ? (snapshot.data() as UserSettingsDoc) : null);
+  const snapshotData = snapshot.exists() ? (snapshot.data() as Partial<UserSettingsDoc>) : null;
+  const data = normalizeSettings(snapshotData);
+
+  if (hasLegacyReminderSettings(snapshotData)) {
+    await deleteLegacyReminderSettings(uid);
+  }
 
   await writeSettingsCache(uid, data);
   return data;
@@ -124,13 +117,13 @@ export async function updateUserSettings(
     theme: nextSettings.theme,
     language: nextSettings.language,
     weekStart: nextSettings.weekStart,
-    reminders: nextSettings.reminders,
   };
 
   await setDoc(
     ref,
     {
       ...payload,
+      reminders: deleteField(),
       updatedAt: serverTimestamp(),
     },
     { merge: true },

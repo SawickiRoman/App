@@ -1,6 +1,12 @@
 import * as Firestore from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getCalorieSeries, getStatsDateRange, getWeightSeries, type StatsPeriod } from '../stats';
+import {
+  getActiveCalorieSeries,
+  getCalorieSeries,
+  getStatsDateRange,
+  getWeightSeries,
+  type StatsPeriod,
+} from '../stats';
 
 jest.mock('firebase/firestore', () => ({
   collection: jest.fn(),
@@ -139,6 +145,30 @@ describe('stats service', () => {
     ]);
 
     expect(mockCollection).toHaveBeenCalledWith({}, 'users', 'uid-1', 'days');
+  });
+
+  it('loads active calorie totals from health samples and zero-fills missing dates in a range', async () => {
+    mockGetDocs.mockResolvedValueOnce({
+      forEach: (visit: (doc: { id: string; data: () => unknown }) => void) => {
+        visit({
+          id: '2026-04-20',
+          data: () => ({ activeKcal: 301.6 }),
+        });
+        visit({
+          id: '2026-04-22',
+          data: () => ({ activeKcal: 799.2 }),
+        });
+      },
+    });
+
+    await expect(getActiveCalorieSeries('uid-1', '2026-04-20', '2026-04-23')).resolves.toEqual([
+      { date: '2026-04-20', value: 302 },
+      { date: '2026-04-21', value: 0 },
+      { date: '2026-04-22', value: 799 },
+      { date: '2026-04-23', value: 0 },
+    ]);
+
+    expect(mockCollection).toHaveBeenCalledWith({}, 'users', 'uid-1', 'healthSamples');
   });
 
   it.each<[StatsPeriod, string | null]>([

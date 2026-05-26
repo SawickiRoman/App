@@ -63,14 +63,6 @@ function createDefaultSettings(): UserSettingsDoc {
     theme: 'system',
     language: 'en',
     weekStart: 'sunday',
-    reminders: {
-      enabled: false,
-      intervalMinutes: 120,
-      quietHours: {
-        start: '22:00',
-        end: '07:00',
-      },
-    },
     updatedAt: '2026-04-16T08:00:00.000Z',
   };
 }
@@ -330,6 +322,25 @@ jest.mock('../src/services/auth', () => ({
   patchUserProfileCache: jest.fn(),
 }));
 
+jest.mock('../src/services/authSecurity', () => ({
+  checkLoginAllowed: jest.fn(async () => ({
+    allowed: true,
+    failCount15m: 0,
+    failCount1h: 0,
+  })),
+  getLoginAttemptMessage: jest.fn(() => null),
+  recordLoginFailure: jest.fn(async () => ({
+    allowed: true,
+    failCount15m: 0,
+    failCount1h: 0,
+  })),
+  recordLoginSuccess: jest.fn(async () => ({
+    allowed: true,
+    failCount15m: 0,
+    failCount1h: 0,
+  })),
+}));
+
 jest.mock('../src/services/profile', () => ({
   getCurrentProfileWithCache: mockGetCurrentProfileWithCache,
   refreshCurrentProfileCache: jest.fn(),
@@ -339,6 +350,31 @@ jest.mock('../src/services/profile', () => ({
 
 jest.mock('../src/services/settings', () => ({
   getSettingsWithCache: mockGetSettingsWithCache,
+}));
+
+jest.mock('../src/services/sessionSecurity', () => ({
+  recordSessionHeartbeat: jest.fn(async () => undefined),
+  signOutAllDevices: jest.fn(async () => undefined),
+}));
+
+jest.mock('../src/services/healthConnect', () => ({
+  disconnectHealthConnect: jest.fn(async () => undefined),
+  getHealthConnectPermissionStatus: jest.fn(async () => ({ status: 'notConnected' })),
+  requestHealthConnectPermissions: jest.fn(async () => ({ status: 'connected' })),
+  syncHealthConnectDay: jest.fn(),
+}));
+
+jest.mock('../src/services/healthSamples', () => ({
+  subscribeToHealthSample: jest.fn((_uid, _dateKey, onChange) => {
+    onChange(null);
+    return () => undefined;
+  }),
+}));
+
+jest.mock('../src/services/healthSync', () => ({
+  HEALTH_SYNC_INTERVAL_MS: 60 * 60 * 1000,
+  syncHealthConnectIfDue: jest.fn(async () => null),
+  syncHealthConnectWindow: jest.fn(async () => []),
 }));
 
 jest.mock('../src/services/notifications', () => ({

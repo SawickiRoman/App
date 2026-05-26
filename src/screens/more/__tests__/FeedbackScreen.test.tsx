@@ -3,6 +3,7 @@ import { Linking } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { ThemeProvider } from '../../../theme';
 import { FeedbackScreen } from '../FeedbackScreen';
+import { submitFeedback } from '../../../services/feedback';
 
 jest.mock('react-native-safe-area-context', () => {
   const React = require('react');
@@ -12,9 +13,17 @@ jest.mock('react-native-safe-area-context', () => {
   };
 });
 
+jest.mock('../../../services/feedback', () => ({
+  submitFeedback: jest.fn(async () => undefined),
+}));
+
+const mockSubmitFeedback = submitFeedback as jest.Mock;
+
 describe('FeedbackScreen', () => {
   beforeEach(() => {
+    jest.clearAllMocks();
     jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    mockSubmitFeedback.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -62,7 +71,7 @@ describe('FeedbackScreen', () => {
     expect(sendButton.props.accessibilityState.disabled).toBe(false);
   });
 
-  it('sends feedback through the support email address', async () => {
+  it('submits feedback in-app and does not open a mail client', async () => {
     const screen = renderScreen();
 
     fireEvent.changeText(screen.getByLabelText('Feedback message'), 'Please add weekly charts.');
@@ -70,8 +79,22 @@ describe('FeedbackScreen', () => {
       fireEvent.press(screen.getByText('Send'));
     });
 
-    expect(Linking.openURL).toHaveBeenCalledWith(
-      'mailto:gofit.supportemail@gmail.com?subject=GoFit%20feedback&body=Please%20add%20weekly%20charts.',
-    );
+    expect(mockSubmitFeedback).toHaveBeenCalledWith('Please add weekly charts.');
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    expect(screen.getByText('Thanks. Your feedback was sent.')).toBeTruthy();
+    expect(screen.getByLabelText('Feedback message').props.value).toBe('');
+  });
+
+  it('shows an in-screen error when feedback submission fails', async () => {
+    mockSubmitFeedback.mockRejectedValueOnce(new Error('offline'));
+    const screen = renderScreen();
+
+    fireEvent.changeText(screen.getByLabelText('Feedback message'), 'Please add weekly charts.');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Send'));
+    });
+
+    expect(screen.getByText('Something went wrong. Please try again.')).toBeTruthy();
+    expect(Linking.openURL).not.toHaveBeenCalled();
   });
 });

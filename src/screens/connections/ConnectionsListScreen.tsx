@@ -16,9 +16,10 @@ import {
   disconnectHealthConnect,
   getHealthConnectPermissionStatus,
   requestHealthConnectPermissions,
-  syncHealthConnectDay,
   type HealthConnectPermissionStatus,
 } from '../../services/healthConnect';
+import { subscribeToHealthSample } from '../../services/healthSamples';
+import { syncHealthConnectWindow } from '../../services/healthSync';
 import type { HealthSampleDoc } from '../../types/firestore';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
@@ -76,6 +77,24 @@ export function ConnectionsListScreen() {
     };
   }, [t]);
 
+  React.useEffect(() => {
+    if (!user?.uid) {
+      setSample(EMPTY_SAMPLE);
+      return;
+    }
+
+    return subscribeToHealthSample(
+      user.uid,
+      dateKey,
+      (nextSample) => {
+        setSample(nextSample ?? EMPTY_SAMPLE);
+      },
+      (err) => {
+        setError(err.message);
+      },
+    );
+  }, [dateKey, user?.uid]);
+
   async function handleConnect() {
     if (isUnavailable) {
       setError(statusToMessage(connectionStatus, t));
@@ -125,8 +144,7 @@ export function ConnectionsListScreen() {
       throw new Error(t('connections.signInRequired'));
     }
 
-    const nextSample = await syncHealthConnectDay(user.uid, dateKey);
-    setSample(nextSample);
+    await syncHealthConnectWindow(user.uid, { force: true });
     setConnectionStatus('connected');
   }
 
@@ -211,15 +229,13 @@ export function ConnectionsListScreen() {
           )}
 
           <View style={styles.actions}>
-            <PrimaryButton
-              label={
-                isConnected
-                  ? t('connections.reconnectHealthConnect')
-                  : t('connections.connectHealthConnect')
-              }
-              isLoading={isSyncing}
-              onPress={handleConnect}
-            />
+            {!isConnected ? (
+              <PrimaryButton
+                label={t('connections.connectHealthConnect')}
+                isLoading={isSyncing}
+                onPress={handleConnect}
+              />
+            ) : null}
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel={t('connections.syncToday')}

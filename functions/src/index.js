@@ -2,7 +2,7 @@ const crypto = require('node:crypto');
 const admin = require('firebase-admin');
 const { HttpsError, onCall } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { defineSecret } = require('firebase-functions/params');
+const { defineSecret, defineString } = require('firebase-functions/params');
 const {
   DEFAULT_TIME_ZONE,
   carryForwardMissingWeightsForAllUsers,
@@ -12,12 +12,19 @@ admin.initializeApp();
 
 const db = admin.firestore();
 const owmApiKey = defineSecret('OWM_API_KEY');
+const feedbackRecipientEmail = defineString('FEEDBACK_RECIPIENT_EMAIL', {
+  default: 'contact@gofit.app',
+});
 
 const REGION = 'europe-west3';
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const THIRTY_DAYS_MS = 30 * ONE_DAY_MS;
 const UNVERIFIED_ACCOUNT_MAX_AGE_MS = 7 * ONE_DAY_MS;
+const FEEDBACK_MAX_LENGTH = 500;
+const FEEDBACK_MAIL_COLLECTION = 'mail';
+const FEEDBACK_EMAIL_SUBJECT = 'GoFit feedback';
 
 function requireAuth(request) {
   if (!request.auth?.uid) {
@@ -41,6 +48,38 @@ function normalizeEmail(email) {
   }
 
   return email.trim().toLowerCase();
+}
+
+function normalizeFeedbackMessage(message) {
+  if (typeof message !== 'string') {
+    throw new HttpsError('invalid-argument', 'Feedback message is required.');
+  }
+
+  const trimmed = message.trim();
+  if (!trimmed) {
+    throw new HttpsError('invalid-argument', 'Feedback message is required.');
+  }
+  if (trimmed.length > FEEDBACK_MAX_LENGTH) {
+    throw new HttpsError(
+      'invalid-argument',
+      `Feedback message must be ${FEEDBACK_MAX_LENGTH} characters or fewer.`,
+    );
+  }
+
+  return trimmed;
+}
+
+function escapeHtml(value) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildFeedbackHtml(message) {
+  return `<p>${escapeHtml(message).replace(/\r?\n/g, '<br>')}</p>`;
 }
 
 function getAttemptDecision(failures, now) {
@@ -140,6 +179,25 @@ exports.recordLoginAttempt = onCall({ region: REGION, enforceAppCheck: true }, a
   }
 
   return getAttemptDecision(recentFailures, now);
+});
+
+exports.submitFeedback = onCall({ region: REGION, enforceAppCheck: true }, async (request) => {
+  requireAppCheck(request);
+
+  const message = normalizeFeedbackMessage(request.data?.message);
+
+  await db.collection(FEEDBACK_MAIL_COLLECTION).add({
+    to: [feedbackRecipientEmail.value()],
+    message: {
+      subject: FEEDBACK_EMAIL_SUBJECT,
+      text: message,
+      html: buildFeedbackHtml(message),
+    },
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + THIRTY_DAYS_MS),
+  });
+
+  return { ok: true };
 });
 
 exports.recordSessionHeartbeat = onCall(

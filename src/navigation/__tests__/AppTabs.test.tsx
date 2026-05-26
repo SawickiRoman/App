@@ -35,6 +35,14 @@ jest.mock('../../i18n', () => ({
   }),
 }));
 
+jest.mock('../../theme', () => ({
+  useTheme: () => ({
+    colors: {
+      background: '#101820',
+    },
+  }),
+}));
+
 jest.mock('../DashboardStack', () => ({
   DashboardStack: () => null,
 }));
@@ -75,6 +83,9 @@ function getCapturedNavigatorProps() {
       __getCapturedNavigatorProps: () => {
         screenOptions?: {
           animation?: string;
+          sceneStyle?: {
+            backgroundColor?: string;
+          };
           transitionSpec?: {
             animation?: string;
             config?: {
@@ -111,6 +122,7 @@ describe('AppTabs', () => {
       expect.objectContaining({
         headerShown: false,
         animation: 'none',
+        sceneStyle: { backgroundColor: '#101820' },
       }),
     );
   });

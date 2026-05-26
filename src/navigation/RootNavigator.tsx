@@ -56,6 +56,7 @@ function SplashGate() {
 
 export function RootNavigator() {
   const navigationRef = React.useRef<NavigationContainerRef<RootStackParamList>>(null);
+  const { colors } = useTheme();
   const { t } = useTranslation();
   const {
     user,
@@ -171,7 +172,13 @@ export function RootNavigator() {
 
   return (
     <NavigationContainer ref={navigationRef}>
-      <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
+      <Stack.Navigator
+        screenOptions={{
+          headerShown: false,
+          animation: 'fade',
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
         {isHydrating ? (
           <Stack.Screen name="Auth" component={SplashGate} />
         ) : user && profile?.onboardingComplete ? (
@@ -196,6 +203,9 @@ export function RootNavigator() {
             title: t('weight.promptTitle'),
             presentation: 'modal',
             headerShown: true,
+            contentStyle: { backgroundColor: colors.background },
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.textPrimary,
           }}
         />
       </Stack.Navigator>

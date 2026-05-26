@@ -10,8 +10,12 @@ import type { FirebaseApp } from 'firebase/app';
 
 declare const require: (moduleName: string) => unknown;
 
-type NativeFirebaseApp = {
+type NativeFirebaseAppModule = {
   getApp: () => unknown;
+};
+
+type NativeAppCheckTokenResult = {
+  token: string;
 };
 
 type NativeAppCheckInstance = unknown;
@@ -21,7 +25,7 @@ type NativeAppCheckProvider = {
   getToken: () => Promise<AppCheckToken>;
 };
 
-type NativeAppCheckModule = {
+type NativeAppCheckExports = {
   ReactNativeFirebaseAppCheckProvider: new () => NativeAppCheckProvider;
   initializeAppCheck: (
     app?: unknown,
@@ -30,6 +34,17 @@ type NativeAppCheckModule = {
       isTokenAutoRefreshEnabled?: boolean;
     },
   ) => Promise<NativeAppCheckInstance>;
+  getToken: (
+    appCheckInstance: NativeAppCheckInstance,
+    forceRefresh?: boolean,
+  ) => Promise<NativeAppCheckTokenResult>;
+};
+
+type NativeAppCheckModules = {
+  getNativeApp: NativeFirebaseAppModule['getApp'];
+  ReactNativeFirebaseAppCheckProvider: NativeAppCheckExports['ReactNativeFirebaseAppCheckProvider'];
+  initializeNativeAppCheck: NativeAppCheckExports['initializeAppCheck'];
+  getNativeAppCheckToken: NativeAppCheckExports['getToken'];
 };
 
 type NativeProviderOptions = {
@@ -52,15 +67,21 @@ export function initializeFirebaseAppCheck(app: FirebaseApp): AppCheck | null {
     return appCheck;
   }
 
-  const nativeModules = loadNativeAppCheckModules();
-  if (!nativeModules) {
+  const nativeAppCheckModules = loadNativeAppCheckModules();
+  if (!nativeAppCheckModules) {
     return null;
   }
+  const {
+    getNativeApp,
+    ReactNativeFirebaseAppCheckProvider,
+    initializeNativeAppCheck,
+    getNativeAppCheckToken,
+  } = nativeAppCheckModules;
 
-  const nativeProvider = new nativeModules.appCheck.ReactNativeFirebaseAppCheckProvider();
+  const nativeProvider = new ReactNativeFirebaseAppCheckProvider();
   nativeProvider.configure(buildNativeProviderOptions());
 
-  const nativeAppCheck = nativeModules.appCheck.initializeAppCheck(nativeModules.app.getApp(), {
+  const nativeAppCheck = initializeNativeAppCheck(getNativeApp(), {
     provider: nativeProvider,
     isTokenAutoRefreshEnabled: true,
   });
@@ -68,8 +89,11 @@ export function initializeFirebaseAppCheck(app: FirebaseApp): AppCheck | null {
   appCheck = initializeAppCheck(app, {
     provider: new CustomProvider({
       getToken: async () => {
-        await nativeAppCheck;
-        return nativeProvider.getToken();
+        const tokenResult = await getNativeAppCheckToken(await nativeAppCheck, false);
+        return {
+          token: tokenResult.token,
+          expireTimeMillis: getJwtExpirationTimeMillis(tokenResult.token),
+        };
       },
     }),
     isTokenAutoRefreshEnabled: true,
@@ -99,18 +123,40 @@ function getAppCheckDebugToken(): string | undefined {
   return typeof token === 'string' && token.length > 0 ? token : undefined;
 }
 
-function loadNativeAppCheckModules(): {
-  app: NativeFirebaseApp;
-  appCheck: NativeAppCheckModule;
-} | null {
+function getJwtExpirationTimeMillis(token: string): number {
+  const [, payload] = token.split('.');
+  if (!payload) {
+    throw new Error('App Check token is not a JWT.');
+  }
+
+  const claims = JSON.parse(decodeBase64Url(payload)) as { exp?: unknown };
+  if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp)) {
+    throw new Error('App Check token is missing a valid exp claim.');
+  }
+
+  return claims.exp * 1000;
+}
+
+function decodeBase64Url(value: string): string {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=');
+  return atob(padded);
+}
+
+function loadNativeAppCheckModules(): NativeAppCheckModules | null {
   if (Platform.OS === 'web') {
     return null;
   }
 
   try {
+    const nativeApp = require('@react-native-firebase/app') as NativeFirebaseAppModule;
+    const nativeAppCheck = require('@react-native-firebase/app-check') as NativeAppCheckExports;
+
     return {
-      app: require('@react-native-firebase/app') as NativeFirebaseApp,
-      appCheck: require('@react-native-firebase/app-check') as NativeAppCheckModule,
+      getNativeApp: nativeApp.getApp,
+      ReactNativeFirebaseAppCheckProvider: nativeAppCheck.ReactNativeFirebaseAppCheckProvider,
+      initializeNativeAppCheck: nativeAppCheck.initializeAppCheck,
+      getNativeAppCheckToken: nativeAppCheck.getToken,
     };
   } catch {
     return null;

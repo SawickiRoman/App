@@ -5,6 +5,7 @@ import { LoginScreen } from '../screens/auth/LoginScreen';
 import { NicknamePromptScreen } from '../screens/auth/NicknamePromptScreen';
 import { SignUpScreen } from '../screens/auth/SignUpScreen';
 import { VerifyEmailGateScreen } from '../screens/auth/VerifyEmailGateScreen';
+import { useTheme } from '../theme';
 
 export type AuthStackParamList = {
   Login: undefined;
@@ -22,8 +23,13 @@ interface AuthStackProps {
 }
 
 export function AuthStack({ initialRouteName = 'Login', verifyEmail }: AuthStackProps) {
+  const { colors } = useTheme();
+
   return (
-    <Stack.Navigator initialRouteName={initialRouteName} screenOptions={{ headerShown: false }}>
+    <Stack.Navigator
+      initialRouteName={initialRouteName}
+      screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
+    >
       <Stack.Screen name="Login" component={LoginScreen} />
       <Stack.Screen name="SignUp" component={SignUpScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />

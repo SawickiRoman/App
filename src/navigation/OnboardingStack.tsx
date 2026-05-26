@@ -52,6 +52,9 @@ export function OnboardingStack() {
     <Stack.Navigator
       screenOptions={{
         headerShown: false,
+        contentStyle: {
+          backgroundColor: colors.background,
+        },
         animation:
           i18n.dir(i18n.resolvedLanguage ?? i18n.language) === 'rtl'
             ? 'slide_from_left'

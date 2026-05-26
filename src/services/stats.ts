@@ -15,7 +15,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { getWeightHistory } from './weights';
-import type { UserDayDoc, UserProfileCurrentDoc } from '../types/firestore';
+import type { HealthSampleDoc, UserDayDoc, UserProfileCurrentDoc } from '../types/firestore';
 import { roundWeightKg } from '../utils/goals';
 
 export type StatsPeriod = '7d' | '30d' | '90d' | '1y' | 'all';
@@ -95,9 +95,33 @@ export async function getCalorieSeries(
   );
 }
 
+export async function getActiveCalorieSeries(
+  uid: string,
+  fromDate: string | null,
+  toDate: string,
+): Promise<StatPoint[]> {
+  const snapshot = await getDocs(buildDateKeyQuery(uid, 'healthSamples', fromDate, toDate));
+  const pointsByDate = new Map<string, StatPoint>();
+
+  forEachSnapshotDoc(snapshot, (id, data) => {
+    pointsByDate.set(id, {
+      date: id,
+      value: Math.round((data as Partial<HealthSampleDoc>).activeKcal ?? 0),
+    });
+  });
+
+  if (!fromDate) {
+    return [...pointsByDate.values()].sort(sortByDate);
+  }
+
+  return buildDateKeys(fromDate, toDate).map(
+    (date) => pointsByDate.get(date) ?? { date, value: 0 },
+  );
+}
+
 function buildDateKeyQuery(
   uid: string,
-  collectionName: 'weights' | 'days',
+  collectionName: 'weights' | 'days' | 'healthSamples',
   fromDate: string | null,
   toDate: string,
 ) {

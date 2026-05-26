@@ -150,15 +150,17 @@ describe('healthConnect', () => {
       return { records: [] };
     });
 
-    await expect(syncHealthConnectDay('uid-1', '2026-05-07')).resolves.toEqual({
-      date: '2026-05-07',
-      steps: 3500,
-      activeKcal: 176,
-      sleepMinutes: 465,
-      weightKg: 82,
-      source: 'health_connect',
-      syncedAt: expect.any(String),
-    });
+    await expect(syncHealthConnectDay('uid-1', '2026-05-07')).resolves.toEqual(
+      expect.objectContaining({
+        date: '2026-05-07',
+        steps: 3500,
+        activeKcal: 176,
+        sleepMinutes: 465,
+        weightKg: 82,
+        source: 'health_connect',
+        syncedAt: expect.any(String),
+      }),
+    );
     expect(mockSaveHealthSample).toHaveBeenCalledWith(
       'uid-1',
       expect.objectContaining({
@@ -174,6 +176,66 @@ describe('healthConnect', () => {
     expect(mockReadRecords).toHaveBeenCalledWith('ActiveCaloriesBurned', expect.any(Object));
     expect(mockReadRecords).toHaveBeenCalledWith('SleepSession', expect.any(Object));
     expect(mockReadRecords).toHaveBeenCalledWith('Weight', expect.any(Object));
+  });
+
+  it('sums all Health Connect records for each metric and records included source metadata', async () => {
+    mockGetGrantedPermissions.mockResolvedValueOnce(HEALTH_CONNECT_PERMISSIONS);
+    mockReadRecords.mockImplementation(async (recordType: string) => {
+      if (recordType === 'Steps') {
+        return {
+          records: [
+            { count: 4000, metadata: { dataOrigin: 'com.fitbit.FitbitMobile' } },
+            { count: 1200, metadata: { dataOrigin: 'com.google.android.apps.fitness' } },
+          ],
+        };
+      }
+      if (recordType === 'ActiveCaloriesBurned') {
+        return {
+          records: [
+            {
+              energy: { inKilocalories: 225 },
+              metadata: { dataOrigin: 'com.google.android.apps.fitness' },
+            },
+            {
+              energy: { inKilocalories: 700 },
+              metadata: { dataOrigin: 'com.samsung.android.app.health' },
+            },
+          ],
+        };
+      }
+      if (recordType === 'SleepSession') {
+        return { records: [] };
+      }
+      if (recordType === 'Weight') {
+        return { records: [] };
+      }
+      return { records: [] };
+    });
+
+    await expect(syncHealthConnectDay('uid-1', '2026-05-07')).resolves.toEqual(
+      expect.objectContaining({
+        steps: 5200,
+        activeKcal: 925,
+        selectedSourceIds: [
+          'com.fitbit.FitbitMobile',
+          'com.google.android.apps.fitness',
+          'com.samsung.android.app.health',
+        ],
+        metricSourceSummary: expect.objectContaining({
+          steps: {
+            selectedSourceIds: ['com.fitbit.FitbitMobile', 'com.google.android.apps.fitness'],
+            usedFallback: false,
+          },
+          activeKcal: {
+            selectedSourceIds: [
+              'com.google.android.apps.fitness',
+              'com.samsung.android.app.health',
+            ],
+            usedFallback: false,
+          },
+        }),
+      }),
+    );
   });
 
   it('revokes Health Connect permissions on disconnect', async () => {

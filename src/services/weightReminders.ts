@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import i18n from '../i18n';
 import type { UserSettingsDoc } from '../types/firestore';
+import { logNotificationDiagnosticAsync } from './notificationDiagnostics';
 
 const WEIGHT_REMINDER_CHANNEL_ID = 'weight-reminders';
 export const WEIGHT_REMINDER_NOTIFICATION_TYPE = 'weight-reminder';
@@ -70,9 +71,20 @@ export async function cancelWeightReminderAsync(): Promise<void> {
   await Promise.all(
     matching.map((entry) => Notifications.cancelScheduledNotificationAsync(entry.identifier)),
   );
+
+  await Promise.all(
+    matching.map((entry) =>
+      logNotificationDiagnosticAsync('weight_reminder_cancelled', {
+        kind: 'weight',
+        identifier: entry.identifier,
+        trigger: entry.trigger,
+        cancelledAt: new Date().toISOString(),
+      }),
+    ),
+  );
 }
 
-function getWeightReminderWeekday(weekStart: UserSettingsDoc['weekStart']): number {
+export function getWeightReminderWeekday(weekStart: UserSettingsDoc['weekStart']): number {
   return weekStart === 'sunday' ? 1 : 2;
 }
 
@@ -100,11 +112,33 @@ export async function scheduleWeeklyWeightReminderAsync(
     ...(Platform.OS === 'android' ? { channelId: WEIGHT_REMINDER_CHANNEL_ID } : {}),
   };
 
-  await Notifications.scheduleNotificationAsync({
-    identifier: WEIGHT_REMINDER_NOTIFICATION_IDENTIFIER,
-    content,
-    trigger,
-  });
+  try {
+    const scheduledIdentifier = await Notifications.scheduleNotificationAsync({
+      identifier: WEIGHT_REMINDER_NOTIFICATION_IDENTIFIER,
+      content,
+      trigger,
+    });
+
+    await logNotificationDiagnosticAsync('weight_reminder_scheduled', {
+      kind: 'weight',
+      identifier: scheduledIdentifier,
+      triggerType: trigger.type,
+      expectedLocalFireTime: `weekly weekday=${trigger.weekday} ${String(trigger.hour).padStart(2, '0')}:${String(trigger.minute).padStart(2, '0')} local`,
+      scheduledAt: new Date().toISOString(),
+      trigger,
+    });
+  } catch (error) {
+    await logNotificationDiagnosticAsync('weight_reminder_schedule_failed', {
+      kind: 'weight',
+      identifier: WEIGHT_REMINDER_NOTIFICATION_IDENTIFIER,
+      triggerType: trigger.type,
+      expectedLocalFireTime: `weekly weekday=${trigger.weekday} ${String(trigger.hour).padStart(2, '0')}:${String(trigger.minute).padStart(2, '0')} local`,
+      scheduledAt: new Date().toISOString(),
+      trigger,
+      error,
+    });
+    throw error;
+  }
   return true;
 }
 

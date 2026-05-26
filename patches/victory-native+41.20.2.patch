@@ -1,0 +1,723 @@
+diff --git a/node_modules/victory-native/dist/cartesian/components/CartesianAxis.js b/node_modules/victory-native/dist/cartesian/components/CartesianAxis.js
+index e7ec19d..7e01b67 100644
+--- a/node_modules/victory-native/dist/cartesian/components/CartesianAxis.js
++++ b/node_modules/victory-native/dist/cartesian/components/CartesianAxis.js
+@@ -141,9 +141,7 @@ const CartesianAxis = ({ tickCount = tickHelpers_1.DEFAULT_TICK_COUNT, xTicksNor
+       </react_1.default.Fragment>);
+     });
+     const boundingFrame = react_1.default.useMemo(() => {
+-        const framePath = react_native_skia_1.Skia.Path.Make();
+-        framePath.addRect(react_native_skia_1.Skia.XYWHRect(xScale(x1), yScale(y1), xScale(x2) - xScale(x1), yScale(y2) - yScale(y1)));
+-        return framePath;
++        return react_native_skia_1.Skia.Path.Rect(react_native_skia_1.Skia.XYWHRect(xScale(x1), yScale(y1), xScale(x2) - xScale(x1), yScale(y2) - yScale(y1)));
+     }, [x1, x2, xScale, y1, y2, yScale]);
+     return (<>
+       {xTicks > 0 ? xAxisNodes : null}
+diff --git a/node_modules/victory-native/dist/cartesian/components/Frame.js b/node_modules/victory-native/dist/cartesian/components/Frame.js
+index f0a362d..20b4ad0 100644
+--- a/node_modules/victory-native/dist/cartesian/components/Frame.js
++++ b/node_modules/victory-native/dist/cartesian/components/Frame.js
+@@ -11,9 +11,8 @@ const Frame = ({ xScale, yScale, lineColor, lineWidth, linePathEffect, }) => {
+     const [x1 = 0, x2 = 0] = xScale.domain();
+     const [y1 = 0, y2 = 0] = yScale.domain();
+     const boundingFrame = react_1.default.useMemo(() => {
+-        const framePath = react_native_skia_1.Skia.Path.Make();
+         if (typeof lineWidth === "number") {
+-            framePath.addRect(react_native_skia_1.Skia.XYWHRect(xScale(x1), yScale(y1), xScale(x2) - xScale(x1), yScale(y2) - yScale(y1)));
++            const framePath = react_native_skia_1.Skia.Path.Rect(react_native_skia_1.Skia.XYWHRect(xScale(x1), yScale(y1), xScale(x2) - xScale(x1), yScale(y2) - yScale(y1)));
+             return <react_native_skia_1.Path key="full-frame" path={framePath} strokeWidth={lineWidth}/>;
+         }
+         else {
+diff --git a/node_modules/victory-native/dist/cartesian/components/Scatter.js b/node_modules/victory-native/dist/cartesian/components/Scatter.js
+index a716449..a9c5602 100644
+--- a/node_modules/victory-native/dist/cartesian/components/Scatter.js
++++ b/node_modules/victory-native/dist/cartesian/components/Scatter.js
+@@ -41,20 +41,20 @@ const AnimatedPath_1 = require("./AnimatedPath");
+ function Scatter(_a) {
+     var { points, animate, radius = 10, shape = "circle" } = _a, rest = __rest(_a, ["points", "animate", "radius", "shape"]);
+     const path = React.useMemo(() => {
+-        const p = react_native_skia_1.Skia.Path.Make();
++        const builder = react_native_skia_1.Skia.PathBuilder.Make();
+         points.forEach((pt) => {
+             const { x, y } = pt;
+             if (typeof y !== "number")
+                 return;
+             const r = typeof radius === "function" ? radius(pt) : radius;
+             if (shape === "circle")
+-                p.addCircle(x, y, r);
++                builder.addCircle(x, y, r);
+             else if (shape === "square")
+-                p.addRect(react_native_skia_1.Skia.XYWHRect(x - r, y - r, r * 2, r * 2));
++                builder.addRect(react_native_skia_1.Skia.XYWHRect(x - r, y - r, r * 2, r * 2));
+             else if (shape === "star")
+-                p.addPath(calculateStarPath(x, y, r, 5));
++                builder.addPath(calculateStarPath(x, y, r, 5));
+         });
+-        return p;
++        return builder.detach();
+     }, [points, radius, shape]);
+     return React.createElement(animate ? AnimatedPath_1.AnimatedPath : react_native_skia_1.Path, Object.assign(Object.assign({ path }, rest), (Boolean(animate) && { animate })));
+ }
+@@ -67,12 +67,12 @@ const calculateStarPath = (centerX, centerY, radius, points) => {
+         const y = centerY + Math.sin(angle) * (i % 2 === 0 ? radius : radius / 2);
+         vectors.unshift([x, y]);
+     }
+-    const path = react_native_skia_1.Skia.Path.Make();
++    const builder = react_native_skia_1.Skia.PathBuilder.Make();
+     const firstVec = vectors[0];
+-    firstVec && path.moveTo(firstVec[0], firstVec[1]);
++    firstVec && builder.moveTo(firstVec[0], firstVec[1]);
+     for (const vec of vectors.slice(1)) {
+-        path.lineTo(vec[0], vec[1]);
++        builder.lineTo(vec[0], vec[1]);
+     }
+-    path.close();
+-    return path;
++    builder.close();
++    return builder.detach();
+ };
+diff --git a/node_modules/victory-native/dist/cartesian/hooks/useAreaPath.js b/node_modules/victory-native/dist/cartesian/hooks/useAreaPath.js
+index d18ed61..8a6b25e 100644
+--- a/node_modules/victory-native/dist/cartesian/hooks/useAreaPath.js
++++ b/node_modules/victory-native/dist/cartesian/hooks/useAreaPath.js
+@@ -36,15 +36,15 @@ const useAreaPath = (points, y0, { curveType = "linear", connectMissingData = fa
+         const groups = connectMissingData
+             ? [(0, cleanPointsArray_1.cleanPointsArray)(points)]
+             : (0, groupPointsArray_1.groupPointsArray)(points);
+-        const p = react_native_skia_1.Skia.Path.Make();
++        const builder = react_native_skia_1.Skia.PathBuilder.Make();
+         groups.forEach((group) => {
+             var _a, _b;
+             const svgPath = (_a = (0, d3_shape_1.area)().y0(y0)) === null || _a === void 0 ? void 0 : _a.curve(curves_1.CURVES[curveType])((0, stitchDataArray_1.stitchDataArray)(group));
+             if (!svgPath)
+                 return;
+-            p.addPath((_b = react_native_skia_1.Skia.Path.MakeFromSVGString(svgPath)) !== null && _b !== void 0 ? _b : react_native_skia_1.Skia.Path.Make());
++            builder.addPath((_b = react_native_skia_1.Skia.Path.MakeFromSVGString(svgPath)) !== null && _b !== void 0 ? _b : react_native_skia_1.Skia.Path.Make());
+         });
+-        return p;
++        return builder.detach();
+     }, [connectMissingData, points, y0, curveType]);
+     return { path };
+ };
+diff --git a/node_modules/victory-native/dist/cartesian/hooks/useBarGroupPaths.js b/node_modules/victory-native/dist/cartesian/hooks/useBarGroupPaths.js
+index 4b97bf0..3814b63 100644
+--- a/node_modules/victory-native/dist/cartesian/hooks/useBarGroupPaths.js
++++ b/node_modules/victory-native/dist/cartesian/hooks/useBarGroupPaths.js
+@@ -48,7 +48,7 @@ const useBarGroupPaths = (points, chartBounds, betweenGroupPadding = 0, withinGr
+     }, [barWidth, groupWidth, points.length]);
+     const paths = React.useMemo(() => {
+         return points.map((pointSet, i) => {
+-            const p = react_native_skia_1.Skia.Path.Make();
++            const builder = react_native_skia_1.Skia.PathBuilder.Make();
+             const offset = -groupWidth / 2 + i * (barWidth + gapWidth);
+             pointSet.forEach(({ x, y, yValue }) => {
+                 if (typeof y !== "number")
+@@ -56,13 +56,13 @@ const useBarGroupPaths = (points, chartBounds, betweenGroupPadding = 0, withinGr
+                 const barHeight = yScale(0) - y;
+                 if (roundedCorners) {
+                     const nonUniformRoundedRect = (0, createRoundedRectPath_1.createRoundedRectPath)(x + offset, y, barWidth, barHeight, roundedCorners, Number(yValue));
+-                    p.addRRect(nonUniformRoundedRect);
++                    builder.addRRect(nonUniformRoundedRect);
+                 }
+                 else {
+-                    p.addRect(react_native_skia_1.Skia.XYWHRect(x + offset, y, barWidth, barHeight));
++                    builder.addRect(react_native_skia_1.Skia.XYWHRect(x + offset, y, barWidth, barHeight));
+                 }
+             });
+-            return p;
++            return builder.detach();
+         });
+     }, [barWidth, gapWidth, groupWidth, points, roundedCorners, yScale]);
+     return { barWidth, groupWidth, gapWidth, paths };
+diff --git a/node_modules/victory-native/dist/cartesian/hooks/useBarPath.js b/node_modules/victory-native/dist/cartesian/hooks/useBarPath.js
+index b4923fe..27d22b1 100644
+--- a/node_modules/victory-native/dist/cartesian/hooks/useBarPath.js
++++ b/node_modules/victory-native/dist/cartesian/hooks/useBarPath.js
+@@ -39,20 +39,20 @@ const useBarPath = (points, chartBounds, innerPadding = 0.2, roundedCorners, cus
+         barCount,
+     });
+     const path = React.useMemo(() => {
+-        const path = react_native_skia_1.Skia.Path.Make();
++        const builder = react_native_skia_1.Skia.PathBuilder.Make();
+         points.forEach(({ x, y, yValue }) => {
+             if (typeof y !== "number")
+                 return;
+             const barHeight = yScale(0) - y;
+             if (roundedCorners) {
+                 const nonUniformRoundedRect = (0, createRoundedRectPath_1.createRoundedRectPath)(x - barWidth / 2, y, barWidth, barHeight, roundedCorners, Number(yValue));
+-                path.addRRect(nonUniformRoundedRect);
++                builder.addRRect(nonUniformRoundedRect);
+             }
+             else {
+-                path.addRect(react_native_skia_1.Skia.XYWHRect(x - barWidth / 2, y, barWidth, barHeight));
++                builder.addRect(react_native_skia_1.Skia.XYWHRect(x - barWidth / 2, y, barWidth, barHeight));
+             }
+         });
+-        return path;
++        return builder.detach();
+     }, [barWidth, points, roundedCorners, yScale]);
+     return { path, barWidth };
+ };
+diff --git a/node_modules/victory-native/dist/cartesian/hooks/useLinePath.js b/node_modules/victory-native/dist/cartesian/hooks/useLinePath.js
+index b24d23d..079fcac 100644
+--- a/node_modules/victory-native/dist/cartesian/hooks/useLinePath.js
++++ b/node_modules/victory-native/dist/cartesian/hooks/useLinePath.js
+@@ -36,15 +36,15 @@ const useLinePath = (points, { curveType = "linear", connectMissingData = false
+         const groups = connectMissingData
+             ? [(0, cleanPointsArray_1.cleanPointsArray)(points)]
+             : (0, groupPointsArray_1.groupPointsArray)(points);
+-        const p = react_native_skia_1.Skia.Path.Make();
++        const builder = react_native_skia_1.Skia.PathBuilder.Make();
+         groups.forEach((group) => {
+             var _a;
+             const svgPath = (0, d3_shape_1.line)().curve(curves_1.CURVES[curveType])((0, stitchDataArray_1.stitchDataArray)(group));
+             if (!svgPath)
+                 return;
+-            p.addPath((_a = react_native_skia_1.Skia.Path.MakeFromSVGString(svgPath)) !== null && _a !== void 0 ? _a : react_native_skia_1.Skia.Path.Make());
++            builder.addPath((_a = react_native_skia_1.Skia.Path.MakeFromSVGString(svgPath)) !== null && _a !== void 0 ? _a : react_native_skia_1.Skia.Path.Make());
+         });
+-        return p;
++        return builder.detach();
+     }, [connectMissingData, points, curveType]);
+     return { path };
+ };
+diff --git a/node_modules/victory-native/dist/cartesian/hooks/useStackedAreaPaths.js b/node_modules/victory-native/dist/cartesian/hooks/useStackedAreaPaths.js
+index 1d267cb..78a418f 100644
+--- a/node_modules/victory-native/dist/cartesian/hooks/useStackedAreaPaths.js
++++ b/node_modules/victory-native/dist/cartesian/hooks/useStackedAreaPaths.js
+@@ -66,7 +66,7 @@ const useStackedAreaPaths = ({ pointsArray, colors, y0, curveType = "linear", ar
+     const paths = React.useMemo(() => {
+         const offsets = calculateOffsets(pointsArray, y0);
+         return pointsArray.map((points, layerIndex) => {
+-            const path = react_native_skia_1.Skia.Path.Make();
++            const builder = react_native_skia_1.Skia.PathBuilder.Make();
+             const groups = (0, groupPointsArray_1.groupPointsArray)(points);
+             let lowestPointOfLayer = y0;
+             let highestPointOfLayer = 0;
+@@ -90,7 +90,7 @@ const useStackedAreaPaths = ({ pointsArray, colors, y0, curveType = "linear", ar
+                 })
+                     .curve(curves_1.CURVES[curveType])(stitchedData);
+                 if (svgPath) {
+-                    path.addPath((_b = react_native_skia_1.Skia.Path.MakeFromSVGString(svgPath)) !== null && _b !== void 0 ? _b : react_native_skia_1.Skia.Path.Make());
++                    builder.addPath((_b = react_native_skia_1.Skia.Path.MakeFromSVGString(svgPath)) !== null && _b !== void 0 ? _b : react_native_skia_1.Skia.Path.Make());
+                 }
+             });
+             const options = areaOptions({
+@@ -98,7 +98,7 @@ const useStackedAreaPaths = ({ pointsArray, colors, y0, curveType = "linear", ar
+                 lowestY: lowestPointOfLayer,
+                 highestY: highestPointOfLayer,
+             });
+-            return Object.assign({ path, key: `area-${layerIndex}`, color: colors[layerIndex] }, options);
++            return Object.assign({ path: builder.detach(), key: `area-${layerIndex}`, color: colors[layerIndex] }, options);
+         });
+     }, [pointsArray, y0, curveType, colors, areaOptions]);
+     return paths;
+diff --git a/node_modules/victory-native/dist/cartesian/hooks/useStackedBarPaths.js b/node_modules/victory-native/dist/cartesian/hooks/useStackedBarPaths.js
+index bf360bd..4f2bbea 100644
+--- a/node_modules/victory-native/dist/cartesian/hooks/useStackedBarPaths.js
++++ b/node_modules/victory-native/dist/cartesian/hooks/useStackedBarPaths.js
+@@ -56,17 +56,17 @@ const useStackedBarPaths = ({ points, chartBounds, innerPadding = 0.25, barWidth
+                     isTop: isPositive ? isTop : isBottom,
+                 });
+                 const { roundedCorners, color } = options, ops = __rest(options, ["roundedCorners", "color"]);
+-                const path = react_native_skia_1.Skia.Path.Make();
++                const builder = react_native_skia_1.Skia.PathBuilder.Make();
+                 const barHeight = yScale(0) - y;
+                 const offset = isPositive
+                     ? (_c = barYPositionOffsetTracker === null || barYPositionOffsetTracker === void 0 ? void 0 : barYPositionOffsetTracker[point.xValue]) === null || _c === void 0 ? void 0 : _c[0]
+                     : (_d = barYPositionOffsetTracker === null || barYPositionOffsetTracker === void 0 ? void 0 : barYPositionOffsetTracker[point.xValue]) === null || _d === void 0 ? void 0 : _d[1];
+                 if (roundedCorners) {
+                     const nonUniformRoundedRect = (0, createRoundedRectPath_1.createRoundedRectPath)(x - barWidth / 2, y - (offset !== null && offset !== void 0 ? offset : 0), barWidth, barHeight, roundedCorners, Number(yValue));
+-                    path.addRRect(nonUniformRoundedRect);
++                    builder.addRRect(nonUniformRoundedRect);
+                 }
+                 else {
+-                    path.addRect(react_native_skia_1.Skia.XYWHRect(point.x - barWidth / 2, y - (offset !== null && offset !== void 0 ? offset : 0), barWidth, barHeight));
++                    builder.addRect(react_native_skia_1.Skia.XYWHRect(point.x - barWidth / 2, y - (offset !== null && offset !== void 0 ? offset : 0), barWidth, barHeight));
+                 }
+                 if (notNullAndUndefined(offset)) {
+                     if (isPositive) {
+@@ -76,7 +76,7 @@ const useStackedBarPaths = ({ points, chartBounds, innerPadding = 0.25, barWidth
+                         barYPositionOffsetTracker[point.xValue][1] = barHeight + offset; // accumulate the negative heights as we loop
+                     }
+                 }
+-                const bar = Object.assign({ path, key: `${i}-${j}`, color: color !== null && color !== void 0 ? color : colors[i] }, ops);
++                const bar = Object.assign({ path: builder.detach(), key: `${i}-${j}`, color: color !== null && color !== void 0 ? color : colors[i] }, ops);
+                 bars.push(bar);
+             });
+         });
+diff --git a/node_modules/victory-native/dist/pie/hooks/useSliceAngularInsetPath.js b/node_modules/victory-native/dist/pie/hooks/useSliceAngularInsetPath.js
+index 5bc5671..eb797ac 100644
+--- a/node_modules/victory-native/dist/pie/hooks/useSliceAngularInsetPath.js
++++ b/node_modules/victory-native/dist/pie/hooks/useSliceAngularInsetPath.js
+@@ -7,7 +7,7 @@ const radians_1 = require("../utils/radians");
+ const useSliceAngularInsetPath = ({ angularInset, slice, }) => {
+     const [path, paint] = (0, react_1.useMemo)(() => {
+         const { radius, center, innerRadius } = slice;
+-        const path = react_native_skia_1.Skia.Path.Make();
++        const builder = react_native_skia_1.Skia.PathBuilder.Make();
+         // Convert angles to radians for calculations
+         const startRadians = (0, radians_1.degreesToRadians)(slice.startAngle);
+         const endRadians = (0, radians_1.degreesToRadians)(slice.endAngle);
+@@ -19,27 +19,27 @@ const useSliceAngularInsetPath = ({ angularInset, slice, }) => {
+             const startPointOuterRadius = (0, radians_1.calculatePointOnCircumference)(center, radius, startRadians);
+             const endPointOuterRadius = (0, radians_1.calculatePointOnCircumference)(center, radius, endRadians);
+             // Move to center, draw line to start point, move to center, draw line to end point
+-            path.moveTo(startPointInnerRadius.x, startPointInnerRadius.y);
+-            path.lineTo(startPointOuterRadius.x, startPointOuterRadius.y);
+-            path.moveTo(endPointInnerRadius.x, endPointInnerRadius.y);
+-            path.lineTo(endPointOuterRadius.x, endPointOuterRadius.y);
++            builder.moveTo(startPointInnerRadius.x, startPointInnerRadius.y);
++            builder.lineTo(startPointOuterRadius.x, startPointOuterRadius.y);
++            builder.moveTo(endPointInnerRadius.x, endPointInnerRadius.y);
++            builder.lineTo(endPointOuterRadius.x, endPointOuterRadius.y);
+         }
+         else {
+             // Calculate start and end points on the circumference
+             const startPoint = (0, radians_1.calculatePointOnCircumference)(center, radius, startRadians);
+             const endPoint = (0, radians_1.calculatePointOnCircumference)(center, radius, endRadians);
+             // Move to center, draw line to start point, move to center, draw line to end point
+-            path.moveTo(center.x, center.y);
+-            path.lineTo(startPoint.x, startPoint.y);
+-            path.moveTo(center.x, center.y);
+-            path.lineTo(endPoint.x, endPoint.y);
++            builder.moveTo(center.x, center.y);
++            builder.lineTo(startPoint.x, startPoint.y);
++            builder.moveTo(center.x, center.y);
++            builder.lineTo(endPoint.x, endPoint.y);
+         }
+         // Create Paint for inset
+         const insetPaint = react_native_skia_1.Skia.Paint();
+         insetPaint.setColor(react_native_skia_1.Skia.Color(angularInset.angularStrokeColor));
+         insetPaint.setStyle(react_native_skia_1.PaintStyle.Stroke);
+         insetPaint.setStrokeWidth(angularInset.angularStrokeWidth);
+-        return [path, insetPaint];
++        return [builder.detach(), insetPaint];
+     }, [slice, angularInset]);
+     return [path, paint];
+ };
+diff --git a/node_modules/victory-native/dist/pie/hooks/useSlicePath.js b/node_modules/victory-native/dist/pie/hooks/useSlicePath.js
+index 5c95f8a..b546347 100644
+--- a/node_modules/victory-native/dist/pie/hooks/useSlicePath.js
++++ b/node_modules/victory-native/dist/pie/hooks/useSlicePath.js
+@@ -6,28 +6,28 @@ const react_1 = require("react");
+ const useSlicePath = ({ slice }) => {
+     const path = (0, react_1.useMemo)(() => {
+         const { radius, center, startAngle, endAngle, innerRadius } = slice;
+-        const path = react_native_skia_1.Skia.Path.Make();
++        const builder = react_native_skia_1.Skia.PathBuilder.Make();
+         // Draw the outer arc
+-        path.arcToOval(react_native_skia_1.Skia.XYWHRect(center.x - radius, center.y - radius, radius * 2, radius * 2), startAngle, endAngle - startAngle, false);
++        builder.arcToOval(react_native_skia_1.Skia.XYWHRect(center.x - radius, center.y - radius, radius * 2, radius * 2), startAngle, endAngle - startAngle, false);
+         if (slice.sliceIsEntireCircle) {
+             // If there's only one data point, draw the entire circle
+-            path.addOval(react_native_skia_1.Skia.XYWHRect(center.x - radius, center.y - radius, radius * 2, radius * 2));
++            builder.addOval(react_native_skia_1.Skia.XYWHRect(center.x - radius, center.y - radius, radius * 2, radius * 2));
+         }
+         if (innerRadius > 0) {
+             if (slice.sliceIsEntireCircle) {
+-                path.addOval(react_native_skia_1.Skia.XYWHRect(center.x - innerRadius, center.y - innerRadius, innerRadius * 2, innerRadius * 2));
+-                path.setFillType(react_native_skia_1.FillType.EvenOdd);
++                builder.addOval(react_native_skia_1.Skia.XYWHRect(center.x - innerRadius, center.y - innerRadius, innerRadius * 2, innerRadius * 2));
++                builder.setFillType(react_native_skia_1.FillType.EvenOdd);
+             }
+             else {
+                 // Draw the inner arc in reverse
+-                path.arcToOval(react_native_skia_1.Skia.XYWHRect(center.x - innerRadius, center.y - innerRadius, innerRadius * 2, innerRadius * 2), endAngle, startAngle - endAngle, false);
++                builder.arcToOval(react_native_skia_1.Skia.XYWHRect(center.x - innerRadius, center.y - innerRadius, innerRadius * 2, innerRadius * 2), endAngle, startAngle - endAngle, false);
+             }
+         }
+         else {
+             // If no inner radius, just draw a line back to the center (traditional pie slice)
+-            path.lineTo(center.x, center.y);
++            builder.lineTo(center.x, center.y);
+         }
+-        return path;
++        return builder.detach();
+     }, [slice]);
+     return path;
+ };
+diff --git a/node_modules/victory-native/src/cartesian/components/CartesianAxis.tsx b/node_modules/victory-native/src/cartesian/components/CartesianAxis.tsx
+index 5112729..798a6b2 100644
+--- a/node_modules/victory-native/src/cartesian/components/CartesianAxis.tsx
++++ b/node_modules/victory-native/src/cartesian/components/CartesianAxis.tsx
+@@ -218,9 +218,7 @@ export const CartesianAxis = <
+   });
+ 
+   const boundingFrame = React.useMemo(() => {
+-    const framePath = Skia.Path.Make();
+-
+-    framePath.addRect(
++    return Skia.Path.Rect(
+       Skia.XYWHRect(
+         xScale(x1),
+         yScale(y1),
+@@ -228,7 +226,6 @@ export const CartesianAxis = <
+         yScale(y2) - yScale(y1),
+       ),
+     );
+-    return framePath;
+   }, [x1, x2, xScale, y1, y2, yScale]);
+ 
+   return (
+diff --git a/node_modules/victory-native/src/cartesian/components/Frame.tsx b/node_modules/victory-native/src/cartesian/components/Frame.tsx
+index affdc81..8ff4683 100644
+--- a/node_modules/victory-native/src/cartesian/components/Frame.tsx
++++ b/node_modules/victory-native/src/cartesian/components/Frame.tsx
+@@ -14,10 +14,8 @@ export const Frame = ({
+   const [y1 = 0, y2 = 0] = yScale.domain();
+ 
+   const boundingFrame = React.useMemo(() => {
+-    const framePath = Skia.Path.Make();
+-
+     if (typeof lineWidth === "number") {
+-      framePath.addRect(
++      const framePath = Skia.Path.Rect(
+         Skia.XYWHRect(
+           xScale(x1),
+           yScale(y1),
+@@ -25,7 +23,6 @@ export const Frame = ({
+           yScale(y2) - yScale(y1),
+         ),
+       );
+-
+       return <Path key="full-frame" path={framePath} strokeWidth={lineWidth} />;
+     } else {
+       const lines = [];
+diff --git a/node_modules/victory-native/src/cartesian/components/Scatter.tsx b/node_modules/victory-native/src/cartesian/components/Scatter.tsx
+index 7ffe8db..d93c869 100644
+--- a/node_modules/victory-native/src/cartesian/components/Scatter.tsx
++++ b/node_modules/victory-native/src/cartesian/components/Scatter.tsx
+@@ -41,7 +41,7 @@ export function Scatter({
+   ...rest
+ }: React.PropsWithChildren<ScatterProps>) {
+   const path = React.useMemo(() => {
+-    const p = Skia.Path.Make();
++    const builder = Skia.PathBuilder.Make();
+ 
+     points.forEach((pt) => {
+       const { x, y } = pt;
+@@ -49,13 +49,14 @@ export function Scatter({
+ 
+       const r = typeof radius === "function" ? radius(pt) : radius;
+ 
+-      if (shape === "circle") p.addCircle(x, y, r);
++      if (shape === "circle") builder.addCircle(x, y, r);
+       else if (shape === "square")
+-        p.addRect(Skia.XYWHRect(x - r, y - r, r * 2, r * 2));
+-      else if (shape === "star") p.addPath(calculateStarPath(x, y, r, 5));
++        builder.addRect(Skia.XYWHRect(x - r, y - r, r * 2, r * 2));
++      else if (shape === "star")
++        builder.addPath(calculateStarPath(x, y, r, 5));
+     });
+ 
+-    return p;
++    return builder.detach();
+   }, [points, radius, shape]);
+ 
+   return React.createElement(animate ? AnimatedPath : Path, {
+@@ -79,12 +80,12 @@ const calculateStarPath = (
+     vectors.unshift([x, y]);
+   }
+ 
+-  const path = Skia.Path.Make();
++  const builder = Skia.PathBuilder.Make();
+   const firstVec = vectors[0];
+-  firstVec && path.moveTo(firstVec[0], firstVec[1]);
++  firstVec && builder.moveTo(firstVec[0], firstVec[1]);
+   for (const vec of vectors.slice(1)) {
+-    path.lineTo(vec[0], vec[1]);
++    builder.lineTo(vec[0], vec[1]);
+   }
+-  path.close();
+-  return path;
++  builder.close();
++  return builder.detach();
+ };
+diff --git a/node_modules/victory-native/src/cartesian/hooks/useAreaPath.ts b/node_modules/victory-native/src/cartesian/hooks/useAreaPath.ts
+index 03fa5e4..85e2dc4 100644
+--- a/node_modules/victory-native/src/cartesian/hooks/useAreaPath.ts
++++ b/node_modules/victory-native/src/cartesian/hooks/useAreaPath.ts
+@@ -23,7 +23,7 @@ export const useAreaPath = (
+       ? [cleanPointsArray(points)]
+       : groupPointsArray(points);
+ 
+-    const p = Skia.Path.Make();
++    const builder = Skia.PathBuilder.Make();
+ 
+     groups.forEach((group) => {
+       const svgPath = area().y0(y0)?.curve(CURVES[curveType])(
+@@ -31,10 +31,10 @@ export const useAreaPath = (
+       );
+       if (!svgPath) return;
+ 
+-      p.addPath(Skia.Path.MakeFromSVGString(svgPath) ?? Skia.Path.Make());
++      builder.addPath(Skia.Path.MakeFromSVGString(svgPath) ?? Skia.Path.Make());
+     });
+ 
+-    return p;
++    return builder.detach();
+   }, [connectMissingData, points, y0, curveType]);
+ 
+   return { path };
+diff --git a/node_modules/victory-native/src/cartesian/hooks/useBarGroupPaths.ts b/node_modules/victory-native/src/cartesian/hooks/useBarGroupPaths.ts
+index 4bfb6d4..d75a22b 100644
+--- a/node_modules/victory-native/src/cartesian/hooks/useBarGroupPaths.ts
++++ b/node_modules/victory-native/src/cartesian/hooks/useBarGroupPaths.ts
+@@ -42,7 +42,7 @@ export const useBarGroupPaths = (
+ 
+   const paths = React.useMemo(() => {
+     return points.map((pointSet, i) => {
+-      const p = Skia.Path.Make();
++      const builder = Skia.PathBuilder.Make();
+       const offset = -groupWidth / 2 + i * (barWidth + gapWidth);
+       pointSet.forEach(({ x, y, yValue }) => {
+         if (typeof y !== "number") return;
+@@ -56,12 +56,12 @@ export const useBarGroupPaths = (
+             roundedCorners,
+             Number(yValue),
+           );
+-          p.addRRect(nonUniformRoundedRect);
++          builder.addRRect(nonUniformRoundedRect);
+         } else {
+-          p.addRect(Skia.XYWHRect(x + offset, y, barWidth, barHeight));
++          builder.addRect(Skia.XYWHRect(x + offset, y, barWidth, barHeight));
+         }
+       });
+-      return p;
++      return builder.detach();
+     });
+   }, [barWidth, gapWidth, groupWidth, points, roundedCorners, yScale]);
+ 
+diff --git a/node_modules/victory-native/src/cartesian/hooks/useBarPath.ts b/node_modules/victory-native/src/cartesian/hooks/useBarPath.ts
+index 815f3e3..752a538 100644
+--- a/node_modules/victory-native/src/cartesian/hooks/useBarPath.ts
++++ b/node_modules/victory-native/src/cartesian/hooks/useBarPath.ts
+@@ -26,7 +26,7 @@ export const useBarPath = (
+   });
+ 
+   const path = React.useMemo(() => {
+-    const path = Skia.Path.Make();
++    const builder = Skia.PathBuilder.Make();
+ 
+     points.forEach(({ x, y, yValue }) => {
+       if (typeof y !== "number") return;
+@@ -42,13 +42,13 @@ export const useBarPath = (
+           roundedCorners,
+           Number(yValue),
+         );
+-        path.addRRect(nonUniformRoundedRect);
++        builder.addRRect(nonUniformRoundedRect);
+       } else {
+-        path.addRect(Skia.XYWHRect(x - barWidth / 2, y, barWidth, barHeight));
++        builder.addRect(Skia.XYWHRect(x - barWidth / 2, y, barWidth, barHeight));
+       }
+     });
+ 
+-    return path;
++    return builder.detach();
+   }, [barWidth, points, roundedCorners, yScale]);
+ 
+   return { path, barWidth };
+diff --git a/node_modules/victory-native/src/cartesian/hooks/useLinePath.ts b/node_modules/victory-native/src/cartesian/hooks/useLinePath.ts
+index 846686f..a271725 100644
+--- a/node_modules/victory-native/src/cartesian/hooks/useLinePath.ts
++++ b/node_modules/victory-native/src/cartesian/hooks/useLinePath.ts
+@@ -20,16 +20,16 @@ export const useLinePath = (
+     const groups = connectMissingData
+       ? [cleanPointsArray(points)]
+       : groupPointsArray(points);
+-    const p = Skia.Path.Make();
++    const builder = Skia.PathBuilder.Make();
+ 
+     groups.forEach((group) => {
+       const svgPath = line().curve(CURVES[curveType])(stitchDataArray(group));
+       if (!svgPath) return;
+ 
+-      p.addPath(Skia.Path.MakeFromSVGString(svgPath) ?? Skia.Path.Make());
++      builder.addPath(Skia.Path.MakeFromSVGString(svgPath) ?? Skia.Path.Make());
+     });
+ 
+-    return p;
++    return builder.detach();
+   }, [connectMissingData, points, curveType]);
+ 
+   return { path };
+diff --git a/node_modules/victory-native/src/cartesian/hooks/useStackedAreaPaths.ts b/node_modules/victory-native/src/cartesian/hooks/useStackedAreaPaths.ts
+index 3038b2f..7000d4d 100644
+--- a/node_modules/victory-native/src/cartesian/hooks/useStackedAreaPaths.ts
++++ b/node_modules/victory-native/src/cartesian/hooks/useStackedAreaPaths.ts
+@@ -90,7 +90,7 @@ export const useStackedAreaPaths = ({
+     const offsets = calculateOffsets(pointsArray, y0);
+ 
+     return pointsArray.map((points, layerIndex) => {
+-      const path = Skia.Path.Make();
++      const builder = Skia.PathBuilder.Make();
+       const groups = groupPointsArray(points);
+ 
+       let lowestPointOfLayer: number = y0;
+@@ -123,7 +123,7 @@ export const useStackedAreaPaths = ({
+           .curve(CURVES[curveType])(stitchedData);
+ 
+         if (svgPath) {
+-          path.addPath(
++          builder.addPath(
+             Skia.Path.MakeFromSVGString(svgPath) ?? Skia.Path.Make(),
+           );
+         }
+@@ -136,7 +136,7 @@ export const useStackedAreaPaths = ({
+       });
+ 
+       return {
+-        path,
++        path: builder.detach(),
+         key: `area-${layerIndex}`,
+         color: colors[layerIndex],
+         ...options,
+diff --git a/node_modules/victory-native/src/cartesian/hooks/useStackedBarPaths.ts b/node_modules/victory-native/src/cartesian/hooks/useStackedBarPaths.ts
+index f603024..d4179ed 100644
+--- a/node_modules/victory-native/src/cartesian/hooks/useStackedBarPaths.ts
++++ b/node_modules/victory-native/src/cartesian/hooks/useStackedBarPaths.ts
+@@ -96,7 +96,7 @@ export const useStackedBarPaths = ({
+         });
+         const { roundedCorners, color, ...ops } = options;
+ 
+-        const path = Skia.Path.Make();
++        const builder = Skia.PathBuilder.Make();
+         const barHeight = yScale(0) - y;
+ 
+         const offset = isPositive
+@@ -112,9 +112,9 @@ export const useStackedBarPaths = ({
+             roundedCorners,
+             Number(yValue),
+           );
+-          path.addRRect(nonUniformRoundedRect);
++          builder.addRRect(nonUniformRoundedRect);
+         } else {
+-          path.addRect(
++          builder.addRect(
+             Skia.XYWHRect(
+               point.x - barWidth / 2,
+               y - (offset ?? 0),
+@@ -133,7 +133,7 @@ export const useStackedBarPaths = ({
+         }
+ 
+         const bar = {
+-          path,
++          path: builder.detach(),
+           key: `${i}-${j}`,
+           color: color ?? colors[i],
+           ...ops,
+diff --git a/node_modules/victory-native/src/pie/hooks/useSliceAngularInsetPath.ts b/node_modules/victory-native/src/pie/hooks/useSliceAngularInsetPath.ts
+index 022dc49..5d2b66a 100644
+--- a/node_modules/victory-native/src/pie/hooks/useSliceAngularInsetPath.ts
++++ b/node_modules/victory-native/src/pie/hooks/useSliceAngularInsetPath.ts
+@@ -18,7 +18,7 @@ export const useSliceAngularInsetPath = ({
+   const [path, paint] = useMemo(() => {
+     const { radius, center, innerRadius } = slice;
+ 
+-    const path = Skia.Path.Make();
++    const builder = Skia.PathBuilder.Make();
+ 
+     // Convert angles to radians for calculations
+     const startRadians = degreesToRadians(slice.startAngle);
+@@ -49,10 +49,10 @@ export const useSliceAngularInsetPath = ({
+       );
+ 
+       // Move to center, draw line to start point, move to center, draw line to end point
+-      path.moveTo(startPointInnerRadius.x, startPointInnerRadius.y);
+-      path.lineTo(startPointOuterRadius.x, startPointOuterRadius.y);
+-      path.moveTo(endPointInnerRadius.x, endPointInnerRadius.y);
+-      path.lineTo(endPointOuterRadius.x, endPointOuterRadius.y);
++      builder.moveTo(startPointInnerRadius.x, startPointInnerRadius.y);
++      builder.lineTo(startPointOuterRadius.x, startPointOuterRadius.y);
++      builder.moveTo(endPointInnerRadius.x, endPointInnerRadius.y);
++      builder.lineTo(endPointOuterRadius.x, endPointOuterRadius.y);
+     } else {
+       // Calculate start and end points on the circumference
+       const startPoint = calculatePointOnCircumference(
+@@ -67,10 +67,10 @@ export const useSliceAngularInsetPath = ({
+       );
+ 
+       // Move to center, draw line to start point, move to center, draw line to end point
+-      path.moveTo(center.x, center.y);
+-      path.lineTo(startPoint.x, startPoint.y);
+-      path.moveTo(center.x, center.y);
+-      path.lineTo(endPoint.x, endPoint.y);
++      builder.moveTo(center.x, center.y);
++      builder.lineTo(startPoint.x, startPoint.y);
++      builder.moveTo(center.x, center.y);
++      builder.lineTo(endPoint.x, endPoint.y);
+     }
+ 
+     // Create Paint for inset
+@@ -78,7 +78,7 @@ export const useSliceAngularInsetPath = ({
+     insetPaint.setColor(Skia.Color(angularInset.angularStrokeColor));
+     insetPaint.setStyle(PaintStyle.Stroke);
+     insetPaint.setStrokeWidth(angularInset.angularStrokeWidth);
+-    return [path, insetPaint] as const;
++    return [builder.detach(), insetPaint] as const;
+   }, [slice, angularInset]);
+ 
+   return [path, paint] as const;
+diff --git a/node_modules/victory-native/src/pie/hooks/useSlicePath.ts b/node_modules/victory-native/src/pie/hooks/useSlicePath.ts
+index a5c8d53..499f1de 100644
+--- a/node_modules/victory-native/src/pie/hooks/useSlicePath.ts
++++ b/node_modules/victory-native/src/pie/hooks/useSlicePath.ts
+@@ -9,10 +9,10 @@ export const useSlicePath = ({ slice }: SlicePathArgs): SkPath => {
+   const path = useMemo(() => {
+     const { radius, center, startAngle, endAngle, innerRadius } = slice;
+ 
+-    const path = Skia.Path.Make();
++    const builder = Skia.PathBuilder.Make();
+ 
+     // Draw the outer arc
+-    path.arcToOval(
++    builder.arcToOval(
+       Skia.XYWHRect(
+         center.x - radius,
+         center.y - radius,
+@@ -25,7 +25,7 @@ export const useSlicePath = ({ slice }: SlicePathArgs): SkPath => {
+     );
+     if (slice.sliceIsEntireCircle) {
+       // If there's only one data point, draw the entire circle
+-      path.addOval(
++      builder.addOval(
+         Skia.XYWHRect(
+           center.x - radius,
+           center.y - radius,
+@@ -37,7 +37,7 @@ export const useSlicePath = ({ slice }: SlicePathArgs): SkPath => {
+ 
+     if (innerRadius > 0) {
+       if (slice.sliceIsEntireCircle) {
+-        path.addOval(
++        builder.addOval(
+           Skia.XYWHRect(
+             center.x - innerRadius,
+             center.y - innerRadius,
+@@ -45,10 +45,10 @@ export const useSlicePath = ({ slice }: SlicePathArgs): SkPath => {
+             innerRadius * 2,
+           ),
+         );
+-        path.setFillType(FillType.EvenOdd);
++        builder.setFillType(FillType.EvenOdd);
+       } else {
+         // Draw the inner arc in reverse
+-        path.arcToOval(
++        builder.arcToOval(
+           Skia.XYWHRect(
+             center.x - innerRadius,
+             center.y - innerRadius,
+@@ -62,10 +62,10 @@ export const useSlicePath = ({ slice }: SlicePathArgs): SkPath => {
+       }
+     } else {
+       // If no inner radius, just draw a line back to the center (traditional pie slice)
+-      path.lineTo(center.x, center.y);
++      builder.lineTo(center.x, center.y);
+     }
+ 
+-    return path;
++    return builder.detach();
+   }, [slice]);
+ 
+   return path;

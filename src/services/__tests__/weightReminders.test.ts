@@ -92,6 +92,19 @@ describe('weightReminders', () => {
     );
   });
 
+  it('does not use repeating time interval triggers for weight reminders', async () => {
+    await expect(scheduleWeeklyWeightReminderAsync('monday')).resolves.toBe(true);
+
+    expect(mockScheduleNotificationAsync).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        trigger: expect.objectContaining({
+          type: 'timeInterval',
+          repeats: true,
+        }),
+      }),
+    );
+  });
+
   it('does not schedule when notification permission is denied', async () => {
     mockGetPermissionsAsync.mockResolvedValueOnce({ granted: false });
     mockRequestPermissionsAsync.mockResolvedValueOnce({ granted: false });

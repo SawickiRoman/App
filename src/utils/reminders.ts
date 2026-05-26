@@ -4,10 +4,16 @@ export interface QuietHours {
 }
 
 export interface ReminderScheduleInput {
+  startTime: string;
   intervalMinutes: number;
   quietHours: QuietHours;
   now?: Date;
   limit?: number;
+}
+
+export interface DailyReminderScheduleTime {
+  hour: number;
+  minute: number;
 }
 
 const MINUTES_PER_DAY = 24 * 60;
@@ -44,23 +50,21 @@ export function isWithinQuietHours(minutes: number, quietHours: QuietHours): boo
   return minutes >= start || minutes < end;
 }
 
-function alignToNextInterval(now: Date, intervalMinutes: number): Date {
-  const candidate = new Date(now);
-  candidate.setSeconds(0, 0);
+function buildDailyAnchor(now: Date, startTime: string): Date {
+  const startMinutes = parseReminderTime(startTime);
+  const anchor = new Date(now);
+  anchor.setSeconds(0, 0);
 
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  const nextMinutes =
-    Math.floor(currentMinutes / intervalMinutes) * intervalMinutes + intervalMinutes;
-  const dayOffset = Math.floor(nextMinutes / MINUTES_PER_DAY);
-  const minuteOfDay = nextMinutes % MINUTES_PER_DAY;
+  if (startMinutes === null) {
+    return anchor;
+  }
 
-  candidate.setDate(candidate.getDate() + dayOffset);
-  candidate.setHours(Math.floor(minuteOfDay / 60), minuteOfDay % 60, 0, 0);
-
-  return candidate;
+  anchor.setHours(Math.floor(startMinutes / 60), startMinutes % 60, 0, 0);
+  return anchor;
 }
 
 export function buildReminderScheduleDates({
+  startTime,
   intervalMinutes,
   quietHours,
   now = new Date(),
@@ -68,9 +72,13 @@ export function buildReminderScheduleDates({
 }: ReminderScheduleInput): Date[] {
   const safeInterval = Math.max(15, Math.round(intervalMinutes));
   const schedule: Date[] = [];
-  let candidate = alignToNextInterval(now, safeInterval);
+  let candidate = buildDailyAnchor(now, startTime);
   let attempts = 0;
   const maxAttempts = Math.max(limit * 48, 128);
+
+  while (candidate <= now) {
+    candidate = new Date(candidate.getTime() + safeInterval * 60 * 1000);
+  }
 
   while (schedule.length < limit && attempts < maxAttempts) {
     const minuteOfDay = candidate.getHours() * 60 + candidate.getMinutes();
@@ -84,4 +92,32 @@ export function buildReminderScheduleDates({
   }
 
   return schedule;
+}
+
+export function buildDailyReminderScheduleTimes({
+  startTime,
+  intervalMinutes,
+  quietHours,
+}: Pick<
+  ReminderScheduleInput,
+  'startTime' | 'intervalMinutes' | 'quietHours'
+>): DailyReminderScheduleTime[] {
+  const safeInterval = Math.max(15, Math.round(intervalMinutes));
+  const startMinutes = parseReminderTime(startTime) ?? 8 * 60;
+  const slots: number[] = [];
+
+  for (let offset = 0; offset < MINUTES_PER_DAY; offset += safeInterval) {
+    const minuteOfDay = (startMinutes + offset) % MINUTES_PER_DAY;
+
+    if (!isWithinQuietHours(minuteOfDay, quietHours)) {
+      slots.push(minuteOfDay);
+    }
+  }
+
+  return slots
+    .sort((left, right) => left - right)
+    .map((minuteOfDay) => ({
+      hour: Math.floor(minuteOfDay / 60),
+      minute: minuteOfDay % 60,
+    }));
 }

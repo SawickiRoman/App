@@ -7,7 +7,12 @@ import { Screen } from '../../components/Screen';
 import { SkeletonBlock } from '../../components/Skeleton';
 import { useTranslation } from '../../i18n';
 import type { StatsStackParamList } from '../../navigation/StatsStack';
-import { getCalorieSeries, getStatsDateRange, getWeightSeries } from '../../services/stats';
+import {
+  getActiveCalorieSeries,
+  getCalorieSeries,
+  getStatsDateRange,
+  getWeightSeries,
+} from '../../services/stats';
 import type { StatPoint } from '../../services/stats';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
@@ -19,6 +24,7 @@ interface StatsHomeState {
   status: 'loading' | 'ready' | 'error';
   weight: StatPoint[];
   calories: StatPoint[];
+  activeCalories: StatPoint[];
 }
 
 export function StatsHomeScreen({ navigation }: Props) {
@@ -29,11 +35,12 @@ export function StatsHomeScreen({ navigation }: Props) {
     status: 'loading',
     weight: [],
     calories: [],
+    activeCalories: [],
   });
 
   React.useEffect(() => {
     if (!user?.uid) {
-      setState({ status: 'error', weight: [], calories: [] });
+      setState({ status: 'error', weight: [], calories: [], activeCalories: [] });
       return;
     }
 
@@ -46,8 +53,9 @@ export function StatsHomeScreen({ navigation }: Props) {
     Promise.allSettled([
       getWeightSeries(uid, range.fromDate, range.toDate),
       getCalorieSeries(uid, range.fromDate, range.toDate),
+      getActiveCalorieSeries(uid, range.fromDate, range.toDate),
     ])
-      .then(([weightResult, calorieResult]) => {
+      .then(([weightResult, calorieResult, activeCalorieResult]) => {
         if (!isActive) {
           return;
         }
@@ -60,8 +68,19 @@ export function StatsHomeScreen({ navigation }: Props) {
           console.error('[StatsHomeScreen] Failed to load calorie stats:', calorieResult.reason);
         }
 
-        if (weightResult.status === 'rejected' && calorieResult.status === 'rejected') {
-          setState({ status: 'error', weight: [], calories: [] });
+        if (activeCalorieResult.status === 'rejected') {
+          console.error(
+            '[StatsHomeScreen] Failed to load active calorie stats:',
+            activeCalorieResult.reason,
+          );
+        }
+
+        if (
+          weightResult.status === 'rejected' &&
+          calorieResult.status === 'rejected' &&
+          activeCalorieResult.status === 'rejected'
+        ) {
+          setState({ status: 'error', weight: [], calories: [], activeCalories: [] });
           return;
         }
 
@@ -69,12 +88,14 @@ export function StatsHomeScreen({ navigation }: Props) {
           status: 'ready',
           weight: weightResult.status === 'fulfilled' ? weightResult.value : [],
           calories: calorieResult.status === 'fulfilled' ? calorieResult.value : [],
+          activeCalories:
+            activeCalorieResult.status === 'fulfilled' ? activeCalorieResult.value : [],
         });
       })
       .catch((error: unknown) => {
         if (isActive) {
           console.error('[StatsHomeScreen] Failed to load stats:', error);
-          setState({ status: 'error', weight: [], calories: [] });
+          setState({ status: 'error', weight: [], calories: [], activeCalories: [] });
         }
       });
 
@@ -147,6 +168,28 @@ export function StatsHomeScreen({ navigation }: Props) {
               data={state.calories}
               height={142}
               color={colors.secondary}
+              interactive={false}
+            />
+          }
+        />
+
+        <StatsCard
+          title={t('stats.caloriesBurned')}
+          subtitle={t('stats.last7Days')}
+          unit={t('common.kcal')}
+          data={state.activeCalories}
+          sparseCount={state.activeCalories.filter((point) => point.value > 0).length}
+          currentLabel={t('stats.current')}
+          averageLabel={t('stats.average')}
+          emptyTitle={t('stats.noBurnedCaloriesTitle')}
+          emptyBody={t('stats.noBurnedCaloriesBody')}
+          sparseBody={t('stats.sparseDataBody')}
+          onPress={() => undefined}
+          chart={
+            <BarChart
+              data={state.activeCalories}
+              height={142}
+              color={colors.primary}
               interactive={false}
             />
           }

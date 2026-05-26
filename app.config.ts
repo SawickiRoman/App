@@ -38,6 +38,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
     permissions: [
+      'android.permission.SCHEDULE_EXACT_ALARM',
       'android.permission.ACTIVITY_RECOGNITION',
       'android.permission.health.READ_STEPS',
       'android.permission.health.READ_ACTIVE_CALORIES_BURNED',
@@ -60,7 +61,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-notifications',
       {
-        icon: './assets/adaptive-icon.png',
+        icon: './assets/notification-icon.png',
         color: '#0EA5E9',
       },
     ],

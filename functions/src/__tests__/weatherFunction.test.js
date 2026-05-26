@@ -40,6 +40,9 @@ test('getWeather allows authenticated app requests without App Check', async () 
 
     if (request === 'firebase-functions/params') {
       return {
+        defineString() {
+          return { value: () => 'contact@gofit.app' };
+        },
         defineSecret() {
           return { value: () => 'secret-key' };
         },

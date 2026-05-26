@@ -2,7 +2,12 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { ThemeProvider } from '../../../theme';
 import { useAuthStore } from '../../../store/authStore';
-import { getCalorieSeries, getStatsDateRange, getWeightSeries } from '../../../services/stats';
+import {
+  getActiveCalorieSeries,
+  getCalorieSeries,
+  getStatsDateRange,
+  getWeightSeries,
+} from '../../../services/stats';
 import { CaloriesHistoryScreen } from '../CaloriesHistoryScreen';
 import { WeightHistoryScreen } from '../WeightHistoryScreen';
 
@@ -28,6 +33,7 @@ jest.mock('../../../components/charts/BarChart', () => ({
 jest.mock('../../../services/stats', () => ({
   __esModule: true,
   getCalorieSeries: jest.fn(),
+  getActiveCalorieSeries: jest.fn(),
   getStatsDateRange: jest.fn(),
   getWeightSeries: jest.fn(),
 }));
@@ -35,6 +41,7 @@ jest.mock('../../../services/stats', () => ({
 const mockGetStatsDateRange = getStatsDateRange as jest.Mock;
 const mockGetWeightSeries = getWeightSeries as jest.Mock;
 const mockGetCalorieSeries = getCalorieSeries as jest.Mock;
+const mockGetActiveCalorieSeries = getActiveCalorieSeries as jest.Mock;
 
 function seedAuthStore() {
   act(() => {
@@ -55,6 +62,7 @@ describe('Stats history screens', () => {
     });
     mockGetWeightSeries.mockResolvedValue([{ date: '2026-04-23', value: 82.3 }]);
     mockGetCalorieSeries.mockResolvedValue([{ date: '2026-04-23', value: 2100 }]);
+    mockGetActiveCalorieSeries.mockResolvedValue([{ date: '2026-04-23', value: 430 }]);
   });
 
   afterEach(() => {

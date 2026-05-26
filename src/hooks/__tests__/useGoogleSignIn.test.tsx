@@ -96,6 +96,6 @@ describe('Google sign-in config', () => {
     await waitFor(() => {
       expect(mockSignInGoogle).toHaveBeenCalledWith('google-id-token');
     });
-    expect(onSuccess).toHaveBeenCalled();
+    expect(onSuccess).toHaveBeenCalledWith({ uid: 'user-1' });
   });
 });

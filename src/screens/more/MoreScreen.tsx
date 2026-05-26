@@ -1,5 +1,6 @@
 import React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { SettingsPickerModal } from '../../components/SettingsPickerModal';
 import { Screen } from '../../components/Screen';
@@ -8,6 +9,11 @@ import type { MoreStackParamList } from '../../navigation/MoreStack';
 import { signOutSession } from '../../services/auth';
 import { signOutAllDevices } from '../../services/sessionSecurity';
 import { updateUserSettings } from '../../services/settings';
+import {
+  buildDefaultLocalReminderSettings,
+  getLocalReminderSettings,
+  type LocalWaterReminderSettings,
+} from '../../services/localReminderSettings';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
@@ -80,7 +86,10 @@ export function MoreScreen({ navigation }: Props) {
   const currentProfile = useAuthStore((state) => state.currentProfile);
   const settings = useAuthStore((state) => state.settings);
   const setSettings = useAuthStore((state) => state.setSettings);
-  const reminders = settings?.reminders;
+  const isFocused = useIsFocused();
+  const [waterReminders, setWaterReminders] = React.useState<LocalWaterReminderSettings>(
+    buildDefaultLocalReminderSettings().water,
+  );
   const [isSaving, setIsSaving] = React.useState(false);
   const [activePicker, setActivePicker] = React.useState<null | 'theme' | 'weekStart' | 'language'>(
     null,
@@ -107,6 +116,24 @@ export function MoreScreen({ navigation }: Props) {
   const themeLabel = t(`settings.theme${capitalize(themeValue)}`);
   const weekStartLabel = t(`settings.${weekStartValue}`);
   const languageLabel = t(getLanguageTitleKey(languageValue));
+
+  React.useEffect(() => {
+    if (!user?.uid || !isFocused) {
+      return;
+    }
+
+    let isActive = true;
+
+    void getLocalReminderSettings(user.uid).then((localSettings) => {
+      if (isActive) {
+        setWaterReminders(localSettings.water);
+      }
+    });
+
+    return () => {
+      isActive = false;
+    };
+  }, [isFocused, user?.uid]);
 
   const pickerConfig =
     activePicker === 'theme'
@@ -254,10 +281,12 @@ export function MoreScreen({ navigation }: Props) {
             />
             <MoreRow
               title={t('more.reminders')}
-              body={reminders?.enabled ? t('reminders.enabledBody') : t('reminders.disabledBody')}
+              body={
+                waterReminders.enabled ? t('reminders.enabledBody') : t('reminders.disabledBody')
+              }
               meta={
-                reminders?.enabled
-                  ? t('reminders.reminderSummary', { minutes: reminders.intervalMinutes })
+                waterReminders.enabled
+                  ? t('reminders.reminderSummary', { minutes: waterReminders.intervalMinutes })
                   : t('reminders.offSummary')
               }
               onPress={() => navigation.navigate('ReminderSettings')}

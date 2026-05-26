@@ -9,6 +9,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { type NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { User } from 'firebase/auth';
 import { useTheme } from '../../theme';
 import { spacing } from '../../theme/tokens';
 import { useTranslation } from '../../i18n';
@@ -16,7 +17,7 @@ import { TextField } from '../../components/TextField';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { SocialButton } from '../../components/SocialButton';
 import { Screen } from '../../components/Screen';
-import { signUpEmail, sendVerification } from '../../services/auth';
+import { getUserProfile, signUpEmail, sendVerification } from '../../services/auth';
 import { isGoogleSignInConfigured, useGoogleSignIn } from '../../hooks/useGoogleSignIn';
 import { deriveNicknameFromEmail } from '../../utils/nickname';
 import { getPasswordStrengthScore, validatePasswordPolicy } from '../../utils/passwordPolicy';
@@ -61,6 +62,19 @@ export function SignUpScreen({ navigation, route }: Props) {
       setError(err instanceof Error ? err.message : t('auth.errorGeneric'));
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function handleGoogleSuccess(nextUser: User) {
+    setError('');
+    try {
+      const existingProfile = await getUserProfile(nextUser.uid);
+
+      if (!existingProfile) {
+        navigation.replace('NicknamePrompt');
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : t('auth.errorGeneric'));
     }
   }
 
@@ -134,7 +148,10 @@ export function SignUpScreen({ navigation, route }: Props) {
             </View>
 
             {googleEnabled ? (
-              <GoogleSignupButton onError={(message) => setError(message)} />
+              <GoogleSignupButton
+                onSuccess={(nextUser) => void handleGoogleSuccess(nextUser)}
+                onError={(message) => setError(message)}
+              />
             ) : (
               <Text style={[styles.googleUnavailableText, { color: colors.textSecondary }]}>
                 {t('auth.googleUnavailable')}
@@ -160,9 +177,15 @@ export function SignUpScreen({ navigation, route }: Props) {
   );
 }
 
-function GoogleSignupButton({ onError }: { onError: (message: string) => void }) {
+function GoogleSignupButton({
+  onSuccess,
+  onError,
+}: {
+  onSuccess: (user: User) => void;
+  onError: (message: string) => void;
+}) {
   const { t } = useTranslation();
-  const { promptAsync, isLoading } = useGoogleSignIn(undefined, (err) => onError(err.message));
+  const { promptAsync, isLoading } = useGoogleSignIn(onSuccess, (err) => onError(err.message));
 
   return (
     <SocialButton

@@ -32,8 +32,42 @@ export function normalizeHealthSample(
     sleepMinutes: normalizeNonNegativeInteger(data.sleepMinutes),
     weightKg: normalizeWeightKg(data.weightKg),
     source: 'health_connect',
+    selectedSourceIds: normalizeStringArray(data.selectedSourceIds),
+    metricSourceSummary: normalizeMetricSourceSummary(data.metricSourceSummary),
     syncedAt: typeof data.syncedAt === 'string' ? data.syncedAt : dateKey,
   };
+}
+
+function normalizeStringArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const normalized = value.filter((entry): entry is string => typeof entry === 'string');
+  return normalized.length > 0 ? [...new Set(normalized)] : undefined;
+}
+
+function normalizeMetricSourceSummary(
+  value: Partial<HealthSampleDoc>['metricSourceSummary'],
+): HealthSampleDoc['metricSourceSummary'] | undefined {
+  if (!value || typeof value !== 'object') {
+    return undefined;
+  }
+
+  const summary: HealthSampleDoc['metricSourceSummary'] = {};
+  for (const metric of ['steps', 'activeKcal', 'sleepMinutes', 'weightKg'] as const) {
+    const entry = value[metric];
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+
+    summary[metric] = {
+      selectedSourceIds: normalizeStringArray(entry.selectedSourceIds) ?? [],
+      usedFallback: Boolean(entry.usedFallback),
+    };
+  }
+
+  return Object.keys(summary).length > 0 ? summary : undefined;
 }
 
 export async function saveHealthSample(

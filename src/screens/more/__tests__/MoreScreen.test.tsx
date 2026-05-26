@@ -5,6 +5,11 @@ import { MoreScreen } from '../MoreScreen';
 import { useAuthStore } from '../../../store/authStore';
 import type { UserSettingsDoc } from '../../../types/firestore';
 
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useIsFocused: jest.fn(() => true),
+}));
+
 jest.mock('react-native-safe-area-context', () => {
   const React = require('react');
 
@@ -31,10 +36,55 @@ jest.mock('../../../services/auth', () => ({
   signOutSession: jest.fn(),
 }));
 
+jest.mock('../../../services/sessionSecurity', () => ({
+  signOutAllDevices: jest.fn(),
+}));
+
 jest.mock('../../../services/weightReminders', () => ({
   cancelWeightReminderAsync: jest.fn(),
   isWeightReminderEnabledAsync: jest.fn(async () => false),
   scheduleWeeklyWeightReminderAsync: jest.fn(async () => true),
+}));
+
+jest.mock('../../../services/localReminderSettings', () => ({
+  buildDefaultLocalReminderSettings: jest.fn(() => ({
+    water: {
+      enabled: false,
+      startTime: '08:00',
+      intervalMinutes: 120,
+      quietHours: {
+        start: '22:00',
+        end: '07:00',
+      },
+      updatedAt: '1970-01-01T00:00:00.000Z',
+    },
+    weight: {
+      enabled: false,
+      weekday: 2,
+      hour: 9,
+      minute: 0,
+      updatedAt: '1970-01-01T00:00:00.000Z',
+    },
+  })),
+  getLocalReminderSettings: jest.fn(async () => ({
+    water: {
+      enabled: false,
+      startTime: '08:00',
+      intervalMinutes: 120,
+      quietHours: {
+        start: '22:00',
+        end: '07:00',
+      },
+      updatedAt: '1970-01-01T00:00:00.000Z',
+    },
+    weight: {
+      enabled: false,
+      weekday: 2,
+      hour: 9,
+      minute: 0,
+      updatedAt: '1970-01-01T00:00:00.000Z',
+    },
+  })),
 }));
 
 function createSettings(overrides: Partial<UserSettingsDoc> = {}): UserSettingsDoc {
@@ -42,14 +92,6 @@ function createSettings(overrides: Partial<UserSettingsDoc> = {}): UserSettingsD
     theme: 'system',
     language: 'en',
     weekStart: 'sunday',
-    reminders: {
-      enabled: false,
-      intervalMinutes: 120,
-      quietHours: {
-        start: '22:00',
-        end: '07:00',
-      },
-    },
     updatedAt: '2026-04-19T12:00:00.000Z',
     ...overrides,
   };

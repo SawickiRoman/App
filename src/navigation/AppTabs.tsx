@@ -7,6 +7,7 @@ import { ConnectionsStack } from './ConnectionsStack';
 import { DashboardStack } from './DashboardStack';
 import { MoreStack } from './MoreStack';
 import { StatsStack } from './StatsStack';
+import { useTheme } from '../theme';
 
 export type AppTabsParamList = {
   Dashboard: undefined;
@@ -20,11 +21,16 @@ const Tab = createBottomTabNavigator<AppTabsParamList>();
 
 export function AppTabs() {
   const { t } = useTranslation();
+  const { colors } = useTheme();
 
   return (
     <Tab.Navigator
       tabBar={(props) => <BottomTabBar {...props} />}
-      screenOptions={{ headerShown: false, animation: 'none' }}
+      screenOptions={{
+        headerShown: false,
+        animation: 'none',
+        sceneStyle: { backgroundColor: colors.background },
+      }}
     >
       <Tab.Screen
         name="Dashboard"

@@ -1,12 +1,14 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import i18n from '../i18n';
-import type { UserSettingsDoc } from '../types/firestore';
-import { buildReminderScheduleDates } from '../utils/reminders';
+import { buildDailyReminderScheduleTimes } from '../utils/reminders';
+import { logNotificationDiagnosticAsync } from './notificationDiagnostics';
+import type { LocalWaterReminderSettings } from './localReminderSettings';
 
 const WATER_REMINDER_CHANNEL_ID = 'water-reminders';
 const WATER_REMINDER_NOTIFICATION_TYPE = 'water-reminder';
 const WATER_REMINDER_NOTIFICATION_IDENTIFIER_PREFIX = 'gofit.water-reminder.';
+const WATER_REMINDER_DAILY_IDENTIFIER_PREFIX = `${WATER_REMINDER_NOTIFICATION_IDENTIFIER_PREFIX}daily.`;
 
 let hasConfiguredNotifications = false;
 
@@ -64,10 +66,21 @@ export async function cancelWaterRemindersAsync(): Promise<void> {
   await Promise.all(
     matching.map((entry) => Notifications.cancelScheduledNotificationAsync(entry.identifier)),
   );
+
+  await Promise.all(
+    matching.map((entry) =>
+      logNotificationDiagnosticAsync('water_reminder_cancelled', {
+        kind: 'water',
+        identifier: entry.identifier,
+        trigger: entry.trigger,
+        cancelledAt: new Date().toISOString(),
+      }),
+    ),
+  );
 }
 
 export async function syncWaterReminderScheduleAsync(
-  reminders: UserSettingsDoc['reminders'],
+  reminders: LocalWaterReminderSettings,
 ): Promise<number> {
   await configureNotificationsAsync();
   await cancelWaterRemindersAsync();
@@ -76,7 +89,8 @@ export async function syncWaterReminderScheduleAsync(
     return 0;
   }
 
-  const schedule = buildReminderScheduleDates({
+  const schedule = buildDailyReminderScheduleTimes({
+    startTime: reminders.startTime,
     intervalMinutes: reminders.intervalMinutes,
     quietHours: reminders.quietHours,
   });
@@ -85,24 +99,49 @@ export async function syncWaterReminderScheduleAsync(
   const body = i18n.t('reminders.notificationBody');
 
   await Promise.all(
-    schedule.map((date) => {
+    schedule.map(async ({ hour, minute }) => {
       const content: Notifications.NotificationContentInput = {
         title,
         body,
         sound: false,
       };
 
-      const trigger: Notifications.DateTriggerInput = {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date,
+      const trigger: Notifications.DailyTriggerInput = {
+        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        hour,
+        minute,
         ...(Platform.OS === 'android' ? { channelId: WATER_REMINDER_CHANNEL_ID } : {}),
       };
+      const timeKey = `${String(hour).padStart(2, '0')}${String(minute).padStart(2, '0')}`;
+      const identifier = `${WATER_REMINDER_DAILY_IDENTIFIER_PREFIX}${timeKey}`;
 
-      return Notifications.scheduleNotificationAsync({
-        identifier: `${WATER_REMINDER_NOTIFICATION_IDENTIFIER_PREFIX}${date.getTime()}`,
-        content,
-        trigger,
-      });
+      try {
+        const scheduledIdentifier = await Notifications.scheduleNotificationAsync({
+          identifier,
+          content,
+          trigger,
+        });
+
+        await logNotificationDiagnosticAsync('water_reminder_scheduled', {
+          kind: 'water',
+          identifier: scheduledIdentifier,
+          triggerType: trigger.type,
+          expectedLocalFireTime: `daily ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} local`,
+          scheduledAt: new Date().toISOString(),
+          trigger,
+        });
+      } catch (error) {
+        await logNotificationDiagnosticAsync('water_reminder_schedule_failed', {
+          kind: 'water',
+          identifier,
+          triggerType: trigger.type,
+          expectedLocalFireTime: `daily ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} local`,
+          scheduledAt: new Date().toISOString(),
+          trigger,
+          error,
+        });
+        throw error;
+      }
     }),
   );
 

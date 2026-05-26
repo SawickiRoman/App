@@ -6,7 +6,8 @@ import { ConnectionsListScreen } from '../ConnectionsListScreen';
 const mockDisconnectHealthConnect = jest.fn();
 const mockGetHealthConnectPermissionStatus = jest.fn();
 const mockRequestHealthConnectPermissions = jest.fn();
-const mockSyncHealthConnectDay = jest.fn();
+const mockSubscribeToHealthSample = jest.fn();
+const mockSyncHealthConnectWindow = jest.fn();
 
 jest.mock('../../../store/authStore', () => ({
   useAuthStore: (selector: (state: { user: { uid: string } }) => unknown) =>
@@ -21,10 +22,17 @@ jest.mock(
       mockGetHealthConnectPermissionStatus(...args),
     requestHealthConnectPermissions: (...args: unknown[]) =>
       mockRequestHealthConnectPermissions(...args),
-    syncHealthConnectDay: (...args: unknown[]) => mockSyncHealthConnectDay(...args),
   }),
   { virtual: true },
 );
+
+jest.mock('../../../services/healthSamples', () => ({
+  subscribeToHealthSample: (...args: unknown[]) => mockSubscribeToHealthSample(...args),
+}));
+
+jest.mock('../../../services/healthSync', () => ({
+  syncHealthConnectWindow: (...args: unknown[]) => mockSyncHealthConnectWindow(...args),
+}));
 
 jest.mock('react-native-safe-area-context', () => {
   const React = require('react');
@@ -47,15 +55,23 @@ describe('ConnectionsListScreen', () => {
       grantedPermissions: [],
       missingPermissions: [],
     });
-    mockSyncHealthConnectDay.mockResolvedValue({
-      date: '2026-05-07',
-      steps: 8421,
-      activeKcal: 389,
-      sleepMinutes: 465,
-      weightKg: 82.1,
-      source: 'health_connect',
-      syncedAt: '2026-05-07T12:00:00.000Z',
+    mockSyncHealthConnectWindow.mockImplementation(async () => {
+      mockSubscribeToHealthSample.mock.calls.at(-1)?.[2]?.({
+        date: '2026-05-07',
+        steps: 8421,
+        activeKcal: 389,
+        sleepMinutes: 465,
+        weightKg: 82.1,
+        source: 'health_connect',
+        syncedAt: '2026-05-07T12:00:00.000Z',
+      });
+      return {
+        status: 'synced',
+        reason: 'forced',
+        syncedDateKeys: [],
+      };
     });
+    mockSubscribeToHealthSample.mockReturnValue(jest.fn());
   });
 
   it('shows Health Connect as the Android health provider', async () => {
@@ -88,7 +104,7 @@ describe('ConnectionsListScreen', () => {
     expect(screen.getByText('7h 45m')).toBeTruthy();
     expect(screen.getByText('82.1 kg')).toBeTruthy();
     expect(mockRequestHealthConnectPermissions).toHaveBeenCalledTimes(1);
-    expect(mockSyncHealthConnectDay).toHaveBeenCalledWith('uid-1', expect.any(String));
+    expect(mockSyncHealthConnectWindow).toHaveBeenCalledWith('uid-1', { force: true });
   });
 
   it('shows permission denied when Health Connect grants only part of the request', async () => {
@@ -111,7 +127,7 @@ describe('ConnectionsListScreen', () => {
         screen.getByText('Health Connect permissions were not granted for all requested data.'),
       ).toBeTruthy(),
     );
-    expect(mockSyncHealthConnectDay).not.toHaveBeenCalled();
+    expect(mockSyncHealthConnectWindow).not.toHaveBeenCalled();
   });
 
   it('shows unavailable state instead of requesting permissions when Health Connect is missing', async () => {
@@ -133,5 +149,76 @@ describe('ConnectionsListScreen', () => {
     expect(
       screen.getByText('Health Connect is not available on this Android device.'),
     ).toBeTruthy();
+  });
+
+  it('hydrates saved health metrics when Health Connect is already connected', async () => {
+    mockGetHealthConnectPermissionStatus.mockResolvedValueOnce({
+      status: 'connected',
+      grantedPermissions: [],
+      missingPermissions: [],
+    });
+    mockSubscribeToHealthSample.mockImplementation((_uid, _dateKey, onChange) => {
+      onChange({
+        date: '2026-05-07',
+        steps: 5012,
+        activeKcal: 244,
+        sleepMinutes: 420,
+        weightKg: 81.8,
+        source: 'health_connect',
+        syncedAt: '2026-05-07T07:30:00.000Z',
+      });
+      return jest.fn();
+    });
+
+    render(
+      <ThemeProvider>
+        <ConnectionsListScreen />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Connected')).toBeTruthy());
+    expect(screen.getByText('5,012')).toBeTruthy();
+    expect(screen.getByText('244 kcal')).toBeTruthy();
+    expect(screen.getByText('7h')).toBeTruthy();
+    expect(screen.getByText('81.8 kg')).toBeTruthy();
+  });
+
+  it('does not ask the user to reconnect when Health Connect is already connected', async () => {
+    mockGetHealthConnectPermissionStatus.mockResolvedValueOnce({
+      status: 'connected',
+      grantedPermissions: [],
+      missingPermissions: [],
+    });
+
+    render(
+      <ThemeProvider>
+        <ConnectionsListScreen />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Connected')).toBeTruthy());
+    expect(screen.queryByText('Reconnect Health Connect')).toBeNull();
+    expect(screen.getByText('Sync today')).toBeTruthy();
+  });
+
+  it('force syncs the rolling window from the manual sync button when already connected', async () => {
+    mockGetHealthConnectPermissionStatus.mockResolvedValueOnce({
+      status: 'connected',
+      grantedPermissions: [],
+      missingPermissions: [],
+    });
+
+    render(
+      <ThemeProvider>
+        <ConnectionsListScreen />
+      </ThemeProvider>,
+    );
+
+    fireEvent.press(await screen.findByText('Sync today'));
+
+    await waitFor(() => {
+      expect(mockSyncHealthConnectWindow).toHaveBeenCalledWith('uid-1', { force: true });
+    });
+    expect(mockRequestHealthConnectPermissions).not.toHaveBeenCalled();
   });
 });
