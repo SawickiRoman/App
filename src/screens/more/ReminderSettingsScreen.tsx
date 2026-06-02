@@ -8,7 +8,13 @@ import {
   cancelWaterRemindersAsync,
   requestReminderPermissionAsync,
   syncWaterReminderScheduleAsync,
+  type WaterReminderScheduleResult,
 } from '../../services/notifications';
+import {
+  openBatterySettingsAsync,
+  openExactAlarmSettingsAsync,
+  ReminderSchedulingBlockedError,
+} from '../../services/reminderReliability';
 import {
   buildDefaultLocalReminderSettings,
   getLocalReminderSettings,
@@ -31,6 +37,8 @@ type NoticeState = {
   title?: string;
   message: string;
   tone?: 'info' | 'success' | 'error';
+  actionLabel?: string;
+  onAction?: () => void;
 };
 
 export function ReminderSettingsScreen() {
@@ -40,7 +48,6 @@ export function ReminderSettingsScreen() {
   const settings = useAuthStore((state) => state.settings);
   const defaults = React.useMemo(() => buildDefaultLocalReminderSettings(), []);
   const [enabled, setEnabled] = React.useState(defaults.water.enabled);
-  const [startTime, setStartTime] = React.useState(defaults.water.startTime);
   const [intervalMinutes, setIntervalMinutes] = React.useState(defaults.water.intervalMinutes);
   const [quietStart, setQuietStart] = React.useState(defaults.water.quietHours.start);
   const [quietEnd, setQuietEnd] = React.useState(defaults.water.quietHours.end);
@@ -49,20 +56,16 @@ export function ReminderSettingsScreen() {
     defaults.weight.enabled,
   );
   const [isSavingWeightReminder, setIsSavingWeightReminder] = React.useState(false);
-  const [startTimeError, setStartTimeError] = React.useState<string | undefined>();
   const [startError, setStartError] = React.useState<string | undefined>();
   const [endError, setEndError] = React.useState<string | undefined>();
   const [notice, setNotice] = React.useState<NoticeState | null>(null);
   const waterDraftRef = React.useRef({
-    startTime: defaults.water.startTime,
     quietStart: defaults.water.quietHours.start,
     quietEnd: defaults.water.quietHours.end,
   });
   const weekStart = settings?.weekStart ?? 'monday';
   const weekStartLabel = t(`settings.${weekStart}`);
   const uid = user?.uid;
-  const visibleStartTimeError =
-    startTimeError ?? (isValidReminderTime(startTime) ? undefined : t('reminders.invalidTime'));
   const visibleStartError =
     startError ?? (isValidReminderTime(quietStart) ? undefined : t('reminders.invalidTime'));
   const visibleEndError =
@@ -81,12 +84,10 @@ export function ReminderSettingsScreen() {
       }
 
       setEnabled(localSettings.water.enabled);
-      setStartTime(localSettings.water.startTime);
       setIntervalMinutes(localSettings.water.intervalMinutes);
       setQuietStart(localSettings.water.quietHours.start);
       setQuietEnd(localSettings.water.quietHours.end);
       waterDraftRef.current = {
-        startTime: localSettings.water.startTime,
         quietStart: localSettings.water.quietHours.start,
         quietEnd: localSettings.water.quietHours.end,
       };
@@ -99,10 +100,7 @@ export function ReminderSettingsScreen() {
   }, [uid]);
 
   const validateWaterTimes = React.useCallback(
-    (nextStartTime: string, nextQuietStart: string, nextQuietEnd: string) => {
-      const nextStartTimeError = isValidReminderTime(nextStartTime)
-        ? undefined
-        : t('reminders.invalidTime');
+    (nextQuietStart: string, nextQuietEnd: string) => {
       const nextStartError = isValidReminderTime(nextQuietStart)
         ? undefined
         : t('reminders.invalidTime');
@@ -110,20 +108,10 @@ export function ReminderSettingsScreen() {
         ? undefined
         : t('reminders.invalidTime');
 
-      setStartTimeError(nextStartTimeError);
       setStartError(nextStartError);
       setEndError(nextEndError);
 
-      return !nextStartTimeError && !nextStartError && !nextEndError;
-    },
-    [t],
-  );
-
-  const handleStartTimeChange = React.useCallback(
-    (value: string) => {
-      waterDraftRef.current = { ...waterDraftRef.current, startTime: value };
-      setStartTime(value);
-      setStartTimeError(isValidReminderTime(value) ? undefined : t('reminders.invalidTime'));
+      return !nextStartError && !nextEndError;
     },
     [t],
   );
@@ -147,12 +135,24 @@ export function ReminderSettingsScreen() {
   );
 
   const showWaterScheduledNotice = React.useCallback(
-    (scheduledCount: number) => {
+    (result: WaterReminderScheduleResult) => {
       setNotice({
         title: t('more.reminders'),
-        message: t('reminders.savedEnabled', { count: scheduledCount }),
+        message: t('reminders.savedEnabled', { count: result.scheduledCount }),
         tone: 'success',
       });
+
+      if (result.reliabilityStatus?.warningReason === 'batteryOptimizationEnabled') {
+        setNotice({
+          title: t('more.reminders'),
+          message: t('reminders.batteryOptimizationWarning'),
+          tone: 'info',
+          actionLabel: t('reminders.openBatterySettings'),
+          onAction: () => {
+            void openBatterySettingsAsync();
+          },
+        });
+      }
     },
     [t],
   );
@@ -169,13 +169,48 @@ export function ReminderSettingsScreen() {
     [showWaterScheduledNotice],
   );
 
+  const showWaterSchedulingError = React.useCallback(
+    (error: unknown) => {
+      if (
+        error instanceof ReminderSchedulingBlockedError &&
+        error.code === 'missingExactAlarmPermission'
+      ) {
+        setNotice({
+          title: t('more.reminders'),
+          message: t('reminders.exactAlarmPermissionRequired'),
+          tone: 'error',
+          actionLabel: t('reminders.openAlarmSettings'),
+          onAction: () => {
+            void openExactAlarmSettingsAsync();
+          },
+        });
+        return true;
+      }
+
+      if (
+        error instanceof ReminderSchedulingBlockedError &&
+        error.code === 'missingNotificationPermission'
+      ) {
+        setNotice({
+          title: t('more.reminders'),
+          message: t('reminders.permissionDenied'),
+          tone: 'error',
+        });
+        return true;
+      }
+
+      return false;
+    },
+    [t],
+  );
+
   const handleToggleWaterReminder = async (nextEnabled: boolean) => {
     if (isSavingWaterReminder || !uid) {
       return;
     }
 
     const draft = waterDraftRef.current;
-    if (!validateWaterTimes(draft.startTime, draft.quietStart, draft.quietEnd)) {
+    if (!validateWaterTimes(draft.quietStart, draft.quietEnd)) {
       return;
     }
 
@@ -198,7 +233,6 @@ export function ReminderSettingsScreen() {
       if (!granted) {
         const nextSettings = await updateLocalWaterReminderSettings(uid, {
           enabled: false,
-          startTime: draft.startTime,
           intervalMinutes,
           quietHours: {
             start: draft.quietStart,
@@ -216,17 +250,21 @@ export function ReminderSettingsScreen() {
 
       const nextSettings = await updateLocalWaterReminderSettings(uid, {
         enabled: true,
-        startTime: draft.startTime,
         intervalMinutes,
         quietHours: {
           start: draft.quietStart,
           end: draft.quietEnd,
         },
       });
-      setEnabled(nextSettings.water.enabled);
       await syncWaterIfEnabled(nextSettings.water);
-    } catch {
-      setNotice({ message: t('errors.generic'), tone: 'error' });
+      setEnabled(nextSettings.water.enabled);
+    } catch (error) {
+      const handled = showWaterSchedulingError(error);
+      if (!handled) {
+        setNotice({ message: t('errors.generic'), tone: 'error' });
+      }
+      const disabledSettings = await updateLocalWaterReminderSettings(uid, { enabled: false });
+      setEnabled(disabledSettings.water.enabled);
     } finally {
       setIsSavingWaterReminder(false);
     }
@@ -244,8 +282,10 @@ export function ReminderSettingsScreen() {
         intervalMinutes: nextIntervalMinutes,
       });
       await syncWaterIfEnabled(nextSettings.water);
-    } catch {
-      setNotice({ message: t('errors.generic'), tone: 'error' });
+    } catch (error) {
+      if (!showWaterSchedulingError(error)) {
+        setNotice({ message: t('errors.generic'), tone: 'error' });
+      }
     } finally {
       setIsSavingWaterReminder(false);
     }
@@ -257,22 +297,23 @@ export function ReminderSettingsScreen() {
     }
 
     const draft = waterDraftRef.current;
-    if (!validateWaterTimes(draft.startTime, draft.quietStart, draft.quietEnd)) {
+    if (!validateWaterTimes(draft.quietStart, draft.quietEnd)) {
       return;
     }
 
     setIsSavingWaterReminder(true);
     try {
       const nextSettings = await updateLocalWaterReminderSettings(uid, {
-        startTime: draft.startTime,
         quietHours: {
           start: draft.quietStart,
           end: draft.quietEnd,
         },
       });
       await syncWaterIfEnabled(nextSettings.water);
-    } catch {
-      setNotice({ message: t('errors.generic'), tone: 'error' });
+    } catch (error) {
+      if (!showWaterSchedulingError(error)) {
+        setNotice({ message: t('errors.generic'), tone: 'error' });
+      }
     } finally {
       setIsSavingWaterReminder(false);
     }
@@ -340,7 +381,13 @@ export function ReminderSettingsScreen() {
         </View>
 
         {notice ? (
-          <AppNotice title={notice.title} message={notice.message} tone={notice.tone} />
+          <AppNotice
+            title={notice.title}
+            message={notice.message}
+            tone={notice.tone}
+            actionLabel={notice.actionLabel}
+            onAction={notice.onAction}
+          />
         ) : null}
 
         <View
@@ -409,26 +456,6 @@ export function ReminderSettingsScreen() {
               );
             })}
           </View>
-        </View>
-
-        <View
-          style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
-        >
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-            {t('reminders.startTime')}
-          </Text>
-          <TextField
-            label={t('reminders.startTime')}
-            value={startTime}
-            onBlur={() => void handleCommitWaterTimes()}
-            onChangeText={handleStartTimeChange}
-            error={visibleStartTimeError}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="numbers-and-punctuation"
-            maxLength={5}
-            placeholder="08:00"
-          />
         </View>
 
         <View

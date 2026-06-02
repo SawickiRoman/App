@@ -15,6 +15,11 @@ import {
   syncWaterReminderScheduleAsync,
 } from '../../../services/notifications';
 import {
+  openBatterySettingsAsync,
+  openExactAlarmSettingsAsync,
+  ReminderSchedulingBlockedError,
+} from '../../../services/reminderReliability';
+import {
   cancelWeightReminderAsync,
   scheduleWeeklyWeightReminderAsync,
 } from '../../../services/weightReminders';
@@ -30,14 +35,30 @@ jest.mock('react-native-safe-area-context', () => {
 
 jest.mock('../../../services/notifications', () => ({
   requestReminderPermissionAsync: jest.fn(async () => true),
-  syncWaterReminderScheduleAsync: jest.fn(async () => 0),
+  syncWaterReminderScheduleAsync: jest.fn(async () => ({ scheduledCount: 0 })),
 }));
+
+jest.mock('../../../services/reminderReliability', () => {
+  class MockReminderSchedulingBlockedError extends Error {
+    code: string;
+
+    constructor(code: string) {
+      super(code);
+      this.code = code;
+    }
+  }
+
+  return {
+    openBatterySettingsAsync: jest.fn(),
+    openExactAlarmSettingsAsync: jest.fn(),
+    ReminderSchedulingBlockedError: MockReminderSchedulingBlockedError,
+  };
+});
 
 jest.mock('../../../services/localReminderSettings', () => ({
   buildDefaultLocalReminderSettings: jest.fn(() => ({
     water: {
       enabled: false,
-      startTime: '08:00',
       intervalMinutes: 120,
       quietHours: {
         start: '22:00',
@@ -70,6 +91,8 @@ const mockRequestReminderPermissionAsync = requestReminderPermissionAsync as jes
 const mockSyncWaterReminderScheduleAsync = syncWaterReminderScheduleAsync as jest.Mock;
 const mockUpdateLocalWaterReminderSettings = updateLocalWaterReminderSettings as jest.Mock;
 const mockUpdateLocalWeightReminderSettings = updateLocalWeightReminderSettings as jest.Mock;
+const mockOpenBatterySettingsAsync = openBatterySettingsAsync as jest.Mock;
+const mockOpenExactAlarmSettingsAsync = openExactAlarmSettingsAsync as jest.Mock;
 
 function createSettings(overrides: Partial<UserSettingsDoc> = {}): UserSettingsDoc {
   return {
@@ -87,7 +110,6 @@ function createLocalReminderSettings(
   return {
     water: {
       enabled: false,
-      startTime: '08:00',
       intervalMinutes: 120,
       quietHours: {
         start: '22:00',
@@ -134,7 +156,7 @@ async function renderLoadedScreen(
 describe('ReminderSettingsScreen', () => {
   beforeEach(() => {
     mockRequestReminderPermissionAsync.mockResolvedValue(true);
-    mockSyncWaterReminderScheduleAsync.mockResolvedValue(4);
+    mockSyncWaterReminderScheduleAsync.mockResolvedValue({ scheduledCount: 4 });
     mockUpdateLocalWaterReminderSettings.mockImplementation(async (_uid, update) =>
       createLocalReminderSettings({
         water: {
@@ -184,7 +206,6 @@ describe('ReminderSettingsScreen', () => {
     expect(mockRequestReminderPermissionAsync).toHaveBeenCalled();
     expect(mockUpdateLocalWaterReminderSettings).toHaveBeenCalledWith('user-1', {
       enabled: true,
-      startTime: '08:00',
       intervalMinutes: 120,
       quietHours: {
         start: '22:00',
@@ -194,12 +215,71 @@ describe('ReminderSettingsScreen', () => {
     expect(mockSyncWaterReminderScheduleAsync).toHaveBeenCalledWith(
       expect.objectContaining({
         enabled: true,
-        startTime: '08:00',
         intervalMinutes: 120,
       }),
     );
     expect(screen.getByText('Scheduled the next 4 water reminders on this device.')).toBeTruthy();
     expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it('keeps water reminders off when exact alarm access is missing', async () => {
+    const screen = await renderLoadedScreen();
+    mockSyncWaterReminderScheduleAsync.mockRejectedValueOnce(
+      new ReminderSchedulingBlockedError('missingExactAlarmPermission'),
+    );
+
+    await act(async () => {
+      fireEvent(screen.getByLabelText('Water reminder'), 'valueChange', true);
+    });
+
+    expect(mockUpdateLocalWaterReminderSettings).toHaveBeenCalledWith('user-1', {
+      enabled: true,
+      intervalMinutes: 120,
+      quietHours: {
+        start: '22:00',
+        end: '07:00',
+      },
+    });
+    expect(mockUpdateLocalWaterReminderSettings).toHaveBeenCalledWith('user-1', {
+      enabled: false,
+    });
+    expect(screen.getByText('Allow exact alarms to keep water reminders on time.')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByText('Open alarm settings'));
+    });
+
+    expect(mockOpenExactAlarmSettingsAsync).toHaveBeenCalled();
+  });
+
+  it('shows a battery optimization warning after water reminders schedule successfully', async () => {
+    const screen = await renderLoadedScreen();
+    mockSyncWaterReminderScheduleAsync.mockResolvedValueOnce({
+      scheduledCount: 4,
+      reliabilityStatus: {
+        platform: 'android',
+        notificationGranted: true,
+        exactAlarmAvailable: true,
+        batteryOptimizationEnabled: true,
+        warningReason: 'batteryOptimizationEnabled',
+      },
+    });
+
+    await act(async () => {
+      fireEvent(screen.getByLabelText('Water reminder'), 'valueChange', true);
+    });
+
+    expect(
+      screen.getByText(
+        'Battery optimization is on. If reminders arrive late, allow unrestricted battery use for GoFit.',
+      ),
+    ).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByText('Open battery settings'));
+    });
+
+    expect(mockOpenBatterySettingsAsync).toHaveBeenCalled();
   });
 
   it('reschedules water reminders immediately when enabled frequency changes', async () => {
@@ -236,7 +316,14 @@ describe('ReminderSettingsScreen', () => {
     );
   });
 
-  it('does not overwrite or reschedule when a committed water time is invalid', async () => {
+  it('does not render the removed water start time field', async () => {
+    const screen = await renderLoadedScreen();
+
+    expect(screen.queryByLabelText('Start time')).toBeNull();
+    expect(screen.queryByText('Start time')).toBeNull();
+  });
+
+  it('does not overwrite or reschedule when a committed quiet-hours time is invalid', async () => {
     const screen = await renderLoadedScreen(
       createLocalReminderSettings({
         water: {
@@ -249,8 +336,8 @@ describe('ReminderSettingsScreen', () => {
     mockSyncWaterReminderScheduleAsync.mockClear();
 
     await act(async () => {
-      fireEvent.changeText(screen.getByLabelText('Start time'), '99:99');
-      fireEvent(screen.getByLabelText('Start time'), 'blur');
+      fireEvent.changeText(screen.getByLabelText('Quiet hours start'), '99:99');
+      fireEvent(screen.getByLabelText('Quiet hours start'), 'blur');
     });
 
     await waitFor(() => expect(screen.getByText('Enter time as HH:MM.')).toBeTruthy());

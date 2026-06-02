@@ -4,6 +4,10 @@ import i18n from '../i18n';
 import { buildDailyReminderScheduleTimes } from '../utils/reminders';
 import { logNotificationDiagnosticAsync } from './notificationDiagnostics';
 import type { LocalWaterReminderSettings } from './localReminderSettings';
+import {
+  assertWaterReminderSchedulingReadyAsync,
+  type ReminderReliabilityStatus,
+} from './reminderReliability';
 
 const WATER_REMINDER_CHANNEL_ID = 'water-reminders';
 const WATER_REMINDER_NOTIFICATION_TYPE = 'water-reminder';
@@ -11,6 +15,11 @@ const WATER_REMINDER_NOTIFICATION_IDENTIFIER_PREFIX = 'gofit.water-reminder.';
 const WATER_REMINDER_DAILY_IDENTIFIER_PREFIX = `${WATER_REMINDER_NOTIFICATION_IDENTIFIER_PREFIX}daily.`;
 
 let hasConfiguredNotifications = false;
+
+export interface WaterReminderScheduleResult {
+  scheduledCount: number;
+  reliabilityStatus?: ReminderReliabilityStatus;
+}
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -81,16 +90,18 @@ export async function cancelWaterRemindersAsync(): Promise<void> {
 
 export async function syncWaterReminderScheduleAsync(
   reminders: LocalWaterReminderSettings,
-): Promise<number> {
+): Promise<WaterReminderScheduleResult> {
   await configureNotificationsAsync();
-  await cancelWaterRemindersAsync();
 
   if (!reminders.enabled) {
-    return 0;
+    await cancelWaterRemindersAsync();
+    return { scheduledCount: 0 };
   }
 
+  const reliabilityStatus = await assertWaterReminderSchedulingReadyAsync();
+  await cancelWaterRemindersAsync();
+
   const schedule = buildDailyReminderScheduleTimes({
-    startTime: reminders.startTime,
     intervalMinutes: reminders.intervalMinutes,
     quietHours: reminders.quietHours,
   });
@@ -128,6 +139,7 @@ export async function syncWaterReminderScheduleAsync(
           triggerType: trigger.type,
           expectedLocalFireTime: `daily ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} local`,
           scheduledAt: new Date().toISOString(),
+          reliabilityStatus,
           trigger,
         });
       } catch (error) {
@@ -137,6 +149,7 @@ export async function syncWaterReminderScheduleAsync(
           triggerType: trigger.type,
           expectedLocalFireTime: `daily ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} local`,
           scheduledAt: new Date().toISOString(),
+          reliabilityStatus,
           trigger,
           error,
         });
@@ -145,5 +158,8 @@ export async function syncWaterReminderScheduleAsync(
     }),
   );
 
-  return schedule.length;
+  return {
+    scheduledCount: schedule.length,
+    reliabilityStatus,
+  };
 }

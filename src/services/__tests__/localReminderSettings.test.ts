@@ -19,7 +19,6 @@ describe('localReminderSettings', () => {
       expect.objectContaining({
         water: expect.objectContaining({
           enabled: false,
-          startTime: '08:00',
           intervalMinutes: 120,
           quietHours: {
             start: '22:00',
@@ -39,22 +38,55 @@ describe('localReminderSettings', () => {
   it('persists water reminder changes without touching Firebase settings', async () => {
     const settings = await updateLocalWaterReminderSettings('uid-1', {
       enabled: true,
-      startTime: '09:30',
       intervalMinutes: 60,
     });
 
     expect(settings.water).toEqual(
       expect.objectContaining({
         enabled: true,
-        startTime: '09:30',
         intervalMinutes: 60,
       }),
     );
     expect(asyncStorageMock.setItem).toHaveBeenCalledWith(
       'gofit:reminders:uid-1',
-      expect.stringContaining('"startTime":"09:30"'),
+      expect.not.stringContaining('"startTime"'),
     );
     await expect(getLocalReminderSettings('uid-1')).resolves.toEqual(settings);
+  });
+
+  it('ignores legacy saved water start time values', async () => {
+    await AsyncStorage.setItem(
+      'gofit:reminders:uid-1',
+      JSON.stringify({
+        water: {
+          enabled: true,
+          startTime: '09:30',
+          intervalMinutes: 60,
+          quietHours: {
+            start: '23:00',
+            end: '06:30',
+          },
+          updatedAt: '2026-04-19T12:00:00.000Z',
+        },
+      }),
+    );
+
+    await expect(getLocalReminderSettings('uid-1')).resolves.toEqual(
+      expect.objectContaining({
+        water: {
+          enabled: true,
+          intervalMinutes: 60,
+          quietHours: {
+            start: '23:00',
+            end: '06:30',
+          },
+          updatedAt: '2026-04-19T12:00:00.000Z',
+        },
+        weight: expect.objectContaining({
+          enabled: false,
+        }),
+      }),
+    );
   });
 
   it('persists weight reminder enablement locally', async () => {

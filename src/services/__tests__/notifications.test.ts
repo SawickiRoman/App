@@ -1,11 +1,35 @@
 import * as Notifications from 'expo-notifications';
 import { cancelWaterRemindersAsync, syncWaterReminderScheduleAsync } from '../notifications';
+import { ReminderSchedulingBlockedError } from '../reminderReliability';
 
 const mockCancelScheduledNotificationAsync =
   Notifications.cancelScheduledNotificationAsync as jest.Mock;
 const mockGetAllScheduledNotificationsAsync =
   Notifications.getAllScheduledNotificationsAsync as jest.Mock;
 const mockScheduleNotificationAsync = Notifications.scheduleNotificationAsync as jest.Mock;
+const mockAssertWaterReminderSchedulingReadyAsync =
+  jest.requireMock('../reminderReliability').assertWaterReminderSchedulingReadyAsync as jest.Mock;
+
+jest.mock('../reminderReliability', () => {
+  class MockReminderSchedulingBlockedError extends Error {
+    code: string;
+
+    constructor(code: string) {
+      super(code);
+      this.code = code;
+    }
+  }
+
+  return {
+    ReminderSchedulingBlockedError: MockReminderSchedulingBlockedError,
+    assertWaterReminderSchedulingReadyAsync: jest.fn(async () => ({
+      platform: 'android',
+      notificationGranted: true,
+      exactAlarmAvailable: true,
+      batteryOptimizationEnabled: false,
+    })),
+  };
+});
 
 function getScheduledTrigger(callIndex: number) {
   return mockScheduleNotificationAsync.mock.calls[callIndex][0].trigger;
@@ -14,7 +38,6 @@ function getScheduledTrigger(callIndex: number) {
 function createWaterReminderSettings(overrides = {}) {
   return {
     enabled: true,
-    startTime: '08:00',
     intervalMinutes: 120,
     quietHours: {
       start: '22:00',
@@ -30,6 +53,12 @@ beforeEach(() => {
   jest.useRealTimers();
   mockGetAllScheduledNotificationsAsync.mockResolvedValue([]);
   mockScheduleNotificationAsync.mockResolvedValue('water-reminder-id');
+  mockAssertWaterReminderSchedulingReadyAsync.mockResolvedValue({
+    platform: 'android',
+    notificationGranted: true,
+    exactAlarmAvailable: true,
+    batteryOptimizationEnabled: false,
+  });
 });
 
 afterEach(() => {
@@ -38,9 +67,9 @@ afterEach(() => {
 
 describe('notifications water reminders', () => {
   it('schedules water reminders with stable identifiers instead of JSON data payloads', async () => {
-    const scheduledCount = await syncWaterReminderScheduleAsync(createWaterReminderSettings());
+    const result = await syncWaterReminderScheduleAsync(createWaterReminderSettings());
 
-    expect(scheduledCount).toBeGreaterThan(0);
+    expect(result.scheduledCount).toBeGreaterThan(0);
     const firstRequest = mockScheduleNotificationAsync.mock.calls[0][0];
     expect(firstRequest.identifier).toEqual(
       expect.stringMatching(/^gofit\.water-reminder\.daily\.\d{4}$/),
@@ -49,17 +78,18 @@ describe('notifications water reminders', () => {
   });
 
   it('schedules recurring daily water reminders instead of a finite one-shot date queue', async () => {
-    const scheduledCount = await syncWaterReminderScheduleAsync(createWaterReminderSettings());
+    const result = await syncWaterReminderScheduleAsync(createWaterReminderSettings());
 
-    expect(scheduledCount).toBe(7);
+    expect(result.scheduledCount).toBe(8);
     expect(mockScheduleNotificationAsync.mock.calls.map(([request]) => request.trigger)).toEqual([
-      expect.objectContaining({ type: 'daily', hour: 8, minute: 0 }),
-      expect.objectContaining({ type: 'daily', hour: 10, minute: 0 }),
-      expect.objectContaining({ type: 'daily', hour: 12, minute: 0 }),
-      expect.objectContaining({ type: 'daily', hour: 14, minute: 0 }),
-      expect.objectContaining({ type: 'daily', hour: 16, minute: 0 }),
-      expect.objectContaining({ type: 'daily', hour: 18, minute: 0 }),
-      expect.objectContaining({ type: 'daily', hour: 20, minute: 0 }),
+      expect.objectContaining({ type: 'daily', hour: 7, minute: 0 }),
+      expect.objectContaining({ type: 'daily', hour: 9, minute: 0 }),
+      expect.objectContaining({ type: 'daily', hour: 11, minute: 0 }),
+      expect.objectContaining({ type: 'daily', hour: 13, minute: 0 }),
+      expect.objectContaining({ type: 'daily', hour: 15, minute: 0 }),
+      expect.objectContaining({ type: 'daily', hour: 17, minute: 0 }),
+      expect.objectContaining({ type: 'daily', hour: 19, minute: 0 }),
+      expect.objectContaining({ type: 'daily', hour: 21, minute: 0 }),
     ]);
     expect(getScheduledTrigger(0)).not.toHaveProperty('date');
   });
@@ -81,8 +111,8 @@ describe('notifications water reminders', () => {
     );
   });
 
-  it('schedules daily triggers from the saved start time anchor plus the selected interval', async () => {
-    await syncWaterReminderScheduleAsync(
+  it('schedules daily triggers from quiet-hours end plus the selected interval', async () => {
+    const result = await syncWaterReminderScheduleAsync(
       createWaterReminderSettings({
         intervalMinutes: 30,
       }),
@@ -90,6 +120,7 @@ describe('notifications water reminders', () => {
 
     const triggers = mockScheduleNotificationAsync.mock.calls.map(([request]) => request.trigger);
 
+    expect(result.scheduledCount).toBe(30);
     expect(triggers).toHaveLength(30);
     expect(triggers).toContainEqual(expect.objectContaining({ type: 'daily', hour: 8, minute: 0 }));
     expect(triggers).toContainEqual(
@@ -125,6 +156,50 @@ describe('notifications water reminders', () => {
     );
   });
 
+  it('does not cancel existing reminders when exact alarm permission is missing', async () => {
+    mockGetAllScheduledNotificationsAsync.mockResolvedValueOnce([
+      {
+        identifier: 'gofit.water-reminder.daily.0800',
+        content: { data: undefined },
+      },
+    ]);
+    mockAssertWaterReminderSchedulingReadyAsync.mockRejectedValueOnce(
+      new ReminderSchedulingBlockedError('missingExactAlarmPermission'),
+    );
+
+    await expect(syncWaterReminderScheduleAsync(createWaterReminderSettings())).rejects.toMatchObject(
+      {
+        code: 'missingExactAlarmPermission',
+      },
+    );
+
+    expect(mockCancelScheduledNotificationAsync).not.toHaveBeenCalled();
+    expect(mockScheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
+  it('logs reminder reliability state when scheduling succeeds', async () => {
+    mockAssertWaterReminderSchedulingReadyAsync.mockResolvedValueOnce({
+      platform: 'android',
+      notificationGranted: true,
+      exactAlarmAvailable: true,
+      batteryOptimizationEnabled: true,
+      warningReason: 'batteryOptimizationEnabled',
+    });
+
+    const result = await syncWaterReminderScheduleAsync(createWaterReminderSettings());
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        reliabilityStatus: expect.objectContaining({
+          batteryOptimizationEnabled: true,
+          warningReason: 'batteryOptimizationEnabled',
+        }),
+      }),
+    );
+    expect(mockScheduleNotificationAsync).toHaveBeenCalled();
+    expect(mockAssertWaterReminderSchedulingReadyAsync).toHaveBeenCalled();
+  });
+
   it('rebuilds scheduled daily triggers when the saved interval changes', async () => {
     const scheduledRequests: {
       identifier: string;
@@ -152,9 +227,9 @@ describe('notifications water reminders', () => {
         intervalMinutes: 30,
       }),
     );
-    const firstThirtyMinuteReminder = mockScheduleNotificationAsync.mock.calls[7][0];
+    const firstThirtyMinuteReminder = mockScheduleNotificationAsync.mock.calls[8][0];
 
-    expect(firstTwoHourReminder.identifier).toBe('gofit.water-reminder.daily.0800');
+    expect(firstTwoHourReminder.identifier).toBe('gofit.water-reminder.daily.0700');
     expect(firstThirtyMinuteReminder.trigger).toEqual(
       expect.objectContaining({ type: 'daily', hour: 7, minute: 0 }),
     );
@@ -162,7 +237,7 @@ describe('notifications water reminders', () => {
       firstTwoHourReminder.identifier,
     );
     expect(mockCancelScheduledNotificationAsync.mock.invocationCallOrder[0]).toBeLessThan(
-      mockScheduleNotificationAsync.mock.invocationCallOrder[7],
+      mockScheduleNotificationAsync.mock.invocationCallOrder[8],
     );
   });
 

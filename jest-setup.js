@@ -50,6 +50,14 @@ jest.mock('expo-notifications', () => ({
   setNotificationHandler: jest.fn(),
 }));
 
+const { NativeModules } = require('react-native');
+NativeModules.GoFitReminderReliability = {
+  canScheduleExactAlarms: jest.fn(async () => true),
+  openExactAlarmSettings: jest.fn(async () => undefined),
+  isBatteryOptimizationEnabled: jest.fn(async () => false),
+  openAppBatterySettings: jest.fn(async () => undefined),
+};
+
 jest.mock('@react-native-firebase/app', () => ({
   getApp: jest.fn(() => ({ name: '[DEFAULT]' })),
 }));

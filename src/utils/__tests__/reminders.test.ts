@@ -32,12 +32,11 @@ describe('isWithinQuietHours', () => {
 });
 
 describe('buildReminderScheduleDates', () => {
-  it('uses the selected start time as the daily anchor when it is still ahead today', () => {
+  it('uses quiet-hours end as the daily anchor when it is still ahead today', () => {
     const now = new Date(2026, 3, 15, 10, 3, 45, 250);
     const schedule = buildReminderScheduleDates({
-      startTime: '14:30',
       intervalMinutes: 30,
-      quietHours: { start: '22:00', end: '07:00' },
+      quietHours: { start: '22:00', end: '14:30' },
       now,
       limit: 3,
     });
@@ -56,15 +55,14 @@ describe('buildReminderScheduleDates', () => {
     ]);
   });
 
-  it('uses the next future interval slot when today start time has passed', () => {
+  it('uses the next future interval slot when today quiet-hours end has passed', () => {
     const [first] = buildReminderScheduleDates({
-      startTime: '08:00',
       intervalMinutes: 120,
       quietHours: { start: '22:00', end: '07:00' },
       now: new Date(2026, 3, 15, 10, 3, 45, 250),
     });
 
-    expect(first).toEqual(new Date(2026, 3, 15, 12, 0, 0, 0));
+    expect(first).toEqual(new Date(2026, 3, 15, 11, 0, 0, 0));
   });
 
   it.each([30, 60, 120, 180])(
@@ -72,14 +70,13 @@ describe('buildReminderScheduleDates', () => {
     (intervalMinutes) => {
       const now = new Date(2026, 3, 15, 10, 3, 45, 250);
       const schedule = buildReminderScheduleDates({
-        startTime: '08:00',
         intervalMinutes,
         quietHours: { start: '22:00', end: '07:00' },
         now,
         limit: 2,
       });
 
-      const expectedFirst = new Date(2026, 3, 15, 8, 0, 0, 0);
+      const expectedFirst = new Date(2026, 3, 15, 7, 0, 0, 0);
       while (expectedFirst <= now) {
         expectedFirst.setMinutes(expectedFirst.getMinutes() + intervalMinutes);
       }
@@ -91,9 +88,8 @@ describe('buildReminderScheduleDates', () => {
 
   it('skips slots inside quiet hours and resumes after they end', () => {
     const schedule = buildReminderScheduleDates({
-      startTime: '20:15',
       intervalMinutes: 120,
-      quietHours: { start: '22:00', end: '07:00' },
+      quietHours: { start: '22:00', end: '08:15' },
       now: new Date(2026, 3, 15, 20, 15),
       limit: 4,
     });
@@ -114,29 +110,28 @@ describe('buildReminderScheduleDates', () => {
 });
 
 describe('buildDailyReminderScheduleTimes', () => {
-  it('builds recurring daily slots from the selected start time and interval', () => {
+  it('builds recurring daily slots from quiet-hours end and interval', () => {
     const schedule = buildDailyReminderScheduleTimes({
-      startTime: '08:00',
       intervalMinutes: 120,
       quietHours: { start: '22:00', end: '07:00' },
     });
 
     expect(schedule).toEqual([
-      { hour: 8, minute: 0 },
-      { hour: 10, minute: 0 },
-      { hour: 12, minute: 0 },
-      { hour: 14, minute: 0 },
-      { hour: 16, minute: 0 },
-      { hour: 18, minute: 0 },
-      { hour: 20, minute: 0 },
+      { hour: 7, minute: 0 },
+      { hour: 9, minute: 0 },
+      { hour: 11, minute: 0 },
+      { hour: 13, minute: 0 },
+      { hour: 15, minute: 0 },
+      { hour: 17, minute: 0 },
+      { hour: 19, minute: 0 },
+      { hour: 21, minute: 0 },
     ]);
   });
 
-  it('keeps the selected minute cadence while excluding quiet-hour slots', () => {
+  it('keeps the quiet-hours end minute cadence while excluding quiet-hour slots', () => {
     const schedule = buildDailyReminderScheduleTimes({
-      startTime: '20:15',
       intervalMinutes: 120,
-      quietHours: { start: '22:00', end: '07:00' },
+      quietHours: { start: '22:00', end: '08:15' },
     });
 
     expect(schedule).toEqual([
@@ -152,20 +147,19 @@ describe('buildDailyReminderScheduleTimes', () => {
 
   it('wraps slots across midnight while preserving stable sorted local times', () => {
     const schedule = buildDailyReminderScheduleTimes({
-      startTime: '23:30',
       intervalMinutes: 180,
       quietHours: { start: '04:00', end: '05:00' },
     });
 
     expect(schedule).toEqual([
-      { hour: 2, minute: 30 },
-      { hour: 5, minute: 30 },
-      { hour: 8, minute: 30 },
-      { hour: 11, minute: 30 },
-      { hour: 14, minute: 30 },
-      { hour: 17, minute: 30 },
-      { hour: 20, minute: 30 },
-      { hour: 23, minute: 30 },
+      { hour: 2, minute: 0 },
+      { hour: 5, minute: 0 },
+      { hour: 8, minute: 0 },
+      { hour: 11, minute: 0 },
+      { hour: 14, minute: 0 },
+      { hour: 17, minute: 0 },
+      { hour: 20, minute: 0 },
+      { hour: 23, minute: 0 },
     ]);
   });
 });

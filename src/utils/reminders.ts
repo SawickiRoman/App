@@ -4,7 +4,6 @@ export interface QuietHours {
 }
 
 export interface ReminderScheduleInput {
-  startTime: string;
   intervalMinutes: number;
   quietHours: QuietHours;
   now?: Date;
@@ -17,6 +16,7 @@ export interface DailyReminderScheduleTime {
 }
 
 const MINUTES_PER_DAY = 24 * 60;
+const DEFAULT_START_MINUTES = 8 * 60;
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export function isValidReminderTime(value: string): boolean {
@@ -50,21 +50,20 @@ export function isWithinQuietHours(minutes: number, quietHours: QuietHours): boo
   return minutes >= start || minutes < end;
 }
 
-function buildDailyAnchor(now: Date, startTime: string): Date {
-  const startMinutes = parseReminderTime(startTime);
+function getReminderStartMinutes(quietHours: QuietHours): number {
+  return parseReminderTime(quietHours.end) ?? DEFAULT_START_MINUTES;
+}
+
+function buildDailyAnchor(now: Date, quietHours: QuietHours): Date {
+  const startMinutes = getReminderStartMinutes(quietHours);
   const anchor = new Date(now);
   anchor.setSeconds(0, 0);
-
-  if (startMinutes === null) {
-    return anchor;
-  }
 
   anchor.setHours(Math.floor(startMinutes / 60), startMinutes % 60, 0, 0);
   return anchor;
 }
 
 export function buildReminderScheduleDates({
-  startTime,
   intervalMinutes,
   quietHours,
   now = new Date(),
@@ -72,7 +71,7 @@ export function buildReminderScheduleDates({
 }: ReminderScheduleInput): Date[] {
   const safeInterval = Math.max(15, Math.round(intervalMinutes));
   const schedule: Date[] = [];
-  let candidate = buildDailyAnchor(now, startTime);
+  let candidate = buildDailyAnchor(now, quietHours);
   let attempts = 0;
   const maxAttempts = Math.max(limit * 48, 128);
 
@@ -95,15 +94,14 @@ export function buildReminderScheduleDates({
 }
 
 export function buildDailyReminderScheduleTimes({
-  startTime,
   intervalMinutes,
   quietHours,
 }: Pick<
   ReminderScheduleInput,
-  'startTime' | 'intervalMinutes' | 'quietHours'
+  'intervalMinutes' | 'quietHours'
 >): DailyReminderScheduleTime[] {
   const safeInterval = Math.max(15, Math.round(intervalMinutes));
-  const startMinutes = parseReminderTime(startTime) ?? 8 * 60;
+  const startMinutes = getReminderStartMinutes(quietHours);
   const slots: number[] = [];
 
   for (let offset = 0; offset < MINUTES_PER_DAY; offset += safeInterval) {

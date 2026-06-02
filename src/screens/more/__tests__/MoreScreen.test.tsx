@@ -50,7 +50,6 @@ jest.mock('../../../services/localReminderSettings', () => ({
   buildDefaultLocalReminderSettings: jest.fn(() => ({
     water: {
       enabled: false,
-      startTime: '08:00',
       intervalMinutes: 120,
       quietHours: {
         start: '22:00',
@@ -69,7 +68,6 @@ jest.mock('../../../services/localReminderSettings', () => ({
   getLocalReminderSettings: jest.fn(async () => ({
     water: {
       enabled: false,
-      startTime: '08:00',
       intervalMinutes: 120,
       quietHours: {
         start: '22:00',

@@ -6,7 +6,6 @@ const DEFAULT_UPDATED_AT = '1970-01-01T00:00:00.000Z';
 
 export interface LocalWaterReminderSettings {
   enabled: boolean;
-  startTime: string;
   intervalMinutes: number;
   quietHours: QuietHours;
   updatedAt: string;
@@ -37,7 +36,6 @@ export function buildDefaultLocalReminderSettings(): LocalReminderSettings {
   return {
     water: {
       enabled: false,
-      startTime: '08:00',
       intervalMinutes: 120,
       quietHours: {
         start: '22:00',
@@ -73,7 +71,6 @@ function normalizeLocalReminderSettings(data: unknown): LocalReminderSettings {
   return {
     water: {
       enabled: typeof water.enabled === 'boolean' ? water.enabled : defaults.water.enabled,
-      startTime: typeof water.startTime === 'string' ? water.startTime : defaults.water.startTime,
       intervalMinutes:
         typeof water.intervalMinutes === 'number'
           ? water.intervalMinutes

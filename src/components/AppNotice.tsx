@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme';
 import { radius, spacing } from '../theme/tokens';
 
@@ -9,9 +9,11 @@ interface AppNoticeProps {
   title?: string;
   message: string;
   tone?: AppNoticeTone;
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
-export function AppNotice({ title, message, tone = 'info' }: AppNoticeProps) {
+export function AppNotice({ title, message, tone = 'info', actionLabel, onAction }: AppNoticeProps) {
   const { colors } = useTheme();
   const accentColor =
     tone === 'success' ? colors.success : tone === 'error' ? colors.error : colors.primary;
@@ -23,6 +25,11 @@ export function AppNotice({ title, message, tone = 'info' }: AppNoticeProps) {
     >
       {title ? <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text> : null}
       <Text style={[styles.message, { color: colors.textPrimary }]}>{message}</Text>
+      {actionLabel && onAction ? (
+        <Pressable accessibilityRole="button" onPress={onAction} style={styles.action}>
+          <Text style={[styles.actionLabel, { color: accentColor }]}>{actionLabel}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -43,5 +50,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
     lineHeight: 20,
+  },
+  action: {
+    alignSelf: 'flex-start',
+    paddingVertical: spacing.xs,
+  },
+  actionLabel: {
+    fontSize: 14,
+    fontWeight: '800',
   },
 });
