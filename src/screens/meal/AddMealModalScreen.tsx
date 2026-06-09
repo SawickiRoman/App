@@ -7,13 +7,15 @@ import type { AddMealStackParamList } from '../../navigation/AddMealStack';
 import type { MealType } from '../../types/firestore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
+import { ProductWalkthroughTarget } from '../../features/productWalkthrough/ProductWalkthroughTarget';
 
 type Props = NativeStackScreenProps<AddMealStackParamList, 'AddMealModal'>;
 
 const mealTypes: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
-const sourceOptions: { key: 'search' | 'barcode' | 'premade' }[] = [
+const sourceOptions: { key: 'search' | 'barcode' | 'speech' | 'premade' }[] = [
   { key: 'search' },
   { key: 'barcode' },
+  { key: 'speech' },
   { key: 'premade' },
 ];
 
@@ -66,7 +68,11 @@ export function AddMealModalScreen({ navigation }: Props) {
           <Text style={[styles.eyebrow, { color: colors.textSecondary }]}>
             {t('meal.pickSource')}
           </Text>
-          <View style={styles.stack}>
+          <ProductWalkthroughTarget
+            targetId="add-methods"
+            testID="walkthrough-target-add-methods"
+            style={styles.stack}
+          >
             {sourceOptions.map((source) => (
               <Pressable
                 key={source.key}
@@ -80,6 +86,11 @@ export function AddMealModalScreen({ navigation }: Props) {
 
                   if (source.key === 'barcode') {
                     navigation.navigate('BarcodeScan', { mealType: selectedMealType });
+                    return;
+                  }
+
+                  if (source.key === 'speech') {
+                    navigation.navigate('SpeechFoodSearch', { mealType: selectedMealType });
                     return;
                   }
 
@@ -106,12 +117,14 @@ export function AddMealModalScreen({ navigation }: Props) {
                       ? 'meal.searchReady'
                       : source.key === 'barcode'
                         ? 'meal.barcodeReady'
-                        : 'meal.premadeReady',
+                        : source.key === 'speech'
+                          ? 'meal.speechReady'
+                          : 'meal.premadeReady',
                   )}
                 </Text>
               </Pressable>
             ))}
-          </View>
+          </ProductWalkthroughTarget>
         </View>
       </View>
     </Screen>

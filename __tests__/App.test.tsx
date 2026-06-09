@@ -81,7 +81,6 @@ jest.mock('../src/services/profile', () => ({
   getCurrentProfileWithCache: jest.fn().mockResolvedValue(null),
   refreshCurrentProfileCache: jest.fn().mockResolvedValue(null),
   saveOnboardingProfile: jest.fn(),
-  updateWeatherAdjustment: jest.fn(),
 }));
 
 jest.mock('../src/services/settings', () => ({
@@ -94,17 +93,6 @@ jest.mock('../src/services/offlineCache', () => ({
 
 jest.mock('../src/services/weights', () => ({
   addWeightEntry: jest.fn(),
-}));
-
-jest.mock('../src/services/location', () => ({
-  requestCurrentLocation: jest.fn().mockResolvedValue({
-    granted: false,
-    coords: null,
-  }),
-}));
-
-jest.mock('../src/services/weather', () => ({
-  getWeather: jest.fn(),
 }));
 
 jest.mock('../src/services/dashboard', () => ({

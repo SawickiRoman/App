@@ -1,6 +1,36 @@
 # Repository Instructions
 
-Work carefully, don't rush changes. Always search for the cleanest and best solution. Evaluate different solutions instead of picking the first that comes to mind. Ensure a clean architecture and codebase; don't shy away from big refactors if they make sense.
+Work carefully and do not rush changes. Search for the cleanest solution and evaluate alternatives before implementing. Maintain a clean architecture and codebase. Make larger refactors when they are justified.
+
+For git push requests, do not run tests, linting, builds, or other validation commands unless the user explicitly asks for them.
+
+## Speech Food Search
+
+Speech food search uses `src/services/foodSpeechParser.ts` to turn transcripts into food queries and gram amounts, then `src/services/foodSpeechSearch.ts` to resolve those queries against local, curated, and Open Food Facts results.
+
+Keep the speech parser strict about the food name:
+
+- Quantity words and units must not leak into `ParsedFoodSpeechItem.query`.
+- Connector words after an amount, especially English `of`, must be removed. For example, `100g of Chicken` should parse as query `Chicken`, grams `100`.
+- Spoken unsupported counts, such as `one Big Mac`, should be removed from the query and keep the existing default `100 g` behavior with an `unsupported_count` warning. Do not add serving-size logging unless the user explicitly asks for that architecture change.
+- Ambiguous unquantified phrases, such as `chicken and rice`, should remain one item with the `missing_quantity` warning unless a quantity before the next item makes the split unambiguous.
+
+Open Food Facts lookup must still run for cleaned non-branded product queries. For example, `one Big Mac` should search Open Food Facts with `big Mac`, not `one Big Mac`.
+
+Keep the speech transcript input accessibility label localized through `meal.speechTranscriptAccessibilityLabel`; do not let English or misspelled fallback text appear in Russian/Hebrew accessibility labels.
+
+When changing speech search parsing, matching, or the speech review screen, update or add tests for:
+
+- `src/services/__tests__/foodSpeechParser.test.ts`
+- `src/services/__tests__/foodSpeechSearch.test.ts`
+- `src/screens/meal/__tests__/SpeechFoodSearchScreen.test.tsx`
+
+Before claiming speech search work is complete, run:
+
+```powershell
+npx tsc --noEmit
+npx jest --runTestsByPath src\services\__tests__\foodSpeechParser.test.ts src\services\__tests__\foodSpeechSearch.test.ts src\screens\meal\__tests__\SpeechFoodSearchScreen.test.tsx --runInBand
+```
 
 ## Reminder Reliability
 

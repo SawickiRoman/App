@@ -8,6 +8,7 @@ import { useTheme } from '../theme';
 import { AddMealModalScreen } from '../screens/meal/AddMealModalScreen';
 import { BarcodeScanScreen } from '../screens/meal/BarcodeScanScreen';
 import { SearchFoodScreen } from '../screens/meal/SearchFoodScreen';
+import { SpeechFoodSearchScreen } from '../screens/meal/SpeechFoodSearchScreen';
 import { FoodDetailScreen } from '../screens/meal/FoodDetailScreen';
 import { PremadeListScreen } from '../screens/meal/PremadeListScreen';
 import { PremadeEditorScreen } from '../screens/meal/PremadeEditorScreen';
@@ -19,6 +20,9 @@ export type AddMealStackParamList = {
     mealType: MealType;
   };
   BarcodeScan: {
+    mealType: MealType;
+  };
+  SpeechFoodSearch: {
     mealType: MealType;
   };
   PremadeList: {
@@ -33,6 +37,7 @@ export type AddMealStackParamList = {
     mealType: MealType;
     productId: string;
     initialFood?: OpenFoodFactsFood | null;
+    source?: 'open_food_facts' | 'curated_food' | 'local_food';
     skipLookup?: boolean;
     autoOpenNutritionEditor?: boolean;
   };
@@ -76,6 +81,11 @@ export function AddMealStack() {
         name="BarcodeScan"
         component={BarcodeScanScreen}
         options={{ title: t('meal.barcode') }}
+      />
+      <Stack.Screen
+        name="SpeechFoodSearch"
+        component={SpeechFoodSearchScreen}
+        options={{ title: t('meal.speech') }}
       />
       <Stack.Screen
         name="PremadeList"

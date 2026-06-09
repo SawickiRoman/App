@@ -25,9 +25,6 @@ import {
   type WeekDaySummary,
 } from '../../services/dashboard';
 import { addWaterToDay } from '../../services/dayWater';
-import { requestCurrentLocation } from '../../services/location';
-import { updateWeatherAdjustment } from '../../services/profile';
-import { getWeather } from '../../services/weather';
 import { subscribeToHealthSample } from '../../services/healthSamples';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
@@ -44,11 +41,7 @@ export function DashboardScreen({ navigation }: Props) {
   const user = useAuthStore((state) => state.user);
   const currentProfile = useAuthStore((state) => state.currentProfile);
   const settings = useAuthStore((state) => state.settings);
-  const setCurrentProfile = useAuthStore((state) => state.setCurrentProfile);
   const [selectedDate, setSelectedDate] = React.useState(new Date());
-  const [bannerMessage, setBannerMessage] = React.useState<string | null>(
-    t('dashboard.weatherPending'),
-  );
   const [dayState, setDayState] = React.useState<DayListenerState>({
     status: 'loading',
     data: getEmptyDayDoc(format(new Date(), 'yyyy-MM-dd')),
@@ -74,67 +67,6 @@ export function DashboardScreen({ navigation }: Props) {
   const showWeighInNudge = currentProfile
     ? shouldShowWeighInNudge(currentProfile.lastWeighInAt)
     : false;
-
-  React.useEffect(() => {
-    let isMounted = true;
-
-    async function bootstrapWeather() {
-      if (!user?.uid || !currentProfile) {
-        return;
-      }
-
-      if (currentProfile.weather?.updatedAt?.slice(0, 10) === todayKey) {
-        setBannerMessage(
-          currentProfile.weather.isHot
-            ? t('dashboard.waterGoalHot', { waterMl: currentProfile.goals.waterMl })
-            : null,
-        );
-        return;
-      }
-
-      try {
-        const location = await requestCurrentLocation();
-        if (!isMounted) return;
-
-        if (!location.granted || !location.coords) {
-          setBannerMessage(t('dashboard.locationDenied'));
-          return;
-        }
-
-        const weather = await getWeather(location.coords.latitude, location.coords.longitude);
-        if (!isMounted) return;
-
-        setBannerMessage(
-          weather.isHot
-            ? t('dashboard.waterGoalHot', { waterMl: currentProfile.goals.waterMl })
-            : null,
-        );
-
-        try {
-          const nextProfile = await updateWeatherAdjustment(user.uid, currentProfile, weather);
-          if (!isMounted) return;
-
-          setCurrentProfile(nextProfile);
-          setBannerMessage(
-            weather.isHot
-              ? t('dashboard.waterGoalHot', { waterMl: nextProfile.goals.waterMl })
-              : null,
-          );
-        } catch {
-          // Fetched weather is still useful even if persisting the water adjustment fails.
-        }
-      } catch {
-        if (isMounted) {
-          setBannerMessage(null);
-        }
-      }
-    }
-
-    void bootstrapWeather();
-    return () => {
-      isMounted = false;
-    };
-  }, [currentProfile, setCurrentProfile, t, todayKey, user?.uid]);
 
   React.useEffect(() => {
     if (!user?.uid) {
@@ -322,20 +254,6 @@ export function DashboardScreen({ navigation }: Props) {
               navigation.navigate('DayReport', { dateKey: format(nextDate, 'yyyy-MM-dd') });
             }}
           />
-
-          {/* Info banners — accent line style, no border-card */}
-          {bannerMessage ? (
-            <View
-              style={[
-                styles.banner,
-                { backgroundColor: colors.surface, borderLeftColor: colors.secondary },
-              ]}
-            >
-              <Text style={[styles.bannerText, { color: colors.textPrimary }]}>
-                {bannerMessage}
-              </Text>
-            </View>
-          ) : null}
 
           {showWeighInNudge ? (
             <Pressable

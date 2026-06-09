@@ -1,5 +1,13 @@
 import React from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { SettingsPickerModal } from '../../components/SettingsPickerModal';
@@ -18,6 +26,12 @@ import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
 import type { UserSettingsDoc } from '../../types/firestore';
+import { ProductWalkthroughTarget } from '../../features/productWalkthrough/ProductWalkthroughTarget';
+import {
+  PRODUCT_WALKTHROUGH_STEP_TARGETS,
+  useProductWalkthroughStore,
+  type ProductWalkthroughTargetId,
+} from '../../features/productWalkthrough/productWalkthroughStore';
 
 type Props = NativeStackScreenProps<MoreStackParamList, 'MoreHome'>;
 
@@ -28,6 +42,9 @@ interface MoreRowProps {
   destructive?: boolean;
   disabled?: boolean;
   isLast?: boolean;
+  walkthroughTargetId?: ProductWalkthroughTargetId;
+  walkthroughRefreshKey?: unknown;
+  walkthroughOnLayout?: (event: LayoutChangeEvent) => void;
   onPress: () => void;
 }
 
@@ -38,13 +55,16 @@ function MoreRow({
   destructive = false,
   disabled = false,
   isLast = false,
+  walkthroughTargetId,
+  walkthroughRefreshKey,
+  walkthroughOnLayout,
   onPress,
 }: MoreRowProps) {
   const { colors } = useTheme();
   const { i18n } = useTranslation();
   const defaultMeta = i18n.dir(i18n.resolvedLanguage ?? i18n.language) === 'rtl' ? '<' : '>';
 
-  return (
+  const row = (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
@@ -76,6 +96,19 @@ function MoreRow({
       </Text>
     </Pressable>
   );
+
+  return walkthroughTargetId ? (
+    <ProductWalkthroughTarget
+      refreshKey={walkthroughRefreshKey}
+      targetId={walkthroughTargetId}
+      testID={`walkthrough-target-${walkthroughTargetId}`}
+      onLayout={walkthroughOnLayout}
+    >
+      {row}
+    </ProductWalkthroughTarget>
+  ) : (
+    row
+  );
 }
 
 export function MoreScreen({ navigation }: Props) {
@@ -87,6 +120,14 @@ export function MoreScreen({ navigation }: Props) {
   const settings = useAuthStore((state) => state.settings);
   const setSettings = useAuthStore((state) => state.setSettings);
   const isFocused = useIsFocused();
+  const activeWalkthroughStep = useProductWalkthroughStore((state) => state.activeStep);
+  const scrollRef = React.useRef<ScrollView>(null);
+  const [settingsSectionY, setSettingsSectionY] = React.useState(0);
+  const [settingsCardY, setSettingsCardY] = React.useState(0);
+  const [walkthroughRefreshKey, setWalkthroughRefreshKey] = React.useState(0);
+  const walkthroughRowOffsets = React.useRef<Partial<Record<ProductWalkthroughTargetId, number>>>(
+    {},
+  );
   const [waterReminders, setWaterReminders] = React.useState<LocalWaterReminderSettings>(
     buildDefaultLocalReminderSettings().water,
   );
@@ -134,6 +175,28 @@ export function MoreScreen({ navigation }: Props) {
       isActive = false;
     };
   }, [isFocused, user?.uid]);
+
+  React.useEffect(() => {
+    if (!isFocused || !activeWalkthroughStep || activeWalkthroughStep < 3) return;
+
+    const targetId = PRODUCT_WALKTHROUGH_STEP_TARGETS[activeWalkthroughStep];
+    const rowY = walkthroughRowOffsets.current[targetId] ?? 0;
+    scrollRef.current?.scrollTo({
+      y: Math.max(0, settingsSectionY + settingsCardY + rowY - spacing.sm),
+      animated: true,
+    });
+    const timeout = setTimeout(() => setWalkthroughRefreshKey((value) => value + 1), 350);
+    return () => clearTimeout(timeout);
+  }, [activeWalkthroughStep, isFocused, settingsCardY, settingsSectionY]);
+
+  const handleSettingsLayout = (event: LayoutChangeEvent) => {
+    setSettingsSectionY(event.nativeEvent.layout.y);
+  };
+
+  const captureWalkthroughRowLayout =
+    (targetId: ProductWalkthroughTargetId) => (event: LayoutChangeEvent) => {
+      walkthroughRowOffsets.current[targetId] = event.nativeEvent.layout.y;
+    };
 
   const pickerConfig =
     activePicker === 'theme'
@@ -218,7 +281,11 @@ export function MoreScreen({ navigation }: Props) {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Account card */}
         <View>
           <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>
@@ -245,11 +312,12 @@ export function MoreScreen({ navigation }: Props) {
         </View>
 
         {/* Settings section */}
-        <View>
+        <View onLayout={handleSettingsLayout}>
           <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>
             {t('more.settings') ?? 'Settings'}
           </Text>
           <View
+            onLayout={(event) => setSettingsCardY(event.nativeEvent.layout.y)}
             style={[styles.sectionCard, { backgroundColor: colors.surface, shadowColor: '#000' }]}
           >
             <MoreRow
@@ -260,12 +328,18 @@ export function MoreScreen({ navigation }: Props) {
               })}
               meta={`${currentProfile?.goals.waterMl ?? 0}${t('common.ml')}`}
               onPress={() => navigation.navigate('Goals')}
+              walkthroughRefreshKey={walkthroughRefreshKey}
+              walkthroughOnLayout={captureWalkthroughRowLayout('more-goals')}
+              walkthroughTargetId="more-goals"
             />
             <MoreRow
               title={t('more.theme')}
               meta={themeLabel}
               disabled={isSaving}
               onPress={() => openPicker('theme')}
+              walkthroughRefreshKey={walkthroughRefreshKey}
+              walkthroughOnLayout={captureWalkthroughRowLayout('more-appearance')}
+              walkthroughTargetId="more-appearance"
             />
             <MoreRow
               title={t('more.weekStart')}
@@ -290,6 +364,9 @@ export function MoreScreen({ navigation }: Props) {
                   : t('reminders.offSummary')
               }
               onPress={() => navigation.navigate('ReminderSettings')}
+              walkthroughRefreshKey={walkthroughRefreshKey}
+              walkthroughOnLayout={captureWalkthroughRowLayout('more-reminders')}
+              walkthroughTargetId="more-reminders"
             />
             <MoreRow
               title={t('more.premadeDishes')}

@@ -58,6 +58,23 @@ NativeModules.GoFitReminderReliability = {
   openAppBatterySettings: jest.fn(async () => undefined),
 };
 
+NativeModules.GoFitSpeechRecognition = {
+  isRecognitionAvailable: jest.fn(async () => true),
+  isOnDeviceRecognitionAvailable: jest.fn(async () => true),
+  checkRecognitionSupport: jest.fn(async () => ({
+    available: true,
+    onDevice: true,
+    languageStatus: 'installed',
+  })),
+  requestModelDownload: jest.fn(async () => false),
+  openSpeechSettings: jest.fn(async () => undefined),
+  startListening: jest.fn(async () => ({ onDevice: true })),
+  stopListening: jest.fn(async () => undefined),
+  cancelListening: jest.fn(async () => undefined),
+  addListener: jest.fn(),
+  removeListeners: jest.fn(),
+};
+
 jest.mock('@react-native-firebase/app', () => ({
   getApp: jest.fn(() => ({ name: '[DEFAULT]' })),
 }));

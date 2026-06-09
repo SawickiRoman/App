@@ -111,6 +111,8 @@
     "collapseMeal": "Collapse meal details",
     "mealSource": "Source: {{source}}",
     "mealSourceOpenFoodFacts": "Open Food Facts",
+    "mealSourceCurated": "Built-in food database",
+    "mealSourceLocal": "Recently used food",
     "mealSourcePremade": "Premade dish",
     "mealLoggedAt": "Logged at {{time}}",
     "macroBreakdown": "Macro Breakdown",
@@ -119,19 +121,7 @@
     "noMealsLogged": "No meals logged yet",
     "noMealsLoggedToday": "No meals logged today",
     "noMealsLoggedBody": "Meals added in Session 7 will appear here with totals for the selected day.",
-    "weatherPending": "Checking location and weather for your water target.",
-    "locationDenied": "Location access denied. Using your base water goal for now.",
-    "weatherUnavailable": "Weather bonus unavailable right now. Using your saved water goal.",
-    "weatherStatus": "{{tempC}}°C outside, {{state}} conditions detected.",
-    "weatherHot": "hot",
-    "weatherMild": "mild",
-    "weatherWidgetPending": "Syncing",
-    "weatherWidgetPendingTemp": "--",
-    "weatherWidgetHere": "Current area",
-    "weatherWidgetLocationOff": "Location off",
-    "weatherWidgetUnavailable": "Weather off",
     "waterGoalCurrent": "Current water goal: {{waterMl}} ml",
-    "waterGoalHot": "Hot weather bonus applied. New water goal: {{waterMl}} ml",
     "weighInNudge": "It's been more than 7 days since your last weigh-in. Record today's weight to refresh your targets.",
     "weighInAction": "Record weight"
   },
@@ -274,6 +264,7 @@
     "pickMealType": "Pick the meal slot",
     "pickSource": "Pick the source",
     "barcode": "Scan Barcode",
+    "speech": "Speech Search",
     "premade": "Premade Dish",
     "scanTitle": "Scan a barcode for {{mealType}}",
     "scanSubtitle": "Center a package barcode inside the frame. GoFit will look it up in Open Food Facts.",
@@ -284,6 +275,42 @@
     "cameraPermissionTitle": "Camera access is required",
     "cameraPermissionBody": "GoFit needs camera permission to scan food barcodes and load nutrition details.",
     "allowCamera": "Allow Camera",
+    "speechReady": "Speak one or more foods, review the matches, then add them together.",
+    "speechTitle": "Speak foods for {{mealType}}",
+    "speechSubtitle": "Say amounts in grams or kilos. Add “brand” or “from” before a company name when you want packaged-food results.",
+    "speechUnavailableTitle": "Speech search is unavailable",
+    "speechUnavailableBody": "This Android device does not expose a speech recognizer GoFit can use.",
+    "microphonePermissionTitle": "Microphone access is required",
+    "microphonePermissionBody": "GoFit needs microphone access to turn speech into food search text.",
+    "allowMicrophone": "Allow Microphone",
+    "startSpeaking": "Start speaking",
+    "stopSpeaking": "Stop speaking",
+    "speechRecognitionFailed": "Speech recognition failed. Please try again.",
+    "speechStartFailed": "We couldn't start speech recognition right now.",
+    "speechLanguageModelTitle": "Offline speech language is not ready",
+    "speechLanguageModelBody": "Install the offline speech model for this language in Android or Google voice settings. Manual transcript review still works.",
+    "speechRussianModelTitle": "Offline Russian language pack is required",
+    "speechRussianModelBody": "Install Russian for offline speech recognition in Android or Google voice settings. Manual transcript review still works.",
+    "installSpeechLanguage": "Install language",
+    "openSpeechSettings": "Open speech settings",
+    "speechListening": "Listening...",
+    "transcript": "Transcript",
+    "speechTranscriptAccessibilityLabel": "Speech transcript field",
+    "transcriptAlternatives": "Transcript alternatives",
+    "speechTranscriptPlaceholder": "e.g. 200 g chicken and 100 g rice",
+    "reviewTranscript": "Review transcript",
+    "speechResolving": "Matching detected foods...",
+    "detectedItems": "Detected items",
+    "detectedPhrase": "Heard: {{phrase}}",
+    "speechFoodName": "Food name",
+    "matched": "Matched",
+    "needsAttention": "Needs attention",
+    "speechNoMatch": "No database match yet. Edit the food name or transcript and search again.",
+    "alternatives": "Alternatives",
+    "searchAgain": "Search Again",
+    "removeItem": "Remove",
+    "speechAddItems_one": "Add {{count}} item",
+    "speechAddItems_other": "Add {{count}} items",
     "session8Pending": "This source lands in Session 8.",
     "portion": "Portion (g)",
     "livePreview": "Live macro preview",
@@ -381,7 +408,7 @@
     "caloriesTarget": "Calories target",
     "previewTitle": "Live target preview",
     "previewCalories": "{{calories}} kcal per day",
-    "previewWater": "Water goal stays synced to weather and activity: {{waterMl}} ml",
+    "previewWater": "Water goal based on weight and activity: {{waterMl}} ml",
     "invalidWeights": "Enter a valid current and desired weight before saving.",
     "invalidPace": "Enter a valid weekly pace greater than zero, or switch to Maintain.",
     "recalculateTitle": "Recalculate your targets?",
@@ -430,8 +457,8 @@
     "nutritionBody": "Food nutrition data comes from Open Food Facts or from your own manual ingredient entries. GoFit does not guarantee database completeness, and products with missing nutrition stay blocked from logging.",
     "remindersTitle": "Reminder behavior",
     "remindersBody": "Water and weight reminder preferences are stored and scheduled locally on your device. Quiet hours are respected from your on-device values, and reminders stop if you disable them or revoke notification permission.",
-    "privacyTitle": "Privacy and location",
-    "privacyBody": "Location is requested only to fetch a weather-based water adjustment. If you deny access, GoFit falls back to your saved base water target."
+    "privacyTitle": "Privacy",
+    "privacyBody": "GoFit uses the account, nutrition, health, and settings data described above only to provide and improve app features."
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -458,6 +485,34 @@
       "cancel": "Cancel"
     },
     "supplementBadge": "Supplement"
+  },
+  "productWalkthrough": {
+    "skip": "Skip",
+    "next": "Next",
+    "done": "Done",
+    "progress": "{{current}} of {{total}}",
+    "steps": {
+      "1": {
+        "title": "Log Your Meals",
+        "body": "Tap here to record what you eat throughout the day."
+      },
+      "2": {
+        "title": "Choose Logging Method",
+        "body": "Log via Barcode, Voice, Manual Search, or select from your Created Meals."
+      },
+      "3": {
+        "title": "Set Your Targets",
+        "body": "Update your daily calorie, macro, and fitness milestones right here."
+      },
+      "4": {
+        "title": "Stay Accountable",
+        "body": "Configure notifications so you never forget to log a meal or drink water."
+      },
+      "5": {
+        "title": "Personalize Your View",
+        "body": "Switch between Light and Dark mode to match your style preference."
+      }
+    }
   },
   "common": {
     "cancel": "Cancel",

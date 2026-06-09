@@ -3,7 +3,6 @@ import type { ActivityLevel } from '../store/onboardingStore';
 interface WaterInput {
   weightKg: number;
   activityLevel: ActivityLevel;
-  isHotClimate: boolean;
 }
 
 const activityBonus: Record<ActivityLevel, number> = {
@@ -13,8 +12,8 @@ const activityBonus: Record<ActivityLevel, number> = {
   very: 1000,
 };
 
-export function calculateWaterGoal({ weightKg, activityLevel, isHotClimate }: WaterInput): number {
+export function calculateWaterGoal({ weightKg, activityLevel }: WaterInput): number {
   const base = weightKg * 32;
-  const total = base + activityBonus[activityLevel] + (isHotClimate ? 500 : 0);
+  const total = base + activityBonus[activityLevel];
   return Math.round(total / 100) * 100;
 }

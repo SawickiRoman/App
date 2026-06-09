@@ -1,15 +1,6 @@
 import 'dotenv/config';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
-const firebaseProjectId = process.env.FIREBASE_PROJECT_ID;
-const weatherFunctionRegion = 'europe-west3';
-const weatherFunctionName = 'getWeather';
-const weatherFunctionUrl =
-  process.env.WEATHER_FUNCTION_URL ??
-  (firebaseProjectId
-    ? `https://${weatherFunctionRegion}-${firebaseProjectId}.cloudfunctions.net/${weatherFunctionName}`
-    : undefined);
-
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'GoFit',
@@ -38,6 +29,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
     permissions: [
+      'android.permission.RECORD_AUDIO',
       'android.permission.SCHEDULE_EXACT_ALARM',
       'android.permission.ACTIVITY_RECOGNITION',
       'android.permission.health.READ_STEPS',
@@ -57,7 +49,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-health-connect',
     'expo-localization',
     'expo-secure-store',
-    'expo-location',
     [
       'expo-notifications',
       {
@@ -89,7 +80,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     googleIosClientId: process.env.GOOGLE_IOS_CLIENT_ID,
     huaweiAppGalleryAppId: process.env.HUAWEI_APPGALLERY_APP_ID,
     huaweiHealthKitEnabled: process.env.HUAWEI_HEALTH_KIT_ENABLED === 'true',
-    weatherFunctionUrl,
     sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
   },
 });

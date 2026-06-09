@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { spacing } from '../theme/tokens';
+import { ProductWalkthroughTarget } from '../features/productWalkthrough/ProductWalkthroughTarget';
 
 // Ionicons per route — active/inactive variants for a crisp filled/outline look
 const TAB_ICONS: Record<
@@ -67,9 +68,14 @@ export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarPro
               onPress={onPress}
               style={styles.centerSlot}
             >
-              <View style={[styles.fab, { backgroundColor: colors.primary }]}>
-                <Ionicons name="add" size={28} color="#FFFFFF" />
-              </View>
+              <ProductWalkthroughTarget
+                targetId="dashboard-add"
+                testID="walkthrough-target-dashboard-add"
+              >
+                <View style={[styles.fab, { backgroundColor: colors.primary }]}>
+                  <Ionicons name="add" size={28} color="#FFFFFF" />
+                </View>
+              </ProductWalkthroughTarget>
             </Pressable>
           );
         }

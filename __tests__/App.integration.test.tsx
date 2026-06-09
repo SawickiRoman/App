@@ -101,12 +101,6 @@ function createCurrentProfile(
       fatGrams: null,
       carbsGrams: null,
     },
-    weather: {
-      tempC: 22,
-      isHot: false,
-      adjustedWaterMl: 2800,
-      updatedAt: '2026-04-16T08:00:00.000Z',
-    },
     updatedAt: '2026-04-16T08:00:00.000Z',
     ...overrides,
   };
@@ -345,7 +339,6 @@ jest.mock('../src/services/profile', () => ({
   getCurrentProfileWithCache: mockGetCurrentProfileWithCache,
   refreshCurrentProfileCache: jest.fn(),
   saveOnboardingProfile: mockSaveOnboardingProfile,
-  updateWeatherAdjustment: jest.fn(async (_uid: string, profile: UserProfileCurrentDoc) => profile),
 }));
 
 jest.mock('../src/services/settings', () => ({
@@ -379,17 +372,6 @@ jest.mock('../src/services/healthSync', () => ({
 
 jest.mock('../src/services/notifications', () => ({
   configureNotificationsAsync: mockConfigureNotificationsAsync,
-}));
-
-jest.mock('../src/services/location', () => ({
-  requestCurrentLocation: jest.fn(async () => ({
-    granted: false,
-    coords: null,
-  })),
-}));
-
-jest.mock('../src/services/weather', () => ({
-  getWeather: jest.fn(),
 }));
 
 jest.mock('../src/services/dashboard', () => ({
@@ -782,177 +764,5 @@ describe('App integration', () => {
         },
       }),
     );
-  });
-
-  it('does not render the weather pill in the dashboard header', async () => {
-    mockAuthRuntime.authUser = createMockUser({
-      uid: 'user-1',
-      email: 'alex@example.com',
-      emailVerified: true,
-    });
-    mockAuthRuntime.accountProfile = {
-      uid: 'user-1',
-      email: 'alex@example.com',
-      nickname: 'alex',
-      createdAt: '2026-04-16T08:00:00.000Z',
-      onboardingComplete: true,
-    };
-    mockAuthRuntime.currentProfile = createCurrentProfile({
-      weather: {
-        tempC: 22.6,
-        isHot: false,
-        locationName: 'Warsaw',
-        adjustedWaterMl: 2800,
-        updatedAt: new Date().toISOString(),
-      },
-    });
-
-    const screen = renderApp();
-
-    expect(
-      await screen.findByText(
-        'Your dashboard is ready. Add your first meal to start filling calories, macros, and water progress.',
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByText('No data yet — log your first meal!')).toBeNull();
-    expect(screen.queryByTestId('weather-header-pill')).toBeNull();
-    expect(screen.queryByText('23°C')).toBeNull();
-    expect(screen.queryByText('Warsaw')).toBeNull();
-    expect(screen.queryByText('Day Log')).toBeNull();
-    expect(screen.queryByText('22°C outside, mild conditions detected.')).toBeNull();
-    expect(screen.queryByLabelText('Open Day Report')).toBeNull();
-  });
-
-  it('does not show location fallback copy when the weather pill is removed', async () => {
-    mockAuthRuntime.authUser = createMockUser({
-      uid: 'user-1',
-      email: 'alex@example.com',
-      emailVerified: true,
-    });
-    mockAuthRuntime.accountProfile = {
-      uid: 'user-1',
-      email: 'alex@example.com',
-      nickname: 'alex',
-      createdAt: '2026-04-16T08:00:00.000Z',
-      onboardingComplete: true,
-    };
-    mockAuthRuntime.currentProfile = createCurrentProfile({
-      weather: {
-        tempC: 22,
-        isHot: false,
-        adjustedWaterMl: 2800,
-        updatedAt: new Date().toISOString(),
-      },
-    });
-
-    const screen = renderApp();
-
-    expect(
-      await screen.findByText(
-        'Your dashboard is ready. Add your first meal to start filling calories, macros, and water progress.',
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByText('No data yet — log your first meal!')).toBeNull();
-    expect(screen.queryByTestId('weather-header-pill')).toBeNull();
-    expect(screen.queryByText('22°C')).toBeNull();
-    expect(screen.queryByText('Current area')).toBeNull();
-    expect(screen.queryByText('Location off')).toBeNull();
-    expect(
-      screen.queryByText('Location access denied. Using your base water goal for now.'),
-    ).toBeNull();
-  });
-
-  it('does not show the weather unavailable banner when the weather bonus cannot load', async () => {
-    const { requestCurrentLocation } =
-      require('../src/services/location') as typeof import('../src/services/location');
-    const { getWeather } =
-      require('../src/services/weather') as typeof import('../src/services/weather');
-
-    jest.mocked(requestCurrentLocation).mockResolvedValue({
-      granted: true,
-      coords: {
-        latitude: 52.2297,
-        longitude: 21.0122,
-      },
-    });
-    jest.mocked(getWeather).mockRejectedValue(new Error('Weather unavailable'));
-
-    mockAuthRuntime.authUser = createMockUser({
-      uid: 'user-1',
-      email: 'alex@example.com',
-      emailVerified: true,
-    });
-    mockAuthRuntime.accountProfile = {
-      uid: 'user-1',
-      email: 'alex@example.com',
-      nickname: 'alex',
-      createdAt: '2026-04-16T08:00:00.000Z',
-      onboardingComplete: true,
-    };
-    mockAuthRuntime.currentProfile = createCurrentProfile({
-      weather: undefined,
-    });
-
-    const screen = renderApp();
-
-    await waitFor(() => {
-      expect(getWeather).toHaveBeenCalled();
-    });
-
-    expect(screen.queryByTestId('weather-header-pill')).toBeNull();
-    expect(screen.queryByText('Weather off')).toBeNull();
-    expect(
-      screen.queryByText('Weather bonus unavailable right now. Using your saved water goal.'),
-    ).toBeNull();
-  });
-
-  it('still applies fetched weather even when saving the adjustment fails', async () => {
-    const { requestCurrentLocation } =
-      require('../src/services/location') as typeof import('../src/services/location');
-    const { getWeather } =
-      require('../src/services/weather') as typeof import('../src/services/weather');
-    const { updateWeatherAdjustment } =
-      require('../src/services/profile') as typeof import('../src/services/profile');
-
-    jest.mocked(requestCurrentLocation).mockResolvedValue({
-      granted: true,
-      coords: {
-        latitude: 52.2297,
-        longitude: 21.0122,
-      },
-    });
-    jest.mocked(getWeather).mockResolvedValue({
-      tempC: 18.4,
-      isHot: false,
-      locationName: 'Warsaw',
-    });
-    jest.mocked(updateWeatherAdjustment).mockRejectedValueOnce(new Error('Firestore offline'));
-
-    mockAuthRuntime.authUser = createMockUser({
-      uid: 'user-1',
-      email: 'alex@example.com',
-      emailVerified: true,
-    });
-    mockAuthRuntime.accountProfile = {
-      uid: 'user-1',
-      email: 'alex@example.com',
-      nickname: 'alex',
-      createdAt: '2026-04-16T08:00:00.000Z',
-      onboardingComplete: true,
-    };
-    mockAuthRuntime.currentProfile = createCurrentProfile({
-      weather: undefined,
-    });
-
-    const screen = renderApp();
-
-    await waitFor(() => {
-      expect(updateWeatherAdjustment).toHaveBeenCalled();
-    });
-
-    expect(screen.queryByTestId('weather-header-pill')).toBeNull();
-    expect(screen.queryByText('18°C')).toBeNull();
-    expect(screen.queryByText('Warsaw')).toBeNull();
-    expect(screen.queryByText('Weather off')).toBeNull();
   });
 });

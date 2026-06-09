@@ -8,6 +8,7 @@ export interface AddMealInput {
   dateKey: string;
   mealType: MealType;
   productId: string;
+  source?: Extract<UserMealEntry['source'], 'open_food_facts' | 'curated_food' | 'local_food'>;
   name: string;
   brand?: string | null;
   imageUrl?: string | null;
@@ -18,6 +19,12 @@ export interface AddMealInput {
     fatGrams: number;
     carbsGrams: number;
   };
+}
+
+export interface AddMealsToDayInput {
+  uid: string;
+  dateKey: string;
+  meals: Omit<AddMealInput, 'uid' | 'dateKey'>[];
 }
 
 function scaleMacro(value: number, grams: number): number {
@@ -36,55 +43,104 @@ export function buildDayDocBasePatch(dateKey: string, waterMlIncrement = 0) {
   };
 }
 
-async function saveMealEntry(uid: string, dateKey: string, nextMeal: UserMealEntry): Promise<void> {
+function sumMealTotals(meals: UserMealEntry[]) {
+  return meals.reduce(
+    (totals, meal) => ({
+      calories: totals.calories + meal.calories,
+      proteinGrams: totals.proteinGrams + meal.proteinGrams,
+      fatGrams: totals.fatGrams + meal.fatGrams,
+      carbsGrams: totals.carbsGrams + meal.carbsGrams,
+    }),
+    {
+      calories: 0,
+      proteinGrams: 0,
+      fatGrams: 0,
+      carbsGrams: 0,
+    },
+  );
+}
+
+async function saveMealEntries(uid: string, dateKey: string, nextMeals: UserMealEntry[]): Promise<void> {
+  if (nextMeals.length === 0) {
+    return;
+  }
+
   const ref = getDayDocRef(uid, dateKey);
+  const totals = sumMealTotals(nextMeals);
 
   await setDoc(
     ref,
     {
       ...buildDayDocBasePatch(dateKey),
-      meals: arrayUnion(nextMeal),
+      meals: arrayUnion(...nextMeals),
       totals: {
-        calories: increment(nextMeal.calories),
-        proteinGrams: increment(nextMeal.proteinGrams),
-        fatGrams: increment(nextMeal.fatGrams),
-        carbsGrams: increment(nextMeal.carbsGrams),
+        calories: increment(totals.calories),
+        proteinGrams: increment(totals.proteinGrams),
+        fatGrams: increment(totals.fatGrams),
+        carbsGrams: increment(totals.carbsGrams),
       },
     },
     { merge: true },
   );
 }
 
-export async function addMealToDay(input: AddMealInput): Promise<UserMealEntry> {
-  const nextMeal: UserMealEntry = {
-    id: `${input.productId}-${Date.now()}`,
+function buildFoodMealEntry(
+  input: Omit<AddMealInput, 'uid' | 'dateKey'>,
+  idSuffix = String(Date.now()),
+): UserMealEntry {
+  const grams = Math.max(1, Math.round(input.grams));
+
+  return {
+    id: `${input.productId}-${idSuffix}`,
     productId: input.productId,
-    source: 'open_food_facts',
+    source: input.source ?? 'open_food_facts',
     name: input.name,
     brand: input.brand ?? null,
     imageUrl: input.imageUrl ?? null,
     mealType: input.mealType,
-    grams: Math.max(1, Math.round(input.grams)),
+    grams,
     calories: scaleMacro(input.nutritionPer100g.calories, input.grams),
     proteinGrams: scaleMacro(input.nutritionPer100g.proteinGrams, input.grams),
     fatGrams: scaleMacro(input.nutritionPer100g.fatGrams, input.grams),
     carbsGrams: scaleMacro(input.nutritionPer100g.carbsGrams, input.grams),
     createdAt: new Date().toISOString(),
   };
+}
 
-  await saveMealEntry(input.uid, input.dateKey, nextMeal);
-  await updateCachedDay(input.uid, input.dateKey, (current) => ({
+async function updateMealCache(uid: string, dateKey: string, nextMeals: UserMealEntry[]) {
+  const totals = sumMealTotals(nextMeals);
+
+  await updateCachedDay(uid, dateKey, (current) => ({
     ...current,
-    meals: [...current.meals, nextMeal],
+    meals: [...current.meals, ...nextMeals],
     totals: {
-      calories: current.totals.calories + nextMeal.calories,
-      proteinGrams: current.totals.proteinGrams + nextMeal.proteinGrams,
-      fatGrams: current.totals.fatGrams + nextMeal.fatGrams,
-      carbsGrams: current.totals.carbsGrams + nextMeal.carbsGrams,
+      calories: current.totals.calories + totals.calories,
+      proteinGrams: current.totals.proteinGrams + totals.proteinGrams,
+      fatGrams: current.totals.fatGrams + totals.fatGrams,
+      carbsGrams: current.totals.carbsGrams + totals.carbsGrams,
     },
   })).catch(() => undefined);
+}
+
+export async function addMealToDay(input: AddMealInput): Promise<UserMealEntry> {
+  const nextMeal = buildFoodMealEntry(input);
+
+  await saveMealEntries(input.uid, input.dateKey, [nextMeal]);
+  await updateMealCache(input.uid, input.dateKey, [nextMeal]);
 
   return nextMeal;
+}
+
+export async function addMealsToDay(input: AddMealsToDayInput): Promise<UserMealEntry[]> {
+  const batchId = Date.now();
+  const nextMeals = input.meals.map((meal, index) =>
+    buildFoodMealEntry(meal, `${batchId}-${index}`),
+  );
+
+  await saveMealEntries(input.uid, input.dateKey, nextMeals);
+  await updateMealCache(input.uid, input.dateKey, nextMeals);
+
+  return nextMeals;
 }
 
 export interface AddPremadeDishMealInput {
@@ -114,7 +170,7 @@ export async function addPremadeDishMealToDay(
     createdAt: new Date().toISOString(),
   };
 
-  await saveMealEntry(input.uid, input.dateKey, nextMeal);
+  await saveMealEntries(input.uid, input.dateKey, [nextMeal]);
   await updateCachedDay(input.uid, input.dateKey, (current) => ({
     ...current,
     meals: [...current.meals, nextMeal],

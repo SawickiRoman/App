@@ -13,7 +13,6 @@ interface EngineInput {
   goalDirection: GoalDirection;
   paceKgPerWeek: number;
   activityLevel: ActivityLevel;
-  isHotClimate?: boolean;
 }
 
 export function calculateDailyGoals({
@@ -24,7 +23,6 @@ export function calculateDailyGoals({
   goalDirection,
   paceKgPerWeek,
   activityLevel,
-  isHotClimate = false,
 }: EngineInput) {
   const bmr = calculateBmr({ sex, age, weightKg, heightCm });
   const tdee = calculateTdee(bmr, activityLevel);
@@ -35,7 +33,7 @@ export function calculateDailyGoals({
     paceKgPerWeek,
   });
   const macros = calculateMacroTargets(calories);
-  const waterMl = calculateWaterGoal({ weightKg, activityLevel, isHotClimate });
+  const waterMl = calculateWaterGoal({ weightKg, activityLevel });
 
   return {
     calories,

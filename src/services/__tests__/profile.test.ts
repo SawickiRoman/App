@@ -1,10 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Firestore from 'firebase/firestore';
-import { saveOnboardingProfile, updateCurrentProfileGoals } from '../profile';
+import {
+  refreshCurrentProfileCache,
+  saveOnboardingProfile,
+  updateCurrentProfileGoals,
+} from '../profile';
 import type { UserProfileCurrentDoc } from '../../types/firestore';
 
 jest.mock('firebase/firestore', () => ({
   doc: jest.fn(),
+  deleteField: jest.fn(() => 'DELETE_FIELD'),
   getDoc: jest.fn(),
   serverTimestamp: jest.fn(() => 'TIMESTAMP'),
   setDoc: jest.fn(),
@@ -24,6 +29,7 @@ jest.mock('../auth', () => ({
 }));
 
 const mockDoc = Firestore.doc as jest.Mock;
+const mockGetDoc = Firestore.getDoc as jest.Mock;
 const mockSetDoc = Firestore.setDoc as jest.Mock;
 
 const baseProfile: UserProfileCurrentDoc = {
@@ -121,5 +127,40 @@ describe('profile service', () => {
     await expect(AsyncStorage.getItem('gofit:weights:uid-1:latest')).resolves.toContain(
       '"weightKg":82',
     );
+  });
+
+  it('removes legacy weather data and restores the base water goal during remote refresh', async () => {
+    mockGetDoc.mockResolvedValue({
+      exists: () => true,
+      data: () => ({
+        ...baseProfile,
+        goals: { ...baseProfile.goals, waterMl: 3600 },
+        computedGoals: { ...baseProfile.computedGoals, waterMl: 3600 },
+        weather: {
+          tempC: 32,
+          isHot: true,
+          locationName: 'Warsaw',
+          adjustedWaterMl: 3600,
+          updatedAt: '2026-04-24T10:00:00.000Z',
+        },
+      }),
+    });
+
+    const result = await refreshCurrentProfileCache('uid-1');
+
+    expect(result?.computedGoals?.waterMl).toBe(3300);
+    expect(result?.goals.waterMl).toBe(3300);
+    expect(result).not.toHaveProperty('weather');
+    expect(mockSetDoc).toHaveBeenCalledWith(
+      { path: 'users/uid-1/profile/current' },
+      expect.objectContaining({
+        computedGoals: expect.objectContaining({ waterMl: 3300 }),
+        goals: expect.objectContaining({ waterMl: 3300 }),
+        weather: 'DELETE_FIELD',
+        updatedAt: 'TIMESTAMP',
+      }),
+      { merge: true },
+    );
+    await expect(AsyncStorage.getItem('gofit:profile:uid-1')).resolves.not.toContain('"weather"');
   });
 });

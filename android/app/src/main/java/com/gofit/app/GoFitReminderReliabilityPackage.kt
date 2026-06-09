@@ -7,7 +7,10 @@ import com.facebook.react.uimanager.ViewManager
 
 class GoFitReminderReliabilityPackage : ReactPackage {
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-    listOf(GoFitReminderReliabilityModule(reactContext))
+    listOf(
+      GoFitReminderReliabilityModule(reactContext),
+      GoFitSpeechRecognitionModule(reactContext),
+    )
 
   override fun createViewManagers(
     reactContext: ReactApplicationContext

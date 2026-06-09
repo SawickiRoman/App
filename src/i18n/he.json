@@ -111,6 +111,8 @@
     "collapseMeal": "צמצום פרטי הארוחה",
     "mealSource": "מקור: {{source}}",
     "mealSourceOpenFoodFacts": "Open Food Facts",
+    "mealSourceCurated": "מאגר מזון מובנה",
+    "mealSourceLocal": "מזון שנעשה בו שימוש לאחרונה",
     "mealSourcePremade": "מנה מוכנה מראש",
     "mealLoggedAt": "נרשם בשעה {{time}}",
     "macroBreakdown": "פירוט מאקרו",
@@ -119,19 +121,7 @@
     "noMealsLogged": "עדיין לא נרשמו ארוחות",
     "noMealsLoggedToday": "לא נרשמו ארוחות היום",
     "noMealsLoggedBody": "ארוחות שיוספו ב-Session 7 יופיעו כאן עם הסיכומים של היום שנבחר.",
-    "weatherPending": "בודקים מיקום ומזג אוויר עבור יעד המים שלך.",
-    "locationDenied": "הגישה למיקום נדחתה. כרגע נשתמש ביעד המים הבסיסי שלך.",
-    "weatherUnavailable": "בונוס מזג האוויר לא זמין כרגע. נשתמש ביעד המים השמור שלך.",
-    "weatherStatus": "{{tempC}}°C בחוץ, זוהו תנאי {{state}}.",
-    "weatherHot": "חם",
-    "weatherMild": "נוחים",
-    "weatherWidgetPending": "מסתנכרן",
-    "weatherWidgetPendingTemp": "--",
-    "weatherWidgetHere": "האזור הנוכחי",
-    "weatherWidgetLocationOff": "מיקום כבוי",
-    "weatherWidgetUnavailable": "מזג אוויר כבוי",
     "waterGoalCurrent": "יעד המים הנוכחי: {{waterMl}} מ\"ל",
-    "waterGoalHot": "הוחל בונוס למזג אוויר חם. יעד המים החדש: {{waterMl}} מ\"ל",
     "weighInNudge": "עברו יותר מ-7 ימים מאז השקילה האחרונה שלך. רשום את המשקל של היום כדי לרענן את היעדים.",
     "weighInAction": "רישום משקל"
   },
@@ -271,6 +261,7 @@
     "pickMealType": "בחירת סוג הארוחה",
     "pickSource": "בחירת המקור",
     "barcode": "סריקת ברקוד",
+    "speech": "חיפוש בדיבור",
     "premade": "מנה מוכנה מראש",
     "scanTitle": "סריקת ברקוד עבור {{mealType}}",
     "scanSubtitle": "מקם את הברקוד של האריזה במרכז המסגרת. GoFit יחפש אותו ב-Open Food Facts.",
@@ -281,6 +272,42 @@
     "cameraPermissionTitle": "נדרשת גישה למצלמה",
     "cameraPermissionBody": "GoFit צריך הרשאת מצלמה כדי לסרוק ברקודים ולטעון את פרטי התזונה.",
     "allowCamera": "אישור מצלמה",
+    "speechReady": "אמור מזון אחד או יותר, בדוק את ההתאמות, ואז הוסף אותם יחד.",
+    "speechTitle": "אמור מזונות עבור {{mealType}}",
+    "speechSubtitle": "אמור כמויות בגרמים או קילוגרמים. הוסף “מותג” או “של” לפני שם חברה כדי לקבל תוצאות של מוצרים ארוזים.",
+    "speechUnavailableTitle": "חיפוש בדיבור אינו זמין",
+    "speechUnavailableBody": "מכשיר Android זה לא חושף מזהה דיבור ש-GoFit יכול להשתמש בו.",
+    "microphonePermissionTitle": "נדרשת גישה למיקרופון",
+    "microphonePermissionBody": "GoFit צריך גישה למיקרופון כדי להפוך דיבור לטקסט חיפוש מזון.",
+    "allowMicrophone": "אישור מיקרופון",
+    "startSpeaking": "התחלת דיבור",
+    "stopSpeaking": "עצירת דיבור",
+    "speechRecognitionFailed": "לא הצלחנו לזהות את הדיבור. נסה שוב.",
+    "speechStartFailed": "לא הצלחנו להתחיל זיהוי דיבור כרגע.",
+    "speechLanguageModelTitle": "שפת הדיבור במצב לא מקוון אינה מוכנה",
+    "speechLanguageModelBody": "יש להתקין את מודל הדיבור הלא מקוון לשפה הזאת בהגדרות Android או Google. בדיקת תמלול ידנית עדיין זמינה.",
+    "speechRussianModelTitle": "נדרשת חבילת רוסית לא מקוונת",
+    "speechRussianModelBody": "יש להתקין רוסית לזיהוי דיבור לא מקוון בהגדרות Android או Google. בדיקת תמלול ידנית עדיין זמינה.",
+    "installSpeechLanguage": "התקנת שפה",
+    "openSpeechSettings": "פתיחת הגדרות דיבור",
+    "speechListening": "מקשיבים...",
+    "transcript": "תמלול",
+    "speechTranscriptAccessibilityLabel": "שדה תמלול דיבור",
+    "transcriptAlternatives": "חלופות תמלול",
+    "speechTranscriptPlaceholder": "למשל 200 גרם עוף ו-100 גרם אורז",
+    "reviewTranscript": "בדיקת תמלול",
+    "speechResolving": "מתאימים מזונות שזוהו...",
+    "detectedItems": "פריטים שזוהו",
+    "detectedPhrase": "נשמע: {{phrase}}",
+    "speechFoodName": "שם מזון",
+    "matched": "נמצאה התאמה",
+    "needsAttention": "דורש בדיקה",
+    "speechNoMatch": "עדיין אין התאמה במאגר. ערוך את שם המזון או התמלול וחפש שוב.",
+    "alternatives": "חלופות",
+    "searchAgain": "חיפוש שוב",
+    "removeItem": "הסרה",
+    "speechAddItems_one": "הוספת פריט אחד",
+    "speechAddItems_other": "הוספת {{count}} פריטים",
     "session8Pending": "המקור הזה יגיע ב-Session 8.",
     "portion": "מנה (גרם)",
     "livePreview": "תצוגה מקדימה חיה של מאקרו",
@@ -378,7 +405,7 @@
     "caloriesTarget": "יעד קלוריות",
     "previewTitle": "תצוגה מקדימה חיה של היעד",
     "previewCalories": "{{calories}} קק\"ל ליום",
-    "previewWater": "יעד המים נשאר מסונכרן למזג האוויר ולפעילות: {{waterMl}} מ\"ל",
+    "previewWater": "יעד המים מבוסס על משקל ופעילות: {{waterMl}} מ\"ל",
     "invalidWeights": "יש להזין משקל נוכחי ומשקל יעד תקינים לפני השמירה.",
     "invalidPace": "יש להזין קצב שבועי תקין גדול מאפס, או לעבור למצב שמירה.",
     "recalculateTitle": "לחשב מחדש את היעדים?",
@@ -426,8 +453,8 @@
     "nutritionBody": "נתוני התזונה מגיעים מ-Open Food Facts או מהזנות ידניות שלך למרכיבים. GoFit לא מתחייב לשלמות בסיס הנתונים, ומוצרים עם נתוני תזונה חסרים נשארים חסומים מרישום.",
     "remindersTitle": "התנהגות התזכורות",
     "remindersBody": "העדפות תזכורות מים ומשקל נשמרות ומתוזמנות מקומית על המכשיר שלך. שעות שקט מכובדות לפי הערכים שעל המכשיר, והתזכורות נעצרות אם אתה מכבה אותן או מבטל את הרשאת ההתראות.",
-    "privacyTitle": "פרטיות ומיקום",
-    "privacyBody": "מיקום נדרש רק כדי להביא התאמת מים מבוססת מזג אוויר. אם תדחה את הגישה, GoFit יחזור ליעד המים הבסיסי ששמור אצלך."
+    "privacyTitle": "פרטיות",
+    "privacyBody": "GoFit משתמש בנתוני החשבון, התזונה, הבריאות וההגדרות שתוארו לעיל רק כדי לספק ולשפר את תכונות האפליקציה."
   },
   "errors": {
     "generic": "משהו השתבש. נסה שוב.",
@@ -454,6 +481,34 @@
       "cancel": "ביטול"
     },
     "supplementBadge": "תוסף"
+  },
+  "productWalkthrough": {
+    "skip": "דילוג",
+    "next": "הבא",
+    "done": "סיום",
+    "progress": "{{current}} מתוך {{total}}",
+    "steps": {
+      "1": {
+        "title": "רישום ארוחות",
+        "body": "לחצו כאן כדי לרשום את מה שאכלתם במהלך היום."
+      },
+      "2": {
+        "title": "בחירת שיטת רישום",
+        "body": "אפשר להשתמש בברקוד, בקול, בחיפוש ידני או במנות שמורות."
+      },
+      "3": {
+        "title": "הגדרת יעדים",
+        "body": "עדכנו כאן את יעדי הקלוריות, אבות המזון והכושר היומיים."
+      },
+      "4": {
+        "title": "שמירה על עקביות",
+        "body": "הגדירו התראות כדי לזכור לרשום ארוחה או לשתות מים."
+      },
+      "5": {
+        "title": "התאמת התצוגה",
+        "body": "עברו בין מצב בהיר לכהה בהתאם להעדפה שלכם."
+      }
+    }
   },
   "common": {
     "cancel": "ביטול",

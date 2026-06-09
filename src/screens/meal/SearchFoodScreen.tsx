@@ -13,10 +13,18 @@ import {
   searchFoods,
   type OpenFoodFactsFood,
 } from '../../services/openFoodFacts';
+import type { UserMealEntry } from '../../types/firestore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
 
 type Props = NativeStackScreenProps<AddMealStackParamList, 'SearchFood'>;
+type SearchResultSource = Extract<
+  UserMealEntry['source'],
+  'open_food_facts' | 'curated_food' | 'local_food'
+>;
+type FoodSearchResult = OpenFoodFactsFood & {
+  source: SearchResultSource;
+};
 
 function FoodSearchRow({ food, onPress }: { food: OpenFoodFactsFood; onPress: () => void }) {
   const { colors } = useTheme();
@@ -77,11 +85,21 @@ export function SearchFoodScreen({ navigation, route }: Props) {
   const { colors } = useTheme();
   const { i18n, t } = useTranslation();
   const [query, setQuery] = React.useState('');
-  const [results, setResults] = React.useState<OpenFoodFactsFood[]>([]);
+  const [results, setResults] = React.useState<FoodSearchResult[]>([]);
   const [isLoading, setIsLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  function dedupeFoods(foods: OpenFoodFactsFood[]) {
+  function withSource(
+    foods: OpenFoodFactsFood[],
+    source: SearchResultSource,
+  ): FoodSearchResult[] {
+    return foods.map((food) => ({
+      ...food,
+      source,
+    }));
+  }
+
+  function dedupeFoods(foods: FoodSearchResult[]) {
     const seen = new Set<string>();
 
     return foods.filter((food) => {
@@ -110,16 +128,22 @@ export function SearchFoodScreen({ navigation, route }: Props) {
         setIsLoading(true);
         setError(null);
 
-        const curatedHits = searchCurated(normalizedQuery, i18n.resolvedLanguage ?? i18n.language);
-        const localHits = await searchLocalFoods(normalizedQuery, {
-          mealType: route.params.mealType,
-          hourOfDay: new Date().getHours(),
-        }).catch(() => []);
+        const curatedHits = withSource(
+          searchCurated(normalizedQuery, i18n.resolvedLanguage ?? i18n.language),
+          'curated_food',
+        );
+        const localHits = withSource(
+          await searchLocalFoods(normalizedQuery, {
+            mealType: route.params.mealType,
+            hourOfDay: new Date().getHours(),
+          }).catch(() => []),
+          'local_food',
+        );
 
         try {
-          const remoteHits = await searchFoods(
-            normalizedQuery,
-            i18n.resolvedLanguage ?? i18n.language,
+          const remoteHits = withSource(
+            await searchFoods(normalizedQuery, i18n.resolvedLanguage ?? i18n.language),
+            'open_food_facts',
           );
 
           if (isActive) {
@@ -245,6 +269,8 @@ export function SearchFoodScreen({ navigation, route }: Props) {
                     mealType: route.params.mealType,
                     productId: item.id,
                     initialFood: item,
+                    source: item.source,
+                    skipLookup: item.source === 'local_food',
                   })
                 }
               />

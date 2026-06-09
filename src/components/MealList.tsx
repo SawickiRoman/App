@@ -31,6 +31,20 @@ function getMealGroups(meals: UserMealEntry[]) {
   }));
 }
 
+function getMealSourceLabelKey(source: UserMealEntry['source']): string {
+  switch (source) {
+    case 'premade':
+      return 'dashboard.mealSourcePremade';
+    case 'curated_food':
+      return 'dashboard.mealSourceCurated';
+    case 'local_food':
+      return 'dashboard.mealSourceLocal';
+    case 'open_food_facts':
+    default:
+      return 'dashboard.mealSourceOpenFoodFacts';
+  }
+}
+
 export function MealList({
   meals,
   emptyTitle,
@@ -160,10 +174,7 @@ export function MealList({
                           </Text>
                           <Text style={[styles.detailLine, { color: colors.textSecondary }]}>
                             {t('dashboard.mealSource', {
-                              source:
-                                meal.source === 'premade'
-                                  ? t('dashboard.mealSourcePremade')
-                                  : t('dashboard.mealSourceOpenFoodFacts'),
+                              source: t(getMealSourceLabelKey(meal.source)),
                             })}
                           </Text>
                           <Text style={[styles.detailLine, { color: colors.textSecondary }]}>

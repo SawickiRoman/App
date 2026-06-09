@@ -200,6 +200,9 @@ export function FoodDetailScreen({ navigation, route }: Props) {
         dateKey: format(new Date(), 'yyyy-MM-dd'),
         mealType: route.params.mealType,
         productId: food.id,
+        source:
+          route.params.source ??
+          (isCuratedId(route.params.productId) ? 'curated_food' : 'open_food_facts'),
         name: food.name,
         brand: food.brand,
         imageUrl: food.imageUrl,

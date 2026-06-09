@@ -7,18 +7,16 @@ describe('calculateWaterGoal', () => {
       calculateWaterGoal({
         weightKg: 70,
         activityLevel: 'sedentary',
-        isHotClimate: false,
       }),
     ).toBe(2200);
   });
 
-  it('adds activity and hot-climate bonuses before rounding', () => {
+  it('adds the activity bonus before rounding', () => {
     expect(
       calculateWaterGoal({
         weightKg: 70,
         activityLevel: 'moderate',
-        isHotClimate: true,
       }),
-    ).toBe(3400);
+    ).toBe(2900);
   });
 });

@@ -27,7 +27,7 @@ export interface UserMealEntry {
   carbsGrams: number;
   grams: number;
   createdAt: string;
-  source: 'open_food_facts' | 'premade';
+  source: 'open_food_facts' | 'curated_food' | 'local_food' | 'premade';
   productId?: string | null;
   imageUrl?: string | null;
 }
@@ -55,13 +55,6 @@ export interface UserProfileCurrentDoc {
   goals: UserGoalTargets;
   computedGoals?: UserGoalTargets;
   goalOverrides?: UserGoalOverrides;
-  weather?: {
-    tempC: number;
-    isHot: boolean;
-    locationName?: string;
-    adjustedWaterMl: number;
-    updatedAt: string;
-  };
   updatedAt: unknown;
 }
 

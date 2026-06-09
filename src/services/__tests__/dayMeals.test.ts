@@ -1,12 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Firestore from 'firebase/firestore';
-import { addMealToDay, addPremadeDishMealToDay } from '../dayMeals';
+import { addMealToDay, addMealsToDay, addPremadeDishMealToDay } from '../dayMeals';
 import { getCachedDay, setCachedDay } from '../offlineCache';
 
 jest.mock('firebase/firestore', () => ({
   doc: jest.fn(),
   setDoc: jest.fn(),
-  arrayUnion: jest.fn((value) => ({ __op: 'arrayUnion', value })),
+  arrayUnion: jest.fn((...values) => ({
+    __op: 'arrayUnion',
+    value: values.length === 1 ? values[0] : values,
+  })),
   increment: jest.fn((value) => ({ __op: 'increment', value })),
   serverTimestamp: jest.fn(() => 'TIMESTAMP'),
 }));
@@ -24,7 +27,10 @@ beforeEach(async () => {
   jest.clearAllMocks();
   await AsyncStorage.clear();
   mockDoc.mockReturnValue({ path: 'users/uid-1/days/2026-04-13' });
-  mockArrayUnion.mockImplementation((value) => ({ __op: 'arrayUnion', value }));
+  mockArrayUnion.mockImplementation((...values) => ({
+    __op: 'arrayUnion',
+    value: values.length === 1 ? values[0] : values,
+  }));
   mockIncrement.mockImplementation((value) => ({ __op: 'increment', value }));
 });
 
@@ -169,6 +175,106 @@ describe('dayMeals', () => {
       },
       meals: [meal],
       water_ml: 250,
+    });
+  });
+
+  it('adds multiple speech-selected food meals with one day write and one cache refresh', async () => {
+    mockSetDoc.mockResolvedValueOnce(undefined);
+    await setCachedDay('uid-1', '2026-04-13', {
+      date: '2026-04-13',
+      totals: {
+        calories: 10,
+        proteinGrams: 1,
+        fatGrams: 1,
+        carbsGrams: 1,
+      },
+      meals: [],
+      water_ml: 0,
+    });
+
+    const meals = await addMealsToDay({
+      uid: 'uid-1',
+      dateKey: '2026-04-13',
+      meals: [
+        {
+          mealType: 'lunch',
+          productId: 'gofit-rice',
+          source: 'curated_food',
+          name: 'Rice',
+          brand: null,
+          imageUrl: null,
+          grams: 200,
+          nutritionPer100g: {
+            calories: 130,
+            proteinGrams: 2.7,
+            fatGrams: 0.3,
+            carbsGrams: 28,
+          },
+        },
+        {
+          mealType: 'lunch',
+          productId: 'local-bread',
+          source: 'local_food',
+          name: 'Bread',
+          brand: null,
+          imageUrl: null,
+          grams: 100,
+          nutritionPer100g: {
+            calories: 250,
+            proteinGrams: 9,
+            fatGrams: 3,
+            carbsGrams: 49,
+          },
+        },
+      ],
+    });
+
+    expect(meals).toEqual([
+      expect.objectContaining({
+        productId: 'gofit-rice',
+        source: 'curated_food',
+        grams: 200,
+        calories: 260,
+        proteinGrams: 5,
+        fatGrams: 1,
+        carbsGrams: 56,
+      }),
+      expect.objectContaining({
+        productId: 'local-bread',
+        source: 'local_food',
+        grams: 100,
+        calories: 250,
+        proteinGrams: 9,
+        fatGrams: 3,
+        carbsGrams: 49,
+      }),
+    ]);
+    expect(mockSetDoc).toHaveBeenCalledWith(
+      { path: 'users/uid-1/days/2026-04-13' },
+      {
+        date: '2026-04-13',
+        water_ml: { __op: 'increment', value: 0 },
+        meals: { __op: 'arrayUnion', value: meals },
+        totals: {
+          calories: { __op: 'increment', value: 510 },
+          proteinGrams: { __op: 'increment', value: 14 },
+          fatGrams: { __op: 'increment', value: 4 },
+          carbsGrams: { __op: 'increment', value: 105 },
+        },
+        updatedAt: 'TIMESTAMP',
+      },
+      { merge: true },
+    );
+    await expect(getCachedDay('uid-1', '2026-04-13')).resolves.toEqual({
+      date: '2026-04-13',
+      totals: {
+        calories: 520,
+        proteinGrams: 15,
+        fatGrams: 5,
+        carbsGrams: 106,
+      },
+      meals,
+      water_ml: 0,
     });
   });
 });

@@ -37,7 +37,6 @@ export function ResultsPreviewScreen({ navigation }: Props) {
           goalDirection: draft.goalDirection,
           paceKgPerWeek: draft.goalDirection === 'maintain' ? 0 : Number(draft.pace),
           activityLevel: draft.activityLevel,
-          isHotClimate: false,
         })
       : {
           calories: 0,

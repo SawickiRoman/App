@@ -141,7 +141,6 @@ export function GoalsScreen({ navigation }: Props) {
           goalDirection,
           paceKgPerWeek: goalDirection === 'maintain' ? 0 : (parsedPace ?? 0),
           activityLevel: currentProfile.activityLevel,
-          isHotClimate: currentProfile.weather?.isHot ?? false,
         })
       : null;
   const effectiveGoals = computedGoals ? applyGoalOverrides(computedGoals, parsedOverrides) : null;

@@ -9,6 +9,8 @@ import { ThemeProvider, useTheme } from './src/theme';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { useAuthStore } from './src/store/authStore';
 import { useHealthConnectAutoSync } from './src/hooks/useHealthConnectAutoSync';
+import { ProductWalkthroughOverlay } from './src/features/productWalkthrough/ProductWalkthroughOverlay';
+import { useProductWalkthroughStore } from './src/features/productWalkthrough/productWalkthroughStore';
 
 initializeSentry();
 
@@ -17,10 +19,15 @@ function AppContent() {
   const language = useAuthStore((state) => state.settings?.language);
   const user = useAuthStore((state) => state.user);
   const uid = user?.uid;
+  const loadProductWalkthrough = useProductWalkthroughStore((state) => state.loadForUser);
 
   useHealthConnectAutoSync(uid);
 
   React.useEffect(() => registerNotificationDiagnostics(), []);
+
+  React.useEffect(() => {
+    void loadProductWalkthrough(uid ?? null);
+  }, [loadProductWalkthrough, uid]);
 
   React.useEffect(() => {
     void i18n.changeLanguage(language ?? 'en');
@@ -40,6 +47,7 @@ function AppContent() {
   return (
     <>
       <RootNavigator />
+      <ProductWalkthroughOverlay />
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
     </>
   );

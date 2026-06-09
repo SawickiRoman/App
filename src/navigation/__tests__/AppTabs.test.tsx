@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, render } from '@testing-library/react-native';
 import { AppTabs } from '../AppTabs';
+import { getWalkthroughDestinationTab } from '../AppTabs';
 
 jest.mock('../../components/BottomTabBar', () => ({
   BottomTabBar: () => null,
@@ -99,6 +100,13 @@ function getCapturedNavigatorProps() {
 }
 
 describe('AppTabs', () => {
+  it('maps walkthrough steps to their destination tabs', () => {
+    expect(getWalkthroughDestinationTab(1)).toBeNull();
+    expect(getWalkthroughDestinationTab(2)).toBe('Add');
+    expect(getWalkthroughDestinationTab(3)).toBe('More');
+    expect(getWalkthroughDestinationTab(5)).toBe('More');
+  });
+
   it('keeps tab screen trees mounted after blur to avoid tab-change blinking', () => {
     render(<AppTabs />);
 

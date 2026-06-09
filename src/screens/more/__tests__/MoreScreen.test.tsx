@@ -137,12 +137,6 @@ function renderScreen() {
           fatGrams: null,
           carbsGrams: null,
         },
-        weather: {
-          tempC: 22,
-          isHot: false,
-          adjustedWaterMl: 2900,
-          updatedAt: '2026-04-19T12:00:00.000Z',
-        },
         updatedAt: '2026-04-19T12:00:00.000Z',
       },
       settings: createSettings(),
@@ -216,5 +210,14 @@ describe('MoreScreen', () => {
     fireEvent.press(screen.getByText('Feedback'));
 
     expect(navigation.navigate).toHaveBeenCalledWith('Feedback');
+  });
+
+  it('registers the goals, reminders, and appearance walkthrough targets', async () => {
+    const { screen } = renderScreen();
+    await settleAsyncState();
+
+    expect(screen.getByTestId('walkthrough-target-more-goals')).toBeTruthy();
+    expect(screen.getByTestId('walkthrough-target-more-reminders')).toBeTruthy();
+    expect(screen.getByTestId('walkthrough-target-more-appearance')).toBeTruthy();
   });
 });

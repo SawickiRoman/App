@@ -89,18 +89,6 @@ jest.mock('../../../services/dayWater', () => ({
   addWaterToDay: jest.fn(),
 }));
 
-jest.mock('../../../services/location', () => ({
-  requestCurrentLocation: jest.fn(async () => ({ granted: false })),
-}));
-
-jest.mock('../../../services/profile', () => ({
-  updateWeatherAdjustment: jest.fn(),
-}));
-
-jest.mock('../../../services/weather', () => ({
-  getWeather: jest.fn(),
-}));
-
 jest.mock('../../../store/authStore', () => ({
   useAuthStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
@@ -114,13 +102,8 @@ jest.mock('../../../store/authStore', () => ({
           waterMl: 2500,
         },
         lastWeighInAt: '2026-05-01',
-        weather: {
-          updatedAt: new Date().toISOString(),
-          isHot: false,
-        },
       },
       settings: { weekStart: 'monday' },
-      setCurrentProfile: jest.fn(),
     }),
 }));
 

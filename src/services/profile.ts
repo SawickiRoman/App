@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteField, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { calculateDailyGoals } from '../calc/engine';
 import { calculateWaterGoal } from '../calc/water';
 import { patchUserProfileCache } from './auth';
@@ -84,12 +84,24 @@ function buildActiveGoals(
 }
 
 function normalizeCurrentProfile(profile: UserProfileCurrentDoc): UserProfileCurrentDoc {
-  const computedGoals = normalizeGoalTargets(profile.computedGoals ?? profile.goals);
+  const legacyProfile = profile as UserProfileCurrentDoc & { weather?: unknown };
+  const hasLegacyWeather = Object.prototype.hasOwnProperty.call(legacyProfile, 'weather');
+  const { weather: _legacyWeather, ...profileWithoutWeather } = legacyProfile;
+  const storedComputedGoals = normalizeGoalTargets(profile.computedGoals ?? profile.goals);
+  const computedGoals = hasLegacyWeather
+    ? {
+        ...storedComputedGoals,
+        waterMl: calculateWaterGoal({
+          weightKg: profile.weightKg,
+          activityLevel: profile.activityLevel,
+        }),
+      }
+    : storedComputedGoals;
   const goalOverrides = normalizeGoalOverrides(profile.goalOverrides);
   const updatedAt = getUpdatedAtString(profile.updatedAt);
 
   return {
-    ...profile,
+    ...profileWithoutWeather,
     weightKg: roundWeightKg(profile.weightKg),
     startingWeightKg: roundWeightKg(profile.startingWeightKg ?? profile.weightKg),
     desiredWeightKg: roundWeightKg(
@@ -177,52 +189,24 @@ export async function refreshCurrentProfileCache(
     return null;
   }
 
-  const data = normalizeCurrentProfile(snapshot.data() as UserProfileCurrentDoc);
+  const rawData = snapshot.data() as UserProfileCurrentDoc & { weather?: unknown };
+  const hasLegacyWeather = Object.prototype.hasOwnProperty.call(rawData, 'weather');
+  const data = normalizeCurrentProfile(rawData);
+
+  if (hasLegacyWeather) {
+    await setDoc(
+      ref,
+      {
+        ...data,
+        weather: deleteField(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  }
+
   await AsyncStorage.setItem(`${PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(data));
   return data;
-}
-
-export async function updateWeatherAdjustment(
-  uid: string,
-  profile: UserProfileCurrentDoc,
-  snapshot: { tempC: number; isHot: boolean; locationName: string },
-): Promise<UserProfileCurrentDoc> {
-  const normalizedProfile = normalizeCurrentProfile(profile);
-  const adjustedWaterMl = calculateWaterGoal({
-    weightKg: normalizedProfile.weightKg,
-    activityLevel: normalizedProfile.activityLevel,
-    isHotClimate: snapshot.isHot,
-  });
-  const computedGoals = normalizeGoalTargets({
-    ...(normalizedProfile.computedGoals ?? normalizedProfile.goals),
-    waterMl: adjustedWaterMl,
-  });
-
-  const nextProfile: UserProfileCurrentDoc = {
-    ...normalizedProfile,
-    computedGoals,
-    goals: buildActiveGoals(computedGoals, normalizedProfile.goalOverrides),
-    weather: {
-      tempC: snapshot.tempC,
-      isHot: snapshot.isHot,
-      locationName: snapshot.locationName,
-      adjustedWaterMl,
-      updatedAt: new Date().toISOString(),
-    },
-    updatedAt: new Date().toISOString(),
-  };
-
-  await setDoc(
-    doc(db, 'users', uid, 'profile', 'current'),
-    {
-      ...nextProfile,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true },
-  );
-
-  await AsyncStorage.setItem(`${PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(nextProfile));
-  return nextProfile;
 }
 
 export async function updateCurrentProfileGoals(
@@ -246,7 +230,6 @@ export async function updateCurrentProfileGoals(
     goalDirection: nextGoalDirection,
     paceKgPerWeek: nextPaceKgPerWeek,
     activityLevel: normalizedProfile.activityLevel,
-    isHotClimate: normalizedProfile.weather?.isHot ?? false,
   });
   const normalizedComputedGoals = normalizeGoalTargets(computedGoals);
   const nextProfile: UserProfileCurrentDoc = {

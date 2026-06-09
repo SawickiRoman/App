@@ -70,4 +70,10 @@ describe('BottomTabBar', () => {
       backgroundColor: colors.light.background,
     });
   });
+
+  it('registers the center add button as the first walkthrough target', () => {
+    const screen = renderBottomTabBar();
+
+    expect(screen.getByTestId('walkthrough-target-dashboard-add')).toBeTruthy();
+  });
 });

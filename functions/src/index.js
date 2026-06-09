@@ -2,7 +2,7 @@ const crypto = require('node:crypto');
 const admin = require('firebase-admin');
 const { HttpsError, onCall } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { defineSecret, defineString } = require('firebase-functions/params');
+const { defineString } = require('firebase-functions/params');
 const {
   DEFAULT_TIME_ZONE,
   carryForwardMissingWeightsForAllUsers,
@@ -11,7 +11,6 @@ const {
 admin.initializeApp();
 
 const db = admin.firestore();
-const owmApiKey = defineSecret('OWM_API_KEY');
 const feedbackRecipientEmail = defineString('FEEDBACK_RECIPIENT_EMAIL', {
   default: 'contact@gofit.app',
 });
@@ -98,41 +97,6 @@ function getAttemptDecision(failures, now) {
     lockedUntil: lockedUntil ? lockedUntil.toISOString() : undefined,
   };
 }
-
-exports.getWeather = onCall(
-  { region: REGION, secrets: [owmApiKey], enforceAppCheck: false },
-  async (request) => {
-    requireAuth(request);
-
-    const lat = Number(request.data?.lat);
-    const lon = Number(request.data?.lon);
-
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-      throw new HttpsError('invalid-argument', 'lat and lon are required.');
-    }
-
-    const response = await fetch(
-      `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${owmApiKey.value()}&units=metric`,
-    );
-
-    if (!response.ok) {
-      throw new HttpsError('unavailable', 'Weather provider request failed.');
-    }
-
-    const payload = await response.json();
-    const tempC = Number(payload?.main?.temp ?? 0);
-    const locationName =
-      typeof payload?.name === 'string' && payload.name.trim().length > 0
-        ? payload.name.trim()
-        : 'Current area';
-
-    return {
-      tempC,
-      isHot: tempC >= 30,
-      locationName,
-    };
-  },
-);
 
 exports.recordLoginAttempt = onCall({ region: REGION, enforceAppCheck: true }, async (request) => {
   requireAppCheck(request);
