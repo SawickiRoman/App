@@ -6,6 +6,7 @@ import { SpeechFoodSearchScreen } from '../SpeechFoodSearchScreen';
 import { addMealsToDay } from '../../../services/dayMeals';
 import { remember } from '../../../services/localFoodIndex';
 import { resolveFoodSpeechItems } from '../../../services/foodSpeechSearch';
+import { getPremadeDishesWithCache } from '../../../services/premadeDishes';
 import * as speechRecognition from '../../../services/speechRecognition';
 
 let mockSpeechRecognitionListeners: speechRecognition.SpeechRecognitionListeners | null = null;
@@ -20,6 +21,10 @@ jest.mock('../../../services/localFoodIndex', () => ({
 
 jest.mock('../../../services/foodSpeechSearch', () => ({
   resolveFoodSpeechItems: jest.fn(),
+}));
+
+jest.mock('../../../services/premadeDishes', () => ({
+  getPremadeDishesWithCache: jest.fn(),
 }));
 
 jest.mock('../../../services/speechRecognition', () => ({
@@ -56,6 +61,15 @@ const riceFood = {
   classification: 'food' as const,
 };
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
+
+  return { promise, resolve };
+}
+
 function renderScreen() {
   const parentNavigate = jest.fn();
   const navigation = {
@@ -77,6 +91,22 @@ function renderScreen() {
   );
 
   return { screen, navigation, parentNavigate };
+}
+
+async function withLanguage(language: string, callback: () => Promise<void>) {
+  const i18n = require('../../../i18n').default;
+  const previousLanguage = i18n.language;
+
+  try {
+    await act(async () => {
+      await i18n.changeLanguage(language);
+    });
+    await callback();
+  } finally {
+    await act(async () => {
+      await i18n.changeLanguage(previousLanguage);
+    });
+  }
 }
 
 describe('SpeechFoodSearchScreen', () => {
@@ -113,6 +143,7 @@ describe('SpeechFoodSearchScreen', () => {
     (speechRecognition.stopListening as jest.Mock).mockResolvedValue(undefined);
     (addMealsToDay as jest.Mock).mockResolvedValue([]);
     (remember as jest.Mock).mockResolvedValue(undefined);
+    (getPremadeDishesWithCache as jest.Mock).mockResolvedValue([]);
   });
 
   it('disables confirmation while any recognized item is unmatched', async () => {
@@ -121,7 +152,7 @@ describe('SpeechFoodSearchScreen', () => {
         parsed: {
           rawText: '100 g mystery',
           query: 'mystery',
-          grams: 100,
+          quantity: { kind: 'grams', grams: 100 },
           brand: null,
           warnings: [],
         },
@@ -150,7 +181,7 @@ describe('SpeechFoodSearchScreen', () => {
         parsed: {
           rawText: '200 g rice',
           query: 'rice',
-          grams: 200,
+          quantity: { kind: 'grams', grams: 200 },
           brand: null,
           warnings: [],
         },
@@ -191,6 +222,423 @@ describe('SpeechFoodSearchScreen', () => {
     expect(remember).toHaveBeenCalledWith(riceFood, 'lunch', expect.any(Number));
     expect(navigation.popToTop).toHaveBeenCalled();
     expect(parentNavigate).toHaveBeenCalledWith('Dashboard');
+  });
+
+  it('preserves edited grams when searching again with an edited food query', async () => {
+    const brownRiceFood = {
+      ...riceFood,
+      id: 'gofit-brown-rice',
+      name: 'Brown Rice',
+    };
+    (resolveFoodSpeechItems as jest.Mock)
+      .mockResolvedValueOnce([
+        {
+          parsed: {
+            rawText: '200 g rice',
+            query: 'rice',
+            quantity: { kind: 'grams', grams: 200 },
+            brand: null,
+            warnings: [],
+          },
+          status: 'matched',
+          matches: [{ food: riceFood, source: 'curated_food' }],
+          selectedMatch: { food: riceFood, source: 'curated_food' },
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          parsed: {
+            rawText: '200 g rice',
+            query: 'brown rice',
+            quantity: { kind: 'grams', grams: 200 },
+            brand: null,
+            warnings: [],
+          },
+          status: 'matched',
+          matches: [{ food: brownRiceFood, source: 'curated_food' }],
+          selectedMatch: { food: brownRiceFood, source: 'curated_food' },
+        },
+      ]);
+
+    const { screen } = renderScreen();
+
+    await waitFor(() => expect(screen.getByText('Start speaking')).toBeTruthy());
+    fireEvent.changeText(screen.getByLabelText('Speech transcript field'), '200 g rice');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Review transcript'));
+    });
+
+    fireEvent.changeText(screen.getByDisplayValue('200'), '250');
+    fireEvent.changeText(screen.getByDisplayValue('rice'), 'brown rice');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Search Again'));
+    });
+
+    expect(await screen.findByText('Brown Rice')).toBeTruthy();
+    expect(screen.getByDisplayValue('250')).toBeTruthy();
+  });
+
+  it('ignores a pending Search Again result after its review item is removed', async () => {
+    const pendingSearch = deferred<unknown[]>();
+    const chickenFood = { ...riceFood, id: 'gofit-chicken', name: 'Chicken' };
+    const updatedRiceFood = { ...riceFood, id: 'gofit-updated-rice', name: 'Updated Rice' };
+    (resolveFoodSpeechItems as jest.Mock)
+      .mockResolvedValueOnce([
+        {
+          parsed: {
+            rawText: '200 g rice',
+            query: 'rice',
+            quantity: { kind: 'grams', grams: 200 },
+            brand: null,
+            warnings: [],
+          },
+          status: 'matched',
+          matches: [{ food: riceFood, source: 'curated_food' }],
+          selectedMatch: { food: riceFood, source: 'curated_food' },
+        },
+        {
+          parsed: {
+            rawText: '100 g chicken',
+            query: 'chicken',
+            quantity: { kind: 'grams', grams: 100 },
+            brand: null,
+            warnings: [],
+          },
+          status: 'matched',
+          matches: [{ food: chickenFood, source: 'curated_food' }],
+          selectedMatch: { food: chickenFood, source: 'curated_food' },
+        },
+      ])
+      .mockReturnValueOnce(pendingSearch.promise);
+
+    const { screen } = renderScreen();
+
+    await waitFor(() => expect(screen.getByText('Start speaking')).toBeTruthy());
+    fireEvent.changeText(screen.getByLabelText('Speech transcript field'), '200 g rice and 100 g chicken');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Review transcript'));
+    });
+
+    fireEvent.press(screen.getAllByText('Search Again')[0]);
+    fireEvent.press(screen.getAllByText('Remove')[0]);
+
+    await act(async () => {
+      pendingSearch.resolve([
+        {
+          parsed: {
+            rawText: '200 g rice',
+            query: 'rice',
+            quantity: { kind: 'grams', grams: 200 },
+            brand: null,
+            warnings: [],
+          },
+          status: 'matched',
+          matches: [{ food: updatedRiceFood, source: 'curated_food' }],
+          selectedMatch: { food: updatedRiceFood, source: 'curated_food' },
+        },
+      ]);
+      await pendingSearch.promise;
+    });
+
+    expect(screen.getByDisplayValue('chicken')).toBeTruthy();
+    expect(screen.getByText('Chicken')).toBeTruthy();
+    expect(screen.queryByText('Updated Rice')).toBeNull();
+  });
+
+  it('ignores an older Search Again result when a newer search finishes first', async () => {
+    const olderSearch = deferred<unknown[]>();
+    const newerSearch = deferred<unknown[]>();
+    const brownRiceFood = { ...riceFood, id: 'gofit-brown-rice', name: 'Brown Rice' };
+    const wildRiceFood = { ...riceFood, id: 'gofit-wild-rice', name: 'Wild Rice' };
+    (resolveFoodSpeechItems as jest.Mock)
+      .mockResolvedValueOnce([
+        {
+          parsed: {
+            rawText: '200 g rice',
+            query: 'rice',
+            quantity: { kind: 'grams', grams: 200 },
+            brand: null,
+            warnings: [],
+          },
+          status: 'matched',
+          matches: [{ food: riceFood, source: 'curated_food' }],
+          selectedMatch: { food: riceFood, source: 'curated_food' },
+        },
+      ])
+      .mockReturnValueOnce(olderSearch.promise)
+      .mockReturnValueOnce(newerSearch.promise);
+
+    const { screen } = renderScreen();
+
+    await waitFor(() => expect(screen.getByText('Start speaking')).toBeTruthy());
+    fireEvent.changeText(screen.getByLabelText('Speech transcript field'), '200 g rice');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Review transcript'));
+    });
+
+    fireEvent.changeText(screen.getByDisplayValue('rice'), 'brown rice');
+    fireEvent.press(screen.getByText('Search Again'));
+    fireEvent.changeText(screen.getByDisplayValue('brown rice'), 'wild rice');
+    fireEvent.press(screen.getByText('Search Again'));
+
+    await act(async () => {
+      newerSearch.resolve([
+        {
+          parsed: {
+            rawText: '200 g rice',
+            query: 'wild rice',
+            quantity: { kind: 'grams', grams: 200 },
+            brand: null,
+            warnings: [],
+          },
+          status: 'matched',
+          matches: [{ food: wildRiceFood, source: 'curated_food' }],
+          selectedMatch: { food: wildRiceFood, source: 'curated_food' },
+        },
+      ]);
+      await newerSearch.promise;
+    });
+    expect(await screen.findByText('Wild Rice')).toBeTruthy();
+
+    await act(async () => {
+      olderSearch.resolve([
+        {
+          parsed: {
+            rawText: '200 g rice',
+            query: 'brown rice',
+            quantity: { kind: 'grams', grams: 200 },
+            brand: null,
+            warnings: [],
+          },
+          status: 'matched',
+          matches: [{ food: brownRiceFood, source: 'curated_food' }],
+          selectedMatch: { food: brownRiceFood, source: 'curated_food' },
+        },
+      ]);
+      await olderSearch.promise;
+    });
+
+    expect(screen.getByText('Wild Rice')).toBeTruthy();
+    expect(screen.getByDisplayValue('wild rice')).toBeTruthy();
+    expect(screen.queryByText('Brown Rice')).toBeNull();
+  });
+
+  it('logs multiple spoken portions of a saved dish using its configured weight', async () => {
+    const dish = {
+      id: 'dish-1',
+      name: 'Chicken Bowl',
+      ingredients: [],
+      totals: {
+        grams: 350,
+        calories: 500,
+        proteinGrams: 40,
+        fatGrams: 12,
+        carbsGrams: 55,
+      },
+      createdAt: 'created',
+      updatedAt: 'updated',
+    };
+    (getPremadeDishesWithCache as jest.Mock).mockResolvedValue([dish]);
+    (resolveFoodSpeechItems as jest.Mock).mockResolvedValue([
+      {
+        parsed: {
+          rawText: '2 portions chicken bowl',
+          query: 'chicken bowl',
+          quantity: { kind: 'portions', portions: 2 },
+          brand: null,
+          warnings: [],
+        },
+        status: 'matched',
+        matches: [{ source: 'premade', dish }],
+        selectedMatch: { source: 'premade', dish },
+      },
+    ]);
+
+    const { screen } = renderScreen();
+
+    await waitFor(() => expect(screen.getByText('Start speaking')).toBeTruthy());
+    fireEvent.changeText(screen.getByLabelText('Speech transcript field'), '2 portions chicken bowl');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Review transcript'));
+    });
+
+    expect(screen.getByDisplayValue('700')).toBeTruthy();
+    fireEvent.changeText(screen.getByDisplayValue('700'), '600');
+    await act(async () => {
+      fireEvent.press(await screen.findByText('Add 1 item'));
+    });
+
+    expect(resolveFoodSpeechItems).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({
+      premadeDishes: [dish],
+    }));
+    expect(addMealsToDay).toHaveBeenCalledWith({
+      uid: 'user-1',
+      dateKey: expect.any(String),
+      meals: [{
+        mealType: 'lunch',
+        source: 'premade',
+        dishId: 'dish-1',
+        dish,
+        grams: 600,
+      }],
+    });
+    expect(remember).not.toHaveBeenCalled();
+  });
+
+  it('continues ordinary speech search when saved dishes cannot load', async () => {
+    (getPremadeDishesWithCache as jest.Mock).mockRejectedValue(new Error('offline'));
+    (resolveFoodSpeechItems as jest.Mock).mockResolvedValue([]);
+
+    const { screen } = renderScreen();
+
+    await waitFor(() => expect(screen.getByText('Start speaking')).toBeTruthy());
+    fireEvent.changeText(screen.getByLabelText('Speech transcript field'), 'rice');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Review transcript'));
+    });
+
+    expect(resolveFoodSpeechItems).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({
+      premadeDishes: [],
+    }));
+  });
+
+  it('defaults an unquantified saved dish to its full configured weight', async () => {
+    const dish = {
+      id: 'dish-1',
+      name: 'Chicken Bowl',
+      ingredients: [],
+      totals: {
+        grams: 350,
+        calories: 500,
+        proteinGrams: 40,
+        fatGrams: 12,
+        carbsGrams: 55,
+      },
+      createdAt: 'created',
+      updatedAt: 'updated',
+    };
+    (resolveFoodSpeechItems as jest.Mock).mockResolvedValue([{
+      parsed: {
+        rawText: 'chicken bowl',
+        query: 'chicken bowl',
+        quantity: { kind: 'unspecified' },
+        brand: null,
+        warnings: ['missing_quantity'],
+      },
+      status: 'matched',
+      matches: [{ source: 'premade', dish }],
+      selectedMatch: { source: 'premade', dish },
+    }]);
+
+    const { screen } = renderScreen();
+
+    await waitFor(() => expect(screen.getByText('Start speaking')).toBeTruthy());
+    fireEvent.changeText(screen.getByLabelText('Speech transcript field'), 'chicken bowl');
+    await act(async () => {
+      fireEvent.press(screen.getByText('Review transcript'));
+    });
+
+    expect(screen.getByDisplayValue('350')).toBeTruthy();
+  });
+
+  it('uses online Hebrew recognition without offering offline model guidance', async () => {
+    await withLanguage('he', async () => {
+      (speechRecognition.checkRecognitionSupport as jest.Mock).mockResolvedValue({
+        available: false,
+        onDevice: false,
+        languageStatus: 'unsupported',
+        reason: 'language_not_supported',
+      });
+
+      const { screen } = renderScreen();
+
+      await waitFor(() => expect(screen.getByText('התחלת דיבור')).toBeTruthy());
+      await act(async () => {
+        fireEvent.press(screen.getByText('התחלת דיבור'));
+      });
+
+      expect(speechRecognition.checkRecognitionSupport).toHaveBeenCalledWith({
+        languageTag: 'he-IL',
+        preferOnDevice: false,
+      });
+      expect(speechRecognition.startListening).not.toHaveBeenCalled();
+      expect(await screen.findByText('לא הצלחנו לזהות את הדיבור. נסה שוב.')).toBeTruthy();
+      expect(screen.queryByText('שפת הדיבור במצב לא מקוון אינה מוכנה')).toBeNull();
+      expect(screen.queryByText('פתיחת הגדרות דיבור')).toBeNull();
+      expect(speechRecognition.requestModelDownload).not.toHaveBeenCalled();
+      expect(speechRecognition.openSpeechSettings).not.toHaveBeenCalled();
+    });
+  });
+
+  it('starts Hebrew recognition with the default network-capable recognizer', async () => {
+    await withLanguage('he', async () => {
+      (speechRecognition.checkRecognitionSupport as jest.Mock).mockResolvedValue({
+        available: true,
+        onDevice: false,
+        languageStatus: 'online',
+      });
+      (speechRecognition.startListening as jest.Mock).mockResolvedValue({ onDevice: false });
+
+      const { screen } = renderScreen();
+
+      await waitFor(() => expect(screen.getByText('התחלת דיבור')).toBeTruthy());
+      await act(async () => {
+        fireEvent.press(screen.getByText('התחלת דיבור'));
+      });
+
+      expect(speechRecognition.startListening).toHaveBeenCalledWith({
+        languageTag: 'he-IL',
+        preferOnDevice: false,
+      });
+    });
+  });
+
+  it('attempts Hebrew recognition when online support cannot be determined', async () => {
+    await withLanguage('he', async () => {
+      (speechRecognition.checkRecognitionSupport as jest.Mock).mockResolvedValue({
+        available: false,
+        onDevice: false,
+        languageStatus: 'unknown',
+        reason: 'client',
+      });
+      (speechRecognition.startListening as jest.Mock).mockResolvedValue({ onDevice: false });
+
+      const { screen } = renderScreen();
+
+      await waitFor(() => expect(screen.getByText('התחלת דיבור')).toBeTruthy());
+      await act(async () => {
+        fireEvent.press(screen.getByText('התחלת דיבור'));
+      });
+
+      expect(speechRecognition.startListening).toHaveBeenCalledWith({
+        languageTag: 'he-IL',
+        preferOnDevice: false,
+      });
+      expect(screen.queryByText('שפת הדיבור במצב לא מקוון אינה מוכנה')).toBeNull();
+      expect(screen.queryByText('פתיחת הגדרות דיבור')).toBeNull();
+      expect(speechRecognition.requestModelDownload).not.toHaveBeenCalled();
+      expect(speechRecognition.openSpeechSettings).not.toHaveBeenCalled();
+    });
+  });
+
+  it('shows a generic localized failure for runtime Hebrew language errors', async () => {
+    await withLanguage('he', async () => {
+      const { screen } = renderScreen();
+
+      await waitFor(() => expect(screen.getByText('התחלת דיבור')).toBeTruthy());
+      await act(async () => {
+        mockSpeechRecognitionListeners?.onError?.({
+          code: 'language_unavailable',
+          message: 'The requested offline speech language is not installed.',
+        });
+      });
+
+      expect(await screen.findByText('לא הצלחנו לזהות את הדיבור. נסה שוב.')).toBeTruthy();
+      expect(screen.queryByText('שפת הדיבור במצב לא מקוון אינה מוכנה')).toBeNull();
+      expect(screen.queryByText('פתיחת הגדרות דיבור')).toBeNull();
+      expect(speechRecognition.requestModelDownload).not.toHaveBeenCalled();
+      expect(speechRecognition.openSpeechSettings).not.toHaveBeenCalled();
+    });
   });
 
   it('guides Russian users to install an offline speech model while keeping manual review available', async () => {

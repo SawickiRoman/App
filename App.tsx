@@ -10,6 +10,7 @@ import { RootNavigator } from './src/navigation/RootNavigator';
 import { useAuthStore } from './src/store/authStore';
 import { useHealthConnectAutoSync } from './src/hooks/useHealthConnectAutoSync';
 import { ProductWalkthroughOverlay } from './src/features/productWalkthrough/ProductWalkthroughOverlay';
+import { ProductWalkthroughHost } from './src/features/productWalkthrough/ProductWalkthroughHost';
 import { useProductWalkthroughStore } from './src/features/productWalkthrough/productWalkthroughStore';
 
 initializeSentry();
@@ -45,11 +46,11 @@ function AppContent() {
   }, [user]);
 
   return (
-    <>
+    <ProductWalkthroughHost>
       <RootNavigator />
       <ProductWalkthroughOverlay />
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-    </>
+    </ProductWalkthroughHost>
   );
 }
 

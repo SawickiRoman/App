@@ -128,7 +128,7 @@ export function StatsHomeScreen({ navigation }: Props) {
     }
 
     return (
-      <>
+      <View style={styles.cardGroup}>
         <StatsCard
           title={t('stats.weight')}
           subtitle={t('stats.last7Days')}
@@ -194,7 +194,7 @@ export function StatsHomeScreen({ navigation }: Props) {
             />
           }
         />
-      </>
+      </View>
     );
   };
 
@@ -415,5 +415,8 @@ const styles = StyleSheet.create({
   feedbackBody: {
     fontSize: 14,
     lineHeight: 20,
+  },
+  cardGroup: {
+    gap: spacing.md,
   },
 });

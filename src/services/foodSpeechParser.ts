@@ -1,9 +1,14 @@
 export type FoodSpeechParserWarning = 'missing_quantity' | 'unsupported_count';
 
+export type FoodSpeechQuantity =
+  | { kind: 'grams'; grams: number }
+  | { kind: 'portions'; portions: number }
+  | { kind: 'unspecified' };
+
 export interface ParsedFoodSpeechItem {
   rawText: string;
   query: string;
-  grams: number;
+  quantity: FoodSpeechQuantity;
   brand: string | null;
   warnings: FoodSpeechParserWarning[];
 }
@@ -15,13 +20,91 @@ export interface FoodSpeechParseResult {
 
 type SupportedSpeechLanguage = 'en' | 'he' | 'ru';
 
-const DEFAULT_GRAMS = 100;
+const hebrewCountNumberWords: Record<string, number> = {
+  אחד: 1,
+  אחת: 1,
+  שני: 2,
+  שתי: 2,
+  שניים: 2,
+  שתיים: 2,
+  שלוש: 3,
+  שלושה: 3,
+  ארבע: 4,
+  ארבעה: 4,
+  חמש: 5,
+  חמישה: 5,
+  שש: 6,
+  שישה: 6,
+  שבע: 7,
+  שבעה: 7,
+  שמונה: 8,
+  תשע: 9,
+  תשעה: 9,
+  עשר: 10,
+  עשרה: 10,
+};
 
-const itemSplitPattern =
-  /(?:[,;]+|\s+(?:and|וגם|ו|и)\s+)(?=\s*(?:\d+(?:[.,]\d+)?|half|חצי|полкило|пол\s*кило|половина)\s*(?:g|gr|gram|grams|kg|kgs|kilogram|kilograms|kilo|גרם|ג|קילו|ק"ג|кг|г|гр|грамм|грамма|граммов|кило|килограмм|килограмма|килограммов)(?=\s|$))/iu;
+const hebrewTensNumberWords: Record<string, number> = {
+  עשרים: 20,
+  שלושים: 30,
+  ארבעים: 40,
+  חמישים: 50,
+  שישים: 60,
+  שבעים: 70,
+  שמונים: 80,
+  תשעים: 90,
+};
+
+function wordsToPattern(words: string[]): string {
+  return words
+    .sort((left, right) => right.length - left.length)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&').replace(/\s+/gu, '\\s+'))
+    .join('|');
+}
+
+const hebrewCountNumberWordPattern = wordsToPattern(Object.keys(hebrewCountNumberWords));
+const hebrewSingleDigitNumberWordPattern = wordsToPattern(
+  Object.keys(hebrewCountNumberWords).filter((word) => hebrewCountNumberWords[word] < 10),
+);
+const hebrewTensNumberWordPattern = wordsToPattern(Object.keys(hebrewTensNumberWords));
+const hebrewHundredsNumberWordPattern =
+  `(?:מאה|מאתיים|(?:שלוש|ארבע|חמש|שש|שבע|שמונה|תשע)\\s+מאות)`;
+const hebrewSubHundredNumberWordPattern =
+  `(?:(?:${hebrewTensNumberWordPattern})(?:\\s+ו?(?:${hebrewSingleDigitNumberWordPattern}))?` +
+  `|(?:${hebrewCountNumberWordPattern}))`;
+const hebrewGramNumberWordPattern =
+  `(?:(?:${hebrewHundredsNumberWordPattern})(?:\\s+ו?(?:${hebrewSubHundredNumberWordPattern}))?` +
+  `|(?:${hebrewSubHundredNumberWordPattern}))`;
+const gramUnitPattern = 'g|gr|gram|grams|גרם|ג|г|гр|грамм|грамма|граммов';
+const kilogramUnitPattern =
+  'kg|kgs|kilogram|kilograms|kilo|קילו|ק"ג|кг|кило|килограмм|килограмма|килограммов';
+const amountEndPattern = '(?=\\s|[?!,.;:]|$)';
+const quantifiedWeightAmountPattern =
+  `(?:\\d+(?:[.,]\\d+)?\\s*(?:${gramUnitPattern}|${kilogramUnitPattern})|` +
+  'half\\s*(?:kg|kilo|kilogram)s?|' +
+  'חצי\\s*(?:קילו|ק"ג)|' +
+  '(?:полкило|пол\\s*кило|половина\\s*(?:кг|кило|килограмма))|' +
+  `(?:${hebrewGramNumberWordPattern})\\s*(?:${gramUnitPattern}))`;
+const portionAmountPattern =
+  '(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|' +
+  'один|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|' +
+  `${hebrewCountNumberWordPattern})\\s+` +
+  '(?:portion|portions|serving|servings|порция|порции|порций|מנה|מנות)';
+const itemSplitPattern = new RegExp(
+  `(?:[,;]+|\\s+(?:and|וגם|ו|и)\\s+|\\s+ו-?(?=\\d))(?=\\s*(?:${quantifiedWeightAmountPattern}|${portionAmountPattern})${amountEndPattern})`,
+  'iu',
+);
+const attachedHebrewWordItemSplitPattern = new RegExp(
+  `\\s+ו-?(?=(?:${hebrewGramNumberWordPattern})\\s*(?:${gramUnitPattern})${amountEndPattern})`,
+  'giu',
+);
 
 const numericUnsupportedCountPattern = /^\s*\d+(?:[.,]\d+)?\s+\S+/u;
 const englishUnsupportedCountPattern = /^\s*(?:one)\s+\S+/iu;
+const hebrewUnsupportedCountPattern = new RegExp(
+  `^\\s*(?:${hebrewGramNumberWordPattern})\\s+\\S+`,
+  'iu',
+);
 
 function normalizeLanguage(language?: string): SupportedSpeechLanguage {
   const normalized = language?.trim().toLowerCase().split(/[-_]/)[0];
@@ -50,6 +133,10 @@ function normalizeRussianFoodQuery(input: string): string {
   );
 }
 
+function normalizeHebrewFoodQuery(input: string): string {
+  return normalizeSpaces(input.replace(/^(?:הוסף|להוסיף|אכלתי|רשום)\s*[?!.,;:]+\s*/iu, ''));
+}
+
 export function normalizeFoodSpeechText(input: string, language?: string): string {
   const normalizedLanguage = normalizeLanguage(language);
   const normalizedInput = normalizeSpaces(input);
@@ -58,6 +145,10 @@ export function normalizeFoodSpeechText(input: string, language?: string): strin
     return containsCyrillic(normalizedInput)
       ? normalizeRussianFoodQuery(normalizedInput)
       : normalizedInput;
+  }
+
+  if (normalizedLanguage === 'he') {
+    return normalizeHebrewFoodQuery(normalizedInput);
   }
 
   return normalizedInput;
@@ -75,12 +166,46 @@ function stripFillerWords(input: string, language: SupportedSpeechLanguage): str
   );
 }
 
-function splitTranscriptIntoItemTexts(transcript: string): string[] {
+function findAttachedHebrewWordItemSplit(
+  transcript: string,
+  language: SupportedSpeechLanguage,
+): RegExpExecArray | null {
+  attachedHebrewWordItemSplitPattern.lastIndex = 0;
+
+  for (
+    let match = attachedHebrewWordItemSplitPattern.exec(transcript);
+    match;
+    match = attachedHebrewWordItemSplitPattern.exec(transcript)
+  ) {
+    const precedingItem = parseItem(transcript.slice(0, match.index), language);
+    const isParsedAmount = precedingItem.quantity.kind !== 'unspecified';
+    const isFoodQuery =
+      Boolean(precedingItem.query) && parseHebrewNumberWords(precedingItem.query) === null;
+
+    if (isParsedAmount || isFoodQuery) {
+      return match;
+    }
+  }
+
+  return null;
+}
+
+function splitTranscriptIntoItemTexts(
+  transcript: string,
+  language: SupportedSpeechLanguage,
+): string[] {
   const items: string[] = [];
   let remaining = transcript;
 
   while (remaining.trim()) {
-    const match = itemSplitPattern.exec(remaining);
+    const standardMatch = itemSplitPattern.exec(remaining);
+    const attachedHebrewWordMatch =
+      language === 'he' ? findAttachedHebrewWordItemSplit(remaining, language) : null;
+    const match =
+      standardMatch &&
+      (!attachedHebrewWordMatch || standardMatch.index <= attachedHebrewWordMatch.index)
+        ? standardMatch
+        : attachedHebrewWordMatch;
 
     if (!match?.index) {
       items.push(remaining.trim());
@@ -94,51 +219,169 @@ function splitTranscriptIntoItemTexts(transcript: string): string[] {
   return items.filter((item) => item.length > 0);
 }
 
-function parseAmount(itemText: string): { grams: number; textWithoutAmount: string; found: boolean } {
+function stripHebrewConjunction(word: string): string {
+  return word.startsWith('ו') ? word.slice(1) : word;
+}
+
+function parseHebrewNumberWords(input: string): number | null {
+  const words = normalizeSpaces(input).split(' ');
+  let total = 0;
+  let index = 0;
+
+  if (words[index] === 'מאה') {
+    total = 100;
+    index += 1;
+  } else if (words[index] === 'מאתיים') {
+    total = 200;
+    index += 1;
+  } else if (
+    hebrewCountNumberWords[words[index]] >= 3 &&
+    hebrewCountNumberWords[words[index]] <= 9 &&
+    words[index + 1] === 'מאות'
+  ) {
+    total = hebrewCountNumberWords[words[index]] * 100;
+    index += 2;
+  }
+
+  if (index < words.length) {
+    const nextWord = stripHebrewConjunction(words[index]);
+    const tens = hebrewTensNumberWords[nextWord];
+
+    if (tens) {
+      total += tens;
+      index += 1;
+
+      if (index < words.length) {
+        const units = hebrewCountNumberWords[stripHebrewConjunction(words[index])];
+
+        if (!units || units >= 10) {
+          return null;
+        }
+
+        total += units;
+        index += 1;
+      }
+    } else {
+      const count = hebrewCountNumberWords[nextWord];
+
+      if (!count) {
+        return null;
+      }
+
+      total += count;
+      index += 1;
+    }
+  }
+
+  return total > 0 && index === words.length ? total : null;
+}
+
+function parseAmount(
+  itemText: string,
+  language: SupportedSpeechLanguage,
+): { quantity: FoodSpeechQuantity; textWithoutAmount: string } {
   const halfKiloPattern =
-    /(?:^|\s)(half\s*(?:kg|kilo|kilogram)s?|חצי\s*(?:קילו|ק"ג)|(?:полкило|пол\s*кило|половина\s*(?:кг|кило|килограмма)))(?=\s|$)/iu;
+    /(?:^|\s)(half\s*(?:kg|kilo|kilogram)s?|חצי\s*(?:קילו|ק"ג)|(?:полкило|пол\s*кило|половина\s*(?:кг|кило|килограмма)))(?=\s|[?!,.;:]|$)/iu;
   const halfMatch = halfKiloPattern.exec(itemText);
 
   if (halfMatch) {
     return {
-      grams: 500,
+      quantity: { kind: 'grams', grams: 500 },
       textWithoutAmount: normalizeSpaces(itemText.replace(halfKiloPattern, '')),
-      found: true,
     };
   }
 
   const kgPattern =
-    /(\d+(?:[.,]\d+)?)\s*(?:kg|kgs|kilogram|kilograms|kilo|קילו|ק"ג|кг|кило|килограмм|килограмма|килограммов)(?=\s|$)/iu;
+    /(\d+(?:[.,]\d+)?)\s*(?:kg|kgs|kilogram|kilograms|kilo|קילו|ק"ג|кг|кило|килограмм|килограмма|килограммов)(?=\s|[?!,.;:]|$)/iu;
   const kgMatch = kgPattern.exec(itemText);
 
   if (kgMatch) {
     const kilograms = Number(kgMatch[1].replace(',', '.'));
 
     return {
-      grams: Math.max(1, Math.round(kilograms * 1000)),
+      quantity: { kind: 'grams', grams: Math.max(1, Math.round(kilograms * 1000)) },
       textWithoutAmount: normalizeSpaces(itemText.replace(kgPattern, '')),
-      found: true,
     };
   }
 
   const gramsPattern =
-    /(\d+(?:[.,]\d+)?)\s*(?:g|gr|gram|grams|גרם|ג|г|гр|грамм|грамма|граммов)(?=\s|$)/iu;
+    /(\d+(?:[.,]\d+)?)\s*(?:g|gr|gram|grams|גרם|ג|г|гр|грамм|грамма|граммов)(?=\s|[?!,.;:]|$)/iu;
   const gramsMatch = gramsPattern.exec(itemText);
 
   if (gramsMatch) {
     const grams = Number(gramsMatch[1].replace(',', '.'));
 
     return {
-      grams: Math.max(1, Math.round(grams)),
+      quantity: { kind: 'grams', grams: Math.max(1, Math.round(grams)) },
       textWithoutAmount: normalizeSpaces(itemText.replace(gramsPattern, '')),
-      found: true,
     };
   }
 
+  if (language === 'he') {
+    const hebrewGramsPattern = new RegExp(
+      `(?:^|\\s)(${hebrewGramNumberWordPattern})\\s*(?:${gramUnitPattern})${amountEndPattern}`,
+      'iu',
+    );
+    const hebrewGramsMatch = hebrewGramsPattern.exec(itemText);
+
+    if (hebrewGramsMatch) {
+      const grams = parseHebrewNumberWords(hebrewGramsMatch[1]);
+
+      if (grams) {
+        return {
+          quantity: { kind: 'grams', grams },
+          textWithoutAmount: normalizeSpaces(itemText.replace(hebrewGramsPattern, '')),
+        };
+      }
+    }
+  }
+
   return {
-    grams: DEFAULT_GRAMS,
+    quantity: { kind: 'unspecified' },
     textWithoutAmount: normalizeSpaces(itemText),
-    found: false,
+  };
+}
+
+const portionNumberWords: Record<SupportedSpeechLanguage, Record<string, number>> = {
+  en: {
+    one: 1, two: 2, three: 3, four: 4, five: 5,
+    six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  },
+  ru: {
+    один: 1, одна: 1, два: 2, две: 2, три: 3, четыре: 4, пять: 5,
+    шесть: 6, семь: 7, восемь: 8, девять: 9, десять: 10,
+  },
+  he: {
+    ...hebrewCountNumberWords,
+  },
+};
+
+const portionPatterns: Record<SupportedSpeechLanguage, RegExp> = {
+  en: /^\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:portion|portions|serving|servings)\s+/iu,
+  ru: /^\s*(\d+|один|одна|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять)\s+(?:порция|порции|порций)\s+/iu,
+  he: /^\s*(\d+|אחד|אחת|שני|שתי|שניים|שתיים|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר|עשרה)\s+(?:מנה|מנות)\s+/iu,
+};
+
+function parsePortions(
+  itemText: string,
+  language: SupportedSpeechLanguage,
+): { quantity: FoodSpeechQuantity; textWithoutAmount: string } | null {
+  const match = portionPatterns[language].exec(itemText);
+
+  if (!match) {
+    return null;
+  }
+
+  const token = match[1].toLocaleLowerCase(language);
+  const portions = /^\d+$/u.test(token) ? Number(token) : portionNumberWords[language][token];
+
+  if (!portions || portions < 1) {
+    return null;
+  }
+
+  return {
+    quantity: { kind: 'portions', portions },
+    textWithoutAmount: normalizeSpaces(itemText.slice(match[0].length)),
   };
 }
 
@@ -155,15 +398,19 @@ function extractBrand(
 
   if (!match?.index) {
     return {
-      query: normalizeSpaces(itemText),
+      query: stripTrailingQueryPunctuation(itemText),
       brand: null,
     };
   }
 
   return {
-    query: normalizeSpaces(itemText.slice(0, match.index)),
-    brand: normalizeSpaces(match[1]).toLowerCase(),
+    query: stripTrailingQueryPunctuation(itemText.slice(0, match.index)),
+    brand: stripTrailingQueryPunctuation(match[1]).toLowerCase(),
   };
+}
+
+function stripTrailingQueryPunctuation(input: string): string {
+  return normalizeSpaces(input.replace(/[?!.,;:]+$/gu, ''));
 }
 
 function stripLeadingUnsupportedCount(input: string): string {
@@ -173,13 +420,20 @@ function stripLeadingUnsupportedCount(input: string): string {
 function hasUnsupportedCount(input: string, language: SupportedSpeechLanguage): boolean {
   return (
     numericUnsupportedCountPattern.test(input) ||
-    englishUnsupportedCountPattern.test(input)
+    englishUnsupportedCountPattern.test(input) ||
+    (language === 'he' && hebrewUnsupportedCountPattern.test(input))
   );
 }
 
 function stripUnsupportedCount(input: string, language: SupportedSpeechLanguage): string {
   if (englishUnsupportedCountPattern.test(input)) {
     return normalizeSpaces(input.replace(/^\s*one\s+/iu, ''));
+  }
+
+  if (language === 'he' && hebrewUnsupportedCountPattern.test(input)) {
+    return normalizeSpaces(
+      input.replace(new RegExp(`^\\s*(?:${hebrewGramNumberWordPattern})\\s+`, 'iu'), ''),
+    );
   }
 
   return stripLeadingUnsupportedCount(input);
@@ -190,9 +444,9 @@ function stripLeadingQueryConnectors(
   language: SupportedSpeechLanguage,
 ): string {
   const connectorPatterns: Record<SupportedSpeechLanguage, RegExp[]> = {
-    en: [/^(?:of)\s+/iu],
-    he: [],
-    ru: [],
+    en: [/^[?!.,;:]+\s*/u, /^(?:of)\s+/iu],
+    he: [/^[?!.,;:]+\s*/u, /^(?:של)\s+/iu],
+    ru: [/^[?!.,;:]+\s*/u],
   };
 
   return normalizeSpaces(
@@ -206,12 +460,13 @@ function parseItem(
   parseText = rawText,
 ): ParsedFoodSpeechItem {
   const textWithoutFillers = stripFillerWords(parseText, language);
-  const amount = parseAmount(textWithoutFillers);
+  const amount =
+    parsePortions(textWithoutFillers, language) ?? parseAmount(textWithoutFillers, language);
   const warnings: FoodSpeechParserWarning[] = [];
   let candidate = amount.textWithoutAmount;
-  let shouldStripLeadingConnectors = amount.found;
+  let shouldStripLeadingConnectors = amount.quantity.kind !== 'unspecified';
 
-  if (!amount.found) {
+  if (amount.quantity.kind === 'unspecified') {
     if (hasUnsupportedCount(candidate, language)) {
       warnings.push('unsupported_count');
       candidate = stripUnsupportedCount(candidate, language);
@@ -230,7 +485,7 @@ function parseItem(
   return {
     rawText: normalizeSpaces(rawText),
     query,
-    grams: amount.grams,
+    quantity: amount.quantity,
     brand,
     warnings,
   };
@@ -253,12 +508,14 @@ export function parseFoodSpeechTranscript(
 
   return {
     transcript: rawTranscript,
-    items: splitTranscriptIntoItemTexts(normalizedTranscript).map((itemText, index, items) => {
-      const rawItems = splitTranscriptIntoItemTexts(rawTranscript);
-      const rawText = rawItems.length === items.length ? rawItems[index] : rawTranscript;
+    items: splitTranscriptIntoItemTexts(normalizedTranscript, preferredLanguage).map(
+      (itemText, index, items) => {
+        const rawItems = splitTranscriptIntoItemTexts(rawTranscript, preferredLanguage);
+        const rawText = rawItems.length === items.length ? rawItems[index] : rawTranscript;
 
-      return parseItem(rawText, preferredLanguage, itemText);
-    }),
+        return parseItem(rawText, preferredLanguage, itemText);
+      },
+    ),
   };
 }
 

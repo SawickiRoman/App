@@ -13,28 +13,48 @@ import { useTranslation } from '../../i18n';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
 import {
+  PRODUCT_WALKTHROUGH_STEPS,
   PRODUCT_WALKTHROUGH_STEP_TARGETS,
   useProductWalkthroughStore,
   type ProductWalkthroughStep,
 } from './productWalkthroughStore';
 
 const COPY: Record<ProductWalkthroughStep, { title: string; body: string }> = {
-  1: { title: 'Log Your Meals', body: 'Tap here to record what you eat throughout the day.' },
+  1: {
+    title: "Today's Overview",
+    body: "Main screen 'Today'. Shows day by day data for current week and today’s calories, macro and water.",
+  },
   2: {
-    title: 'Choose Logging Method',
-    body: 'Log via Barcode, Voice, Manual Search, or select from your Created Meals.',
+    title: 'Visualize Your Stats',
+    body: '“Stats” tab showing graphs for your weight and calorie trends.',
   },
   3: {
-    title: 'Set Your Targets',
-    body: 'Update your daily calorie, macro, and fitness milestones right here.',
+    title: 'Picking a Meal Slot',
+    body: 'Add meal button. Explain how does it work: Choosing first the meal slot.',
   },
   4: {
-    title: 'Stay Accountable',
-    body: 'Configure notifications so you never forget to log a meal or drink water.',
+    title: '4 Ways to Add',
+    body: 'Then choose one of the 4 options to add the meal (Manual search by food, scan barcode, speech search, premade dishes).',
   },
   5: {
-    title: 'Personalize Your View',
-    body: 'Switch between Light and Dark mode to match your style preference.',
+    title: 'Speech Search',
+    body: 'Click on the button start. You can give more than just one food or meal. After telling the dish or pre-made meal it will show you configuration.',
+  },
+  6: {
+    title: 'Daily Menu',
+    body: 'Daily menu. We prepare dishes for you and the app is able to make a menu based on your calories and macro. So it will make planning easier.',
+  },
+  7: {
+    title: 'Adjust Your Goals',
+    body: 'Showing the goal tab where you can readjust your goals.',
+  },
+  8: {
+    title: 'Reminders',
+    body: 'Reminders (for water and weight) to help you stay on track.',
+  },
+  9: {
+    title: 'Premade Dishes',
+    body: 'Pre made dishes. Show it is stored there and can be also adjusted.',
   },
 };
 
@@ -49,11 +69,17 @@ export function ProductWalkthroughOverlay() {
   const { width, height } = useWindowDimensions();
   const activeStep = useProductWalkthroughStore((state) => state.activeStep);
   const targets = useProductWalkthroughStore((state) => state.targets);
+  const measurementGeneration = useProductWalkthroughStore((state) => state.measurementGeneration);
+  const isPreparingStep = useProductWalkthroughStore((state) => state.isPreparingStep);
   const advance = useProductWalkthroughStore((state) => state.advance);
   const skip = useProductWalkthroughStore((state) => state.skip);
   const finish = useProductWalkthroughStore((state) => state.finish);
 
-  const target = activeStep ? targets[PRODUCT_WALKTHROUGH_STEP_TARGETS[activeStep]] : undefined;
+  const registration = activeStep ? targets[PRODUCT_WALKTHROUGH_STEP_TARGETS[activeStep]] : undefined;
+  const target =
+    registration?.generation === measurementGeneration && !isPreparingStep
+      ? registration.layout
+      : undefined;
 
   React.useEffect(() => {
     if (!activeStep || !target) return;
@@ -64,21 +90,27 @@ export function ProductWalkthroughOverlay() {
   if (!activeStep || !target) return null;
 
   const copy = COPY[activeStep];
-  const isFinal = activeStep === 5;
-  const tooltipWidth = Math.min(TOOLTIP_WIDTH, width - spacing.md * 2);
+  const spotlightPadding =
+    PRODUCT_WALKTHROUGH_STEPS[activeStep].spotlightPadding ?? SPOTLIGHT_PADDING;
+  const isFinal = activeStep === 9;
+  const safeLeft = insets.left + spacing.md;
+  const safeRight = width - insets.right - spacing.md;
+  const safeTop = insets.top + spacing.sm;
+  const safeBottom = height - insets.bottom - spacing.sm;
+  const tooltipWidth = Math.min(TOOLTIP_WIDTH, safeRight - safeLeft);
   const left = Math.max(
-    spacing.md,
-    Math.min(target.x + target.width / 2 - tooltipWidth / 2, width - tooltipWidth - spacing.md),
+    safeLeft,
+    Math.min(target.x + target.width / 2 - tooltipWidth / 2, safeRight - tooltipWidth),
   );
-  const availableAbove = target.y - insets.top;
-  const forceAbove = activeStep === 2;
-  const placeAbove = forceAbove || availableAbove >= TOOLTIP_ESTIMATED_HEIGHT + spacing.md;
+  const spotlightTop = target.y - spotlightPadding;
+  const spotlightBottom = target.y + target.height + spotlightPadding;
+  const aboveTop = spotlightTop - spacing.md - TOOLTIP_ESTIMATED_HEIGHT;
+  const belowTop = spotlightBottom + spacing.md;
+  const canPlaceAbove = aboveTop >= safeTop;
+  const placeAbove = canPlaceAbove;
   const top = placeAbove
-    ? Math.max(insets.top + spacing.sm, target.y - TOOLTIP_ESTIMATED_HEIGHT - spacing.md)
-    : Math.min(
-        height - insets.bottom - TOOLTIP_ESTIMATED_HEIGHT - spacing.sm,
-        target.y + target.height + spacing.md,
-      );
+    ? Math.max(safeTop, aboveTop)
+    : Math.min(belowTop, safeBottom - TOOLTIP_ESTIMATED_HEIGHT);
   const direction = i18n.dir(i18n.resolvedLanguage ?? i18n.language);
 
   return (
@@ -94,11 +126,11 @@ export function ProductWalkthroughOverlay() {
             <Rect fill="#FFFFFF" height={height} width={width} x={0} y={0} />
             <Rect
               fill="#000000"
-              height={target.height + SPOTLIGHT_PADDING * 2}
+              height={target.height + spotlightPadding * 2}
               rx={radius.lg}
-              width={target.width + SPOTLIGHT_PADDING * 2}
-              x={target.x - SPOTLIGHT_PADDING}
-              y={target.y - SPOTLIGHT_PADDING}
+              width={target.width + spotlightPadding * 2}
+              x={target.x - spotlightPadding}
+              y={target.y - spotlightPadding}
             />
           </Mask>
         </Defs>
@@ -129,8 +161,8 @@ export function ProductWalkthroughOverlay() {
         <Text style={[styles.progress, { color: colors.primary }]}>
           {t('productWalkthrough.progress', {
             current: activeStep,
-            total: 5,
-            defaultValue: `${activeStep} of 5`,
+            total: 9,
+            defaultValue: `${activeStep} of 9`,
           })}
         </Text>
         <Text style={[styles.title, { color: colors.textPrimary }]}>

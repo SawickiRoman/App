@@ -1,0 +1,402 @@
+[
+  {
+    "Category": "Breakfast",
+    "Dish": "Oatmeal with milk",
+    "Calories (kcal)": 120,
+    "Proteins (g)": 4.0,
+    "Fats (g)": 3.0,
+    "Carbohydrates (g)": 19.0
+  },
+  {
+    "Category": "Breakfast",
+    "Dish": "Scrambled eggs",
+    "Calories (kcal)": 160,
+    "Proteins (g)": 10.0,
+    "Fats (g)": 12.0,
+    "Carbohydrates (g)": 1.5
+  },
+  {
+    "Category": "Breakfast",
+    "Dish": "Omelet",
+    "Calories (kcal)": 185,
+    "Proteins (g)": 10.0,
+    "Fats (g)": 15.0,
+    "Carbohydrates (g)": 2.0
+  },
+  {
+    "Category": "Breakfast",
+    "Dish": "Pancakes",
+    "Calories (kcal)": 230,
+    "Proteins (g)": 6.0,
+    "Fats (g)": 8.0,
+    "Carbohydrates (g)": 30.0
+  },
+  {
+    "Category": "Breakfast",
+    "Dish": "Cottage cheese with berries",
+    "Calories (kcal)": 110,
+    "Proteins (g)": 12.0,
+    "Fats (g)": 4.0,
+    "Carbohydrates (g)": 7.0
+  },
+  {
+    "Category": "Breakfast",
+    "Dish": "Yogurt with granola",
+    "Calories (kcal)": 150,
+    "Proteins (g)": 4.0,
+    "Fats (g)": 4.0,
+    "Carbohydrates (g)": 25.0
+  },
+  {
+    "Category": "Lunch",
+    "Dish": "Chicken soup with noodles",
+    "Calories (kcal)": 60,
+    "Proteins (g)": 3.0,
+    "Fats (g)": 2.0,
+    "Carbohydrates (g)": 7.0
+  },
+  {
+    "Category": "Lunch",
+    "Dish": "Borscht (beet soup)",
+    "Calories (kcal)": 65,
+    "Proteins (g)": 2.0,
+    "Fats (g)": 3.0,
+    "Carbohydrates (g)": 8.0
+  },
+  {
+    "Category": "Lunch",
+    "Dish": "Lentil soup",
+    "Calories (kcal)": 85,
+    "Proteins (g)": 5.0,
+    "Fats (g)": 1.5,
+    "Carbohydrates (g)": 12.0
+  },
+  {
+    "Category": "Lunch",
+    "Dish": "Pumpkin cream soup",
+    "Calories (kcal)": 70,
+    "Proteins (g)": 1.5,
+    "Fats (g)": 3.0,
+    "Carbohydrates (g)": 9.0
+  },
+  {
+    "Category": "Lunch",
+    "Dish": "Mushroom soup",
+    "Calories (kcal)": 55,
+    "Proteins (g)": 2.0,
+    "Fats (g)": 2.5,
+    "Carbohydrates (g)": 6.0
+  },
+  {
+    "Category": "Lunch",
+    "Dish": "Tomato soup",
+    "Calories (kcal)": 45,
+    "Proteins (g)": 1.5,
+    "Fats (g)": 2.0,
+    "Carbohydrates (g)": 5.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Boiled rice",
+    "Calories (kcal)": 130,
+    "Proteins (g)": 2.5,
+    "Fats (g)": 0.5,
+    "Carbohydrates (g)": 28.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Mashed potatoes",
+    "Calories (kcal)": 110,
+    "Proteins (g)": 2.0,
+    "Fats (g)": 4.0,
+    "Carbohydrates (g)": 16.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Buckwheat porridge",
+    "Calories (kcal)": 110,
+    "Proteins (g)": 3.5,
+    "Fats (g)": 1.5,
+    "Carbohydrates (g)": 20.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Pasta with tomato sauce",
+    "Calories (kcal)": 140,
+    "Proteins (g)": 4.0,
+    "Fats (g)": 2.0,
+    "Carbohydrates (g)": 26.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Pasta Carbonara",
+    "Calories (kcal)": 280,
+    "Proteins (g)": 10.0,
+    "Fats (g)": 15.0,
+    "Carbohydrates (g)": 25.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Baked chicken breast",
+    "Calories (kcal)": 165,
+    "Proteins (g)": 30.0,
+    "Fats (g)": 4.0,
+    "Carbohydrates (g)": 0.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Beef stew",
+    "Calories (kcal)": 180,
+    "Proteins (g)": 18.0,
+    "Fats (g)": 10.0,
+    "Carbohydrates (g)": 3.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Grilled salmon",
+    "Calories (kcal)": 200,
+    "Proteins (g)": 22.0,
+    "Fats (g)": 12.0,
+    "Carbohydrates (g)": 0.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Meatballs in tomato sauce",
+    "Calories (kcal)": 190,
+    "Proteins (g)": 14.0,
+    "Fats (g)": 12.0,
+    "Carbohydrates (g)": 6.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Stuffed peppers",
+    "Calories (kcal)": 130,
+    "Proteins (g)": 6.0,
+    "Fats (g)": 7.0,
+    "Carbohydrates (g)": 10.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Fried fish (white)",
+    "Calories (kcal)": 150,
+    "Proteins (g)": 18.0,
+    "Fats (g)": 8.0,
+    "Carbohydrates (g)": 2.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Turkey cutlets",
+    "Calories (kcal)": 170,
+    "Proteins (g)": 20.0,
+    "Fats (g)": 8.0,
+    "Carbohydrates (g)": 4.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Vegetable stir-fry",
+    "Calories (kcal)": 80,
+    "Proteins (g)": 2.0,
+    "Fats (g)": 4.0,
+    "Carbohydrates (g)": 9.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Pilaf with chicken",
+    "Calories (kcal)": 170,
+    "Proteins (g)": 8.0,
+    "Fats (g)": 7.0,
+    "Carbohydrates (g)": 18.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Lasagna",
+    "Calories (kcal)": 210,
+    "Proteins (g)": 11.0,
+    "Fats (g)": 10.0,
+    "Carbohydrates (g)": 18.0
+  },
+  {
+    "Category": "Salads",
+    "Dish": "Greek Salad",
+    "Calories (kcal)": 120,
+    "Proteins (g)": 3.0,
+    "Fats (g)": 10.0,
+    "Carbohydrates (g)": 4.0
+  },
+  {
+    "Category": "Salads",
+    "Dish": "Caesar Salad",
+    "Calories (kcal)": 180,
+    "Proteins (g)": 8.0,
+    "Fats (g)": 14.0,
+    "Carbohydrates (g)": 6.0
+  },
+  {
+    "Category": "Salads",
+    "Dish": "Coleslaw",
+    "Calories (kcal)": 100,
+    "Proteins (g)": 1.0,
+    "Fats (g)": 8.0,
+    "Carbohydrates (g)": 6.0
+  },
+  {
+    "Category": "Salads",
+    "Dish": "Beetroot salad with walnuts",
+    "Calories (kcal)": 140,
+    "Proteins (g)": 3.0,
+    "Fats (g)": 9.0,
+    "Carbohydrates (g)": 11.0
+  },
+  {
+    "Category": "Salads",
+    "Dish": "Caprese salad",
+    "Calories (kcal)": 160,
+    "Proteins (g)": 8.0,
+    "Fats (g)": 12.0,
+    "Carbohydrates (g)": 3.0
+  },
+  {
+    "Category": "Snacks",
+    "Dish": "Hummus",
+    "Calories (kcal)": 170,
+    "Proteins (g)": 8.0,
+    "Fats (g)": 10.0,
+    "Carbohydrates (g)": 14.0
+  },
+  {
+    "Category": "Snacks",
+    "Dish": "Guacamole",
+    "Calories (kcal)": 180,
+    "Proteins (g)": 2.0,
+    "Fats (g)": 16.0,
+    "Carbohydrates (g)": 8.0
+  },
+  {
+    "Category": "Snacks",
+    "Dish": "Bruschetta with tomato",
+    "Calories (kcal)": 190,
+    "Proteins (g)": 4.0,
+    "Fats (g)": 7.0,
+    "Carbohydrates (g)": 25.0
+  },
+  {
+    "Category": "Snacks",
+    "Dish": "Falafel",
+    "Calories (kcal)": 330,
+    "Proteins (g)": 13.0,
+    "Fats (g)": 18.0,
+    "Carbohydrates (g)": 30.0
+  },
+  {
+    "Category": "Desserts",
+    "Dish": "Apple pie",
+    "Calories (kcal)": 250,
+    "Proteins (g)": 3.0,
+    "Fats (g)": 10.0,
+    "Carbohydrates (g)": 38.0
+  },
+  {
+    "Category": "Desserts",
+    "Dish": "Cheesecake",
+    "Calories (kcal)": 320,
+    "Proteins (g)": 6.0,
+    "Fats (g)": 20.0,
+    "Carbohydrates (g)": 30.0
+  },
+  {
+    "Category": "Desserts",
+    "Dish": "Fruit salad",
+    "Calories (kcal)": 60,
+    "Proteins (g)": 0.5,
+    "Fats (g)": 0.2,
+    "Carbohydrates (g)": 14.0
+  },
+  {
+    "Category": "Desserts",
+    "Dish": "Chocolate mousse",
+    "Calories (kcal)": 350,
+    "Proteins (g)": 4.0,
+    "Fats (g)": 25.0,
+    "Carbohydrates (g)": 28.0
+  },
+  {
+    "Category": "Sides",
+    "Dish": "Roasted vegetables",
+    "Calories (kcal)": 90,
+    "Proteins (g)": 2.0,
+    "Fats (g)": 5.0,
+    "Carbohydrates (g)": 10.0
+  },
+  {
+    "Category": "Sides",
+    "Dish": "Grilled zucchini",
+    "Calories (kcal)": 50,
+    "Proteins (g)": 1.5,
+    "Fats (g)": 3.0,
+    "Carbohydrates (g)": 4.0
+  },
+  {
+    "Category": "Sides",
+    "Dish": "Boiled broccoli",
+    "Calories (kcal)": 35,
+    "Proteins (g)": 3.0,
+    "Fats (g)": 0.5,
+    "Carbohydrates (g)": 5.0
+  },
+  {
+    "Category": "Sides",
+    "Dish": "French fries",
+    "Calories (kcal)": 290,
+    "Proteins (g)": 3.5,
+    "Fats (g)": 14.0,
+    "Carbohydrates (g)": 38.0
+  },
+  {
+    "Category": "Sides",
+    "Dish": "Couscous with veggies",
+    "Calories (kcal)": 140,
+    "Proteins (g)": 4.0,
+    "Fats (g)": 3.0,
+    "Carbohydrates (g)": 24.0
+  },
+  {
+    "Category": "Sides",
+    "Dish": "Quinoa salad",
+    "Calories (kcal)": 120,
+    "Proteins (g)": 4.0,
+    "Fats (g)": 3.0,
+    "Carbohydrates (g)": 19.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Shepherd's pie",
+    "Calories (kcal)": 160,
+    "Proteins (g)": 7.0,
+    "Fats (g)": 8.0,
+    "Carbohydrates (g)": 14.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Chicken curry",
+    "Calories (kcal)": 140,
+    "Proteins (g)": 12.0,
+    "Fats (g)": 6.0,
+    "Carbohydrates (g)": 8.0
+  },
+  {
+    "Category": "Main Course",
+    "Dish": "Tuna salad",
+    "Calories (kcal)": 150,
+    "Proteins (g)": 15.0,
+    "Fats (g)": 8.0,
+    "Carbohydrates (g)": 4.0
+  },
+  {
+    "Category": "Breakfast",
+    "Dish": "Smoothie bowl",
+    "Calories (kcal)": 110,
+    "Proteins (g)": 2.0,
+    "Fats (g)": 2.0,
+    "Carbohydrates (g)": 20.0
+  }
+]

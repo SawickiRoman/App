@@ -362,6 +362,55 @@ describe('openFoodFacts', () => {
     );
   });
 
+  it('returns only distinct product names while preserving API result order', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        hits: [
+          {
+            code: 'yogurt-first',
+            product_name: 'Greek Yogurt',
+            brands: 'First Brand',
+            nutriments: {
+              'energy-kcal_100g': 97,
+              proteins_100g: 9.8,
+              fat_100g: 4.2,
+              carbohydrates_100g: 3.9,
+            },
+          },
+          {
+            code: 'yogurt-duplicate',
+            product_name: 'greek   yogurt',
+            brands: 'Second Brand',
+            nutriments: {
+              'energy-kcal_100g': 105,
+              proteins_100g: 8,
+              fat_100g: 5,
+              carbohydrates_100g: 4,
+            },
+          },
+          {
+            code: 'plain-yogurt',
+            product_name: 'Plain Yogurt',
+            nutriments: {
+              'energy-kcal_100g': 63,
+              proteins_100g: 5.3,
+              fat_100g: 1.6,
+              carbohydrates_100g: 7,
+            },
+          },
+        ],
+      }),
+    });
+
+    const results = await searchFoods('yogurt');
+
+    expect(results.map(({ id, name }) => ({ id, name }))).toEqual([
+      { id: 'yogurt-first', name: 'Greek Yogurt' },
+      { id: 'plain-yogurt', name: 'Plain Yogurt' },
+    ]);
+  });
+
   it('filters non-food products out of search results', async () => {
     fetchMock.mockResolvedValueOnce({
       ok: true,

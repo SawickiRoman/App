@@ -6,6 +6,11 @@ import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { spacing } from '../theme/tokens';
 import { ProductWalkthroughTarget } from '../features/productWalkthrough/ProductWalkthroughTarget';
+import {
+  useProductWalkthroughStore,
+  type ProductWalkthroughStep,
+  type ProductWalkthroughTargetId,
+} from '../features/productWalkthrough/productWalkthroughStore';
 
 // Ionicons per route — active/inactive variants for a crisp filled/outline look
 const TAB_ICONS: Record<
@@ -14,14 +19,59 @@ const TAB_ICONS: Record<
 > = {
   Dashboard: { active: 'home', inactive: 'home-outline' },
   Stats: { active: 'bar-chart', inactive: 'bar-chart-outline' },
-  Connections: { active: 'people', inactive: 'people-outline' },
+  DailyMenu: { active: 'restaurant', inactive: 'restaurant-outline' },
   More: { active: 'ellipsis-horizontal-circle', inactive: 'ellipsis-horizontal-circle-outline' },
+};
+
+const WALKTHROUGH_TAB_TARGETS: Partial<Record<string, ProductWalkthroughTargetId>> = {
+  Stats: 'tab-stats',
+  DailyMenu: 'tab-daily-menu',
+};
+
+const WALKTHROUGH_TAB_STEPS: Partial<Record<ProductWalkthroughStep, string>> = {
+  2: 'Stats',
+  3: 'Add',
+  6: 'DailyMenu',
 };
 
 export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const { colors } = useTheme();
   const { i18n } = useTranslation();
   const direction = i18n.dir(i18n.resolvedLanguage ?? i18n.language);
+  const activeWalkthroughStep = useProductWalkthroughStore((current) => current.activeStep);
+  const isPreparingWalkthroughStep = useProductWalkthroughStore((current) => current.isPreparingStep);
+  const markWalkthroughStepPrepared = useProductWalkthroughStore((current) => current.markStepPrepared);
+  const laidOutTabs = React.useRef(new Set<string>());
+  const focusedRouteName = state.routes[state.index]?.name;
+
+  const prepareFocusedWalkthroughTab = React.useCallback(
+    (routeName: string) => {
+      if (
+        activeWalkthroughStep &&
+        isPreparingWalkthroughStep &&
+        WALKTHROUGH_TAB_STEPS[activeWalkthroughStep] === routeName &&
+        focusedRouteName === routeName &&
+        laidOutTabs.current.has(routeName)
+      ) {
+        markWalkthroughStepPrepared(activeWalkthroughStep);
+      }
+    },
+    [
+      activeWalkthroughStep,
+      focusedRouteName,
+      isPreparingWalkthroughStep,
+      markWalkthroughStepPrepared,
+    ],
+  );
+
+  React.useEffect(() => {
+    if (focusedRouteName) prepareFocusedWalkthroughTab(focusedRouteName);
+  }, [focusedRouteName, prepareFocusedWalkthroughTab]);
+
+  const handleTabLayout = (routeName: string) => {
+    laidOutTabs.current.add(routeName);
+    prepareFocusedWalkthroughTab(routeName);
+  };
 
   return (
     <View
@@ -69,8 +119,10 @@ export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarPro
               style={styles.centerSlot}
             >
               <ProductWalkthroughTarget
-                targetId="dashboard-add"
-                testID="walkthrough-target-dashboard-add"
+                onLayout={() => handleTabLayout(route.name)}
+                style={styles.fabTarget}
+                targetId="tab-add"
+                testID="walkthrough-target-tab-add"
               >
                 <View style={[styles.fab, { backgroundColor: colors.primary }]}>
                   <Ionicons name="add" size={28} color="#FFFFFF" />
@@ -91,20 +143,11 @@ export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarPro
             ? iconSet.active
             : iconSet.inactive
           : 'ellipse-outline';
-
-        return (
-          <Pressable
-            key={route.key}
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            accessibilityState={{ selected: isFocused }}
-            onPress={onPress}
-            style={styles.tab}
-          >
-            {/* Vector icon — colour-aware, no emoji rendering artifacts */}
+        const walkthroughTargetId = WALKTHROUGH_TAB_TARGETS[route.name];
+        const tabContent = (
+          <>
             <Ionicons name={iconName} size={24} color={iconColor} />
 
-            {/* Label */}
             <Text
               ellipsizeMode="tail"
               numberOfLines={1}
@@ -115,10 +158,33 @@ export function BottomTabBar({ state, descriptors, navigation }: BottomTabBarPro
               {label}
             </Text>
 
-            {/* Active indicator pill */}
             {isFocused ? (
               <View style={[styles.activePill, { backgroundColor: activeColor }]} />
             ) : null}
+          </>
+        );
+
+        return (
+          <Pressable
+            key={route.key}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ selected: isFocused }}
+            onPress={onPress}
+            style={styles.tab}
+          >
+            {walkthroughTargetId ? (
+              <ProductWalkthroughTarget
+                onLayout={() => handleTabLayout(route.name)}
+                targetId={walkthroughTargetId}
+                testID={`walkthrough-target-${walkthroughTargetId}`}
+                style={styles.tabTarget}
+              >
+                {tabContent}
+              </ProductWalkthroughTarget>
+            ) : (
+              tabContent
+            )}
           </Pressable>
         );
       })}
@@ -141,6 +207,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 52,
+    gap: 3,
+  },
+  tabTarget: {
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 3,
   },
   label: {
@@ -172,11 +243,15 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -36,
     shadowColor: '#007AFF',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 12,
     elevation: 8,
+  },
+  fabTarget: {
+    width: 56,
+    height: 56,
+    marginTop: -36,
   },
 });

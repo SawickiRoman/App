@@ -22,9 +22,9 @@ import {
   resolveFoodSpeechItems,
   type ResolvedSpeechFoodItem,
   type SpeechFoodMatch,
-  type SpeechFoodMatchSource,
 } from '../../services/foodSpeechSearch';
 import { remember as rememberLocalFood } from '../../services/localFoodIndex';
+import { getPremadeDishesWithCache } from '../../services/premadeDishes';
 import {
   addSpeechRecognitionListeners,
   cancelListening,
@@ -42,6 +42,7 @@ import { radius, spacing } from '../../theme/tokens';
 type Props = NativeStackScreenProps<AddMealStackParamList, 'SpeechFoodSearch'>;
 
 interface ReviewItem extends ResolvedSpeechFoodItem {
+  reviewId: string;
   gramsInput: string;
   queryInput: string;
   selectedMatchIndex: number | null;
@@ -68,10 +69,28 @@ function getSpeechLanguageTag(language?: string): string {
   return 'en-US';
 }
 
-function toReviewItem(item: ResolvedSpeechFoodItem): ReviewItem {
+function prefersOnDeviceRecognition(languageTag: string): boolean {
+  return !languageTag.toLowerCase().startsWith('he');
+}
+
+function getInitialGrams(item: ResolvedSpeechFoodItem, match = item.selectedMatch): number {
+  if (item.parsed.quantity.kind === 'grams') {
+    return item.parsed.quantity.grams;
+  }
+
+  if (match?.source === 'premade') {
+    const portions = item.parsed.quantity.kind === 'portions' ? item.parsed.quantity.portions : 1;
+    return Math.max(1, Math.round(match.dish.totals.grams * portions));
+  }
+
+  return 100;
+}
+
+function toReviewItem(item: ResolvedSpeechFoodItem, reviewId: string): ReviewItem {
   return {
     ...item,
-    gramsInput: String(item.parsed.grams),
+    reviewId,
+    gramsInput: String(getInitialGrams(item)),
     queryInput: item.parsed.query,
     selectedMatchIndex: item.selectedMatch ? 0 : null,
   };
@@ -91,8 +110,18 @@ function getSelectedMatch(item: ReviewItem): SpeechFoodMatch | null {
   return item.matches[item.selectedMatchIndex] ?? null;
 }
 
-function getSourceLabelKey(source: SpeechFoodMatchSource): string {
+function getMatchName(match: SpeechFoodMatch): string {
+  return match.source === 'premade' ? match.dish.name : match.food.name;
+}
+
+function getMatchKey(match: SpeechFoodMatch): string {
+  return match.source === 'premade' ? match.dish.id : match.food.id;
+}
+
+function getSourceLabelKey(source: SpeechFoodMatch['source']): string {
   switch (source) {
+    case 'premade':
+      return 'dashboard.mealSourcePremade';
     case 'curated_food':
       return 'dashboard.mealSourceCurated';
     case 'local_food':
@@ -119,6 +148,8 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
   const [guidance, setGuidance] = React.useState<SpeechGuidance | null>(null);
   const [transcriptAlternatives, setTranscriptAlternatives] = React.useState<string[]>([]);
   const [reviewItems, setReviewItems] = React.useState<ReviewItem[]>([]);
+  const nextReviewId = React.useRef(0);
+  const latestSearchRequestByReviewId = React.useRef(new Map<string, number>());
 
   const preferredLanguage = i18n.resolvedLanguage ?? i18n.language;
 
@@ -164,11 +195,13 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
         },
         onError: (speechError) => {
           setIsListening(false);
+          const languageTag = getSpeechLanguageTag(preferredLanguage);
           if (
-            speechError.code === 'language_unavailable' ||
-            speechError.code === 'language_not_supported'
+            prefersOnDeviceRecognition(languageTag) &&
+            (speechError.code === 'language_unavailable' ||
+              speechError.code === 'language_not_supported')
           ) {
-            setGuidance(getLanguageGuidance(getSpeechLanguageTag(preferredLanguage), t));
+            setGuidance(getLanguageGuidance(languageTag, t));
             return;
           }
           setError(t('meal.speechRecognitionFailed'));
@@ -199,17 +232,22 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
     }
 
     const languageTag = getSpeechLanguageTag(preferredLanguage);
+    const preferOnDevice = prefersOnDeviceRecognition(languageTag);
     const support = await checkRecognitionSupport({
       languageTag,
-      preferOnDevice: true,
+      preferOnDevice,
     }).catch(() => ({
       available: true,
-      onDevice: true,
+      onDevice: preferOnDevice,
       languageStatus: 'unknown' as const,
     }));
 
-    if (!support.available) {
-      setGuidance(getLanguageGuidance(languageTag, t));
+    if (!support.available && (preferOnDevice || support.languageStatus === 'unsupported')) {
+      if (preferOnDevice) {
+        setGuidance(getLanguageGuidance(languageTag, t));
+      } else {
+        setError(t('meal.speechRecognitionFailed'));
+      }
       return;
     }
 
@@ -219,7 +257,7 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
     try {
       await startListening({
         languageTag,
-        preferOnDevice: true,
+        preferOnDevice,
       });
     } catch {
       setIsListening(false);
@@ -252,13 +290,23 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
   }
 
   async function resolveParsedItems(items: ParsedFoodSpeechItem[]) {
+    const premadeDishes = user?.uid
+      ? await getPremadeDishesWithCache(user.uid).catch(() => [])
+      : [];
     const resolved = await resolveFoodSpeechItems(items, {
       language: preferredLanguage,
       mealType: route.params.mealType,
       hourOfDay: new Date().getHours(),
+      premadeDishes,
     });
 
-    setReviewItems(resolved.map(toReviewItem));
+    latestSearchRequestByReviewId.current.clear();
+    setReviewItems(
+      resolved.map((item) => {
+        nextReviewId.current += 1;
+        return toReviewItem(item, `speech-review-${nextReviewId.current}`);
+      }),
+    );
   }
 
   async function handleReviewTranscript(nextTranscript = transcript) {
@@ -275,48 +323,63 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
     }
   }
 
-  async function handleSearchAgain(index: number) {
-    const item = reviewItems[index];
+  async function handleSearchAgain(reviewId: string) {
+    const item = reviewItems.find((reviewItem) => reviewItem.reviewId === reviewId);
 
     if (!item) {
       return;
     }
 
+    const requestId = (latestSearchRequestByReviewId.current.get(reviewId) ?? 0) + 1;
+    latestSearchRequestByReviewId.current.set(reviewId, requestId);
     setIsResolving(true);
     try {
+      const premadeDishes = user?.uid
+        ? await getPremadeDishesWithCache(user.uid).catch(() => [])
+        : [];
       const [resolved] = await resolveFoodSpeechItems(
         [
           {
             ...item.parsed,
             query: item.queryInput.trim(),
-            grams: parseGrams(item.gramsInput) ?? item.parsed.grams,
           },
         ],
         {
           language: preferredLanguage,
           mealType: route.params.mealType,
           hourOfDay: new Date().getHours(),
+          premadeDishes,
         },
       );
 
-      setReviewItems((current) =>
-        current.map((nextItem, nextIndex) =>
-          nextIndex === index ? toReviewItem(resolved) : nextItem,
-        ),
-      );
+      setReviewItems((current) => {
+        if (latestSearchRequestByReviewId.current.get(reviewId) !== requestId) {
+          return current;
+        }
+
+        return current.map((nextItem) =>
+          nextItem.reviewId === reviewId
+            ? {
+                ...toReviewItem(resolved, reviewId),
+                gramsInput: nextItem.gramsInput,
+              }
+            : nextItem,
+        );
+      });
     } finally {
       setIsResolving(false);
     }
   }
 
-  function updateReviewItem(index: number, patch: Partial<ReviewItem>) {
+  function updateReviewItem(reviewId: string, patch: Partial<ReviewItem>) {
     setReviewItems((current) =>
-      current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)),
+      current.map((item) => (item.reviewId === reviewId ? { ...item, ...patch } : item)),
     );
   }
 
-  function removeReviewItem(index: number) {
-    setReviewItems((current) => current.filter((_, itemIndex) => itemIndex !== index));
+  function removeReviewItem(reviewId: string) {
+    latestSearchRequestByReviewId.current.delete(reviewId);
+    setReviewItems((current) => current.filter((item) => item.reviewId !== reviewId));
   }
 
   const readyItems = reviewItems
@@ -325,7 +388,12 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
       grams: parseGrams(item.gramsInput),
       match: getSelectedMatch(item),
     }))
-    .filter((item) => item.grams !== null && item.match?.food.nutritionPer100g);
+    .filter(
+      (item) =>
+        item.grams !== null &&
+        item.match &&
+        (item.match.source === 'premade' || item.match.food.nutritionPer100g),
+    );
   const canConfirm = reviewItems.length > 0 && readyItems.length === reviewItems.length;
 
   async function handleConfirm() {
@@ -338,20 +406,32 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
       await addMealsToDay({
         uid: user.uid,
         dateKey: format(new Date(), 'yyyy-MM-dd'),
-        meals: readyItems.map(({ grams, match }) => ({
-          mealType: route.params.mealType,
-          productId: match!.food.id,
-          name: match!.food.name,
-          brand: match!.food.brand,
-          imageUrl: match!.food.imageUrl,
-          grams: grams!,
-          nutritionPer100g: match!.food.nutritionPer100g!,
-          source: match!.source,
-        })),
+        meals: readyItems.map(({ grams, match }) =>
+          match!.source === 'premade'
+            ? {
+                mealType: route.params.mealType,
+                source: 'premade' as const,
+                dishId: match!.dish.id,
+                dish: match!.dish,
+                grams: grams!,
+              }
+            : {
+                mealType: route.params.mealType,
+                productId: match!.food.id,
+                name: match!.food.name,
+                brand: match!.food.brand,
+                imageUrl: match!.food.imageUrl,
+                grams: grams!,
+                nutritionPer100g: match!.food.nutritionPer100g!,
+                source: match!.source,
+              },
+        ),
       });
       await Promise.all(
         readyItems.map(({ match }) =>
-          rememberLocalFood(match!.food, route.params.mealType, new Date().getHours()),
+          match!.source === 'premade'
+            ? Promise.resolve()
+            : rememberLocalFood(match!.food, route.params.mealType, new Date().getHours()),
         ),
       );
 
@@ -538,12 +618,12 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
             <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
               {t('meal.detectedItems')}
             </Text>
-            {reviewItems.map((item, index) => {
+            {reviewItems.map((item) => {
               const selectedMatch = getSelectedMatch(item);
 
               return (
                 <View
-                  key={`${item.parsed.rawText}-${index}`}
+                  key={item.reviewId}
                   style={[
                     styles.card,
                     { backgroundColor: colors.surface, borderColor: colors.border },
@@ -567,19 +647,19 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
                   </Text>
                   <TextField
                     label={t('meal.speechFoodName')}
-                    onChangeText={(value) => updateReviewItem(index, { queryInput: value })}
+                    onChangeText={(value) => updateReviewItem(item.reviewId, { queryInput: value })}
                     value={item.queryInput}
                   />
                   <TextField
                     keyboardType="number-pad"
                     label={t('meal.portion')}
-                    onChangeText={(value) => updateReviewItem(index, { gramsInput: value })}
+                    onChangeText={(value) => updateReviewItem(item.reviewId, { gramsInput: value })}
                     value={item.gramsInput}
                   />
                   {selectedMatch ? (
                     <View style={styles.selectedMatch}>
                       <Text style={[styles.matchTitle, { color: colors.textPrimary }]}>
-                        {selectedMatch.food.name}
+                        {getMatchName(selectedMatch)}
                       </Text>
                       <Text style={[styles.cardBody, { color: colors.textSecondary }]}>
                         {t(getSourceLabelKey(selectedMatch.source))}
@@ -597,15 +677,21 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
                       </Text>
                       {item.matches.map((match, matchIndex) => (
                         <Pressable
-                          key={`${match.food.id}-${matchIndex}`}
+                          key={`${getMatchKey(match)}-${matchIndex}`}
                           accessibilityRole="button"
-                          onPress={() =>
-                            updateReviewItem(index, {
+                          onPress={() => {
+                            const patch: Partial<ReviewItem> = {
                               selectedMatchIndex: matchIndex,
                               selectedMatch: match,
                               status: 'matched',
-                            })
-                          }
+                            };
+
+                            if (item.parsed.quantity.kind !== 'grams') {
+                              patch.gramsInput = String(getInitialGrams(item, match));
+                            }
+
+                            updateReviewItem(item.reviewId, patch);
+                          }}
                           style={[
                             styles.alternativeButton,
                             {
@@ -617,7 +703,7 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
                           ]}
                         >
                           <Text style={[styles.cardBody, { color: colors.textPrimary }]}>
-                            {match.food.name}
+                            {getMatchName(match)}
                           </Text>
                         </Pressable>
                       ))}
@@ -627,7 +713,7 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => {
-                        void handleSearchAgain(index);
+                        void handleSearchAgain(item.reviewId);
                       }}
                       style={[styles.secondaryButton, { borderColor: colors.border }]}
                     >
@@ -637,7 +723,7 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"
-                      onPress={() => removeReviewItem(index)}
+                      onPress={() => removeReviewItem(item.reviewId)}
                       style={[styles.secondaryButton, { borderColor: colors.error }]}
                     >
                       <Text style={[styles.secondaryButtonText, { color: colors.error }]}>

@@ -36,6 +36,7 @@ export interface SpeechRecognitionStartOptions {
 
 export type SpeechRecognitionLanguageStatus =
   | 'installed'
+  | 'online'
   | 'downloadable'
   | 'pending'
   | 'unsupported'

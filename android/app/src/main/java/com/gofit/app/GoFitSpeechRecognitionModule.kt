@@ -369,19 +369,35 @@ class GoFitSpeechRecognitionModule(
     recognitionSupport: RecognitionSupport
   ) =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      val installed = recognitionSupport.installedOnDeviceLanguages
-      val supported = recognitionSupport.supportedOnDeviceLanguages
-      val pending = recognitionSupport.pendingOnDeviceLanguages
+      if (onDevice) {
+        val installed = recognitionSupport.installedOnDeviceLanguages
+        val supported = recognitionSupport.supportedOnDeviceLanguages
+        val pending = recognitionSupport.pendingOnDeviceLanguages
 
-      when {
-        languageMatches(installed, languageTag) ->
-          buildSupportResult(true, onDevice, "installed", null, installed, supported, pending)
-        languageMatches(pending, languageTag) ->
-          buildSupportResult(false, onDevice, "pending", "language_unavailable", installed, supported, pending)
-        languageMatches(supported, languageTag) ->
-          buildSupportResult(false, onDevice, "downloadable", "language_unavailable", installed, supported, pending)
-        else ->
-          buildSupportResult(false, onDevice, "unsupported", "language_not_supported", installed, supported, pending)
+        when {
+          languageMatches(installed, languageTag) ->
+            buildSupportResult(true, true, "installed", null, installed, supported, pending)
+          languageMatches(pending, languageTag) ->
+            buildSupportResult(false, true, "pending", "language_unavailable", installed, supported, pending)
+          languageMatches(supported, languageTag) ->
+            buildSupportResult(false, true, "downloadable", "language_unavailable", installed, supported, pending)
+          else ->
+            buildSupportResult(false, true, "unsupported", "language_not_supported", installed, supported, pending)
+        }
+      } else {
+        val online = recognitionSupport.onlineLanguages
+
+        if (languageMatches(online, languageTag)) {
+          buildSupportResult(true, false, "online", null, supportedLanguages = online)
+        } else {
+          buildSupportResult(
+            false,
+            false,
+            "unsupported",
+            "language_not_supported",
+            supportedLanguages = online,
+          )
+        }
       }
     } else {
       buildSupportResult(true, onDevice, "unknown")

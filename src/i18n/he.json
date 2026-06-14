@@ -178,6 +178,82 @@
     "today": "Today",
     "whenAvailable": "When available"
   },
+  "dailyMenu": {
+    "title": "תפריט יומי",
+    "subtitle": "הצעות המותאמות ליעדי הקלוריות ואבות המזון היומיים שלך.",
+    "shuffleAll": "ערבוב הכל",
+    "searchLabel": "חיפוש מנות לתפריט היומי",
+    "searchPlaceholder": "חיפוש מנה להוספה",
+    "replaceSearchPlaceholder": "חיפוש מנה חלופית",
+    "noSearchResults": "לא נמצאו מנות מתאימות.",
+    "per100g": "{{calories}} קק\"ל ל-100 גרם",
+    "calorieTotal": "{{calories}} קק\"ל מוצעות",
+    "macroTotal": "ח {{protein}}ג · ש {{fat}}ג · פ {{carbs}}ג",
+    "calorieTargetTotal": "{{calories}} / {{target}} קק\"ל",
+    "macroTargetTotal": "ח {{protein}} / {{proteinTarget}}ג · ש {{fat}} / {{fatTarget}}ג · פ {{carbs}} / {{carbsTarget}}ג",
+    "mealSummary": "{{grams}} ג · {{calories}} קק\"ל · ח {{protein}}ג · ש {{fat}}ג · פ {{carbs}}ג",
+    "change": "החלפה",
+    "remove": "הסרה",
+    "register": "רישום",
+    "registerTitle": "רישום {{name}}",
+    "portion": "משקל מנה (גרם)",
+    "portionLabel": "משקל מנה בגרמים",
+    "mealType": "סוג ארוחה",
+    "addMealAction": "הוספת ארוחה",
+    "invalidPortion": "יש להזין משקל מנה תקין לפני הרישום.",
+    "dishes": {
+      "oatmeal-with-milk": "דייסת שיבולת שועל עם חלב",
+      "scrambled-eggs": "ביצים מקושקשות",
+      "omelet": "חביתה",
+      "pancakes": "פנקייקים",
+      "cottage-cheese-with-berries": "גבינת קוטג' עם פירות יער",
+      "yogurt-with-granola": "יוגורט עם גרנולה",
+      "chicken-soup-with-noodles": "מרק עוף עם אטריות",
+      "borscht-beet-soup": "בורשט",
+      "lentil-soup": "מרק עדשים",
+      "pumpkin-cream-soup": "מרק קרם דלעת",
+      "mushroom-soup": "מרק פטריות",
+      "tomato-soup": "מרק עגבניות",
+      "boiled-rice": "אורז מבושל",
+      "mashed-potatoes": "פירה",
+      "buckwheat-porridge": "דייסת כוסמת",
+      "pasta-with-tomato-sauce": "פסטה ברוטב עגבניות",
+      "pasta-carbonara": "פסטה קרבונרה",
+      "baked-chicken-breast": "חזה עוף אפוי",
+      "beef-stew": "תבשיל בקר",
+      "grilled-salmon": "סלמון על הגריל",
+      "meatballs-in-tomato-sauce": "כדורי בשר ברוטב עגבניות",
+      "stuffed-peppers": "פלפלים ממולאים",
+      "fried-fish-white": "דג לבן מטוגן",
+      "turkey-cutlets": "קציצות הודו",
+      "vegetable-stir-fry": "ירקות מוקפצים",
+      "pilaf-with-chicken": "פילאף עם עוף",
+      "lasagna": "לזניה",
+      "greek-salad": "סלט יווני",
+      "caesar-salad": "סלט קיסר",
+      "coleslaw": "סלט כרוב",
+      "beetroot-salad-with-walnuts": "סלט סלק עם אגוזי מלך",
+      "caprese-salad": "סלט קפרזה",
+      "hummus": "חומוס",
+      "guacamole": "גוואקמולי",
+      "bruschetta-with-tomato": "ברוסקטה עם עגבניות",
+      "falafel": "פלאפל",
+      "apple-pie": "פאי תפוחים",
+      "cheesecake": "עוגת גבינה",
+      "fruit-salad": "סלט פירות",
+      "chocolate-mousse": "מוס שוקולד",
+      "roasted-vegetables": "ירקות צלויים",
+      "grilled-zucchini": "קישוא על הגריל",
+      "boiled-broccoli": "ברוקולי מבושל",
+      "french-fries": "צ'יפס",
+      "couscous-with-veggies": "קוסקוס עם ירקות",
+      "quinoa-salad": "סלט קינואה",
+      "shepherd-s-pie": "פאי רועים",
+      "chicken-curry": "קארי עוף",
+      "tuna-salad": "סלט טונה",
+      "smoothie-bowl": "קערת סמוזי"
+    }
+  },
   "stats": {
     "title": "סטטיסטיקה",
     "subtitle": "מעקב אחר משקל וקלוריות יומיות עם מגמות מהירות.",
@@ -375,6 +451,8 @@
     "theme": "מראה",
     "language": "שפה",
     "weekStart": "תאריך תחילת השבוע",
+    "appGuide": "מדריך לאפליקציה",
+    "appGuideSummary": "הצגה חוזרת של הסיור בתכונות העיקריות של GoFit.",
     "terms": "תנאים ופרטיות",
     "termsSummary": "טקסט ההשקה הסטטי על נתונים, תזכורות והנחיות תזונה.",
     "feedback": "משוב",
@@ -489,25 +567,41 @@
     "progress": "{{current}} מתוך {{total}}",
     "steps": {
       "1": {
-        "title": "רישום ארוחות",
-        "body": "לחצו כאן כדי לרשום את מה שאכלתם במהלך היום."
+        "title": "סקירת לוח הבקרה",
+        "body": "המסך הראשי ״היום״ מציג נתונים לכל יום בשבוע הנוכחי ואת ההתקדמות היומית בקלוריות, אבות מזון ומים."
       },
       "2": {
-        "title": "בחירת שיטת רישום",
-        "body": "אפשר להשתמש בברקוד, בקול, בחיפוש ידני או במנות שמורות."
+        "title": "לשונית סטטיסטיקה",
+        "body": "לשונית ״סטטיסטיקה״ מציגה גרפים מפורטים."
       },
-      "3": {
-        "title": "הגדרת יעדים",
-        "body": "עדכנו כאן את יעדי הקלוריות, אבות המזון והכושר היומיים."
-      },
-      "4": {
-        "title": "שמירה על עקביות",
-        "body": "הגדירו התראות כדי לזכור לרשום ארוחה או לשתות מים."
-      },
-      "5": {
-        "title": "התאמת התצוגה",
-        "body": "עברו בין מצב בהיר לכהה בהתאם להעדפה שלכם."
-      }
+    "3": {
+      "title": "בחירת סוג ארוחה",
+      "body": "כפתור הוספת הארוחה פותח מסך שבו בוחרים תחילה את סוג הארוחה."
+    },
+    "4": {
+      "title": "ארבע דרכים להוספה",
+      "body": "בחרו חיפוש ידני, סריקת ברקוד, חיפוש קולי או מנה מוכנה."
+    },
+    "5": {
+      "title": "חיפוש קולי",
+      "body": "לחצו על התחלה ואמרו מזון אחד או כמה מזונות וארוחות. לאחר אמירת מנה או מנה מוכנה יוצגו פרטי התצורה."
+    },
+    "6": {
+      "title": "תפריט יומי",
+      "body": "אנחנו מכינים עבורכם מנות ובונים תפריט לפי יעדי הקלוריות ואבות המזון כדי להקל על התכנון."
+    },
+    "7": {
+      "title": "התאמת היעדים",
+      "body": "פתחו את היעדים כדי להתאים קלוריות, אבות מזון, מים ומשקל."
+    },
+    "8": {
+      "title": "תזכורות",
+      "body": "הגדירו תזכורות למים ולמשקל כדי להישאר במסלול."
+    },
+    "9": {
+      "title": "מנות מוכנות",
+      "body": "כאן נשמרות המנות המוכנות וניתן לצפות בהן ולערוך אותן."
+    }
     }
   },
   "common": {
