@@ -1,10 +1,10 @@
 import React from 'react';
-import { NavigationContainer, type NavigationContainerRef } from '@react-navigation/native';
+import { NavigationContainer, type NavigatorScreenParams } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { ActivityIndicator, Text, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { AuthStack } from './AuthStack';
-import { AppTabs } from './AppTabs';
+import { AppTabs, type AppTabsParamList } from './AppTabs';
 import { OnboardingStack } from './OnboardingStack';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
@@ -24,11 +24,12 @@ import {
   WeightPromptModalScreen,
   type WeightPromptModalParams,
 } from '../screens/weight/WeightPromptModalScreen';
+import { rootNavigationRef } from './navigationRef';
 
 export type RootStackParamList = {
   Auth: undefined;
   Onboarding: undefined;
-  App: undefined;
+  App: NavigatorScreenParams<AppTabsParamList> | undefined;
   WeightPromptModal: WeightPromptModalParams | undefined;
 };
 
@@ -55,7 +56,6 @@ function SplashGate() {
 }
 
 export function RootNavigator() {
-  const navigationRef = React.useRef<NavigationContainerRef<RootStackParamList>>(null);
   const { colors } = useTheme();
   const { t } = useTranslation();
   const {
@@ -70,12 +70,8 @@ export function RootNavigator() {
   } = useAuthStore();
 
   React.useEffect(() => {
-    void sweepExpiredDayCaches().catch(() => undefined);
-  }, []);
-
-  React.useEffect(() => {
-    let isActive = true;
     let requestId = 0;
+    void sweepExpiredDayCaches().catch(() => undefined);
 
     setHydrating(true);
 
@@ -87,9 +83,7 @@ export function RootNavigator() {
         setProfile(null);
         setCurrentProfile(null);
         setSettings(null);
-        if (isActive) {
-          setHydrating(false);
-        }
+        setHydrating(false);
         return;
       }
 
@@ -102,31 +96,28 @@ export function RootNavigator() {
         ]);
         void recordSessionHeartbeat().catch(() => undefined);
 
-        if (isActive && currentRequest === requestId) {
+        if (currentRequest === requestId) {
           setUser(resolvedUser);
           setProfile(nextProfile);
           setCurrentProfile(currentProfile);
           setSettings(settings);
         }
       } finally {
-        if (isActive && currentRequest === requestId) {
+        if (currentRequest === requestId) {
           setHydrating(false);
         }
       }
     });
 
-    return () => {
-      isActive = false;
-      unsubscribe();
-    };
+    return unsubscribe;
   }, [setCurrentProfile, setHydrating, setProfile, setSettings, setUser]);
 
   const openWeightPromptFromNotification = React.useCallback(() => {
-    if (!user || !profile?.onboardingComplete || !navigationRef.current) {
+    if (!user || !profile?.onboardingComplete || !rootNavigationRef.isReady()) {
       return;
     }
 
-    navigationRef.current.navigate('WeightPromptModal');
+    rootNavigationRef.navigate('WeightPromptModal');
   }, [profile?.onboardingComplete, user]);
 
   React.useEffect(() => {
@@ -171,7 +162,7 @@ export function RootNavigator() {
   }, [profile, user]);
 
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer ref={rootNavigationRef}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,

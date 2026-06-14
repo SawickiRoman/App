@@ -29,6 +29,8 @@ import { subscribeToHealthSample } from '../../services/healthSamples';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
+import { ProductWalkthroughTarget } from '../../features/productWalkthrough/ProductWalkthroughTarget';
+import { ProductWalkthroughPreparationBoundary } from '../../features/productWalkthrough/ProductWalkthroughPreparationBoundary';
 import { shouldShowWeighInNudge } from '../../utils/goals';
 import type { HealthSampleDoc } from '../../types/firestore';
 
@@ -244,16 +246,20 @@ export function DashboardScreen({ navigation }: Props) {
             </View>
           </View>
 
-          <WeekStrip
-            selectedDate={selectedDate}
-            weekStart={weekStart}
-            calorieTarget={caloriesTarget}
-            daySummaries={weekSummaries}
-            onSelectDate={(nextDate) => {
-              setSelectedDate(nextDate);
-              navigation.navigate('DayReport', { dateKey: format(nextDate, 'yyyy-MM-dd') });
-            }}
-          />
+          <ProductWalkthroughPreparationBoundary steps={[1]}>
+            <ProductWalkthroughTarget targetId="dashboard-overview">
+              <WeekStrip
+                selectedDate={selectedDate}
+                weekStart={weekStart}
+                calorieTarget={caloriesTarget}
+                daySummaries={weekSummaries}
+                onSelectDate={(nextDate) => {
+                  setSelectedDate(nextDate);
+                  navigation.navigate('DayReport', { dateKey: format(nextDate, 'yyyy-MM-dd') });
+                }}
+              />
+            </ProductWalkthroughTarget>
+          </ProductWalkthroughPreparationBoundary>
 
           {showWeighInNudge ? (
             <Pressable

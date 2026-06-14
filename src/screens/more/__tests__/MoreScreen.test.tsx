@@ -1,8 +1,11 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { ScrollView } from 'react-native';
 import { ThemeProvider } from '../../../theme';
+import { spacing } from '../../../theme/tokens';
 import { MoreScreen } from '../MoreScreen';
 import { useAuthStore } from '../../../store/authStore';
+import { useProductWalkthroughStore } from '../../../features/productWalkthrough/productWalkthroughStore';
 import type { UserSettingsDoc } from '../../../types/firestore';
 
 jest.mock('@react-navigation/native', () => ({
@@ -165,8 +168,10 @@ async function settleAsyncState() {
 
 describe('MoreScreen', () => {
   afterEach(() => {
+    jest.useRealTimers();
     act(() => {
       useAuthStore.getState().reset();
+      useProductWalkthroughStore.getState().reset();
     });
   });
 
@@ -212,12 +217,244 @@ describe('MoreScreen', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('Feedback');
   });
 
-  it('registers the goals, reminders, and appearance walkthrough targets', async () => {
+  it('opens health app connections from the More list', async () => {
+    const { navigation, screen } = renderScreen();
+    await settleAsyncState();
+
+    fireEvent.press(screen.getByText('Connections'));
+
+    expect(navigation.navigate).toHaveBeenCalledWith('Connections');
+  });
+
+  it('shows App Guide before Terms and replays the walkthrough when pressed', async () => {
+    await act(async () => {
+      await useProductWalkthroughStore.getState().loadForUser('user-1');
+    });
+    const { screen } = renderScreen();
+    await settleAsyncState();
+
+    const rendered = JSON.stringify(screen.toJSON());
+    expect(rendered.indexOf('App Guide')).toBeGreaterThan(-1);
+    expect(rendered.indexOf('App Guide')).toBeLessThan(rendered.indexOf('Terms & Privacy'));
+
+    fireEvent.press(screen.getByText('App Guide'));
+
+    expect(useProductWalkthroughStore.getState()).toMatchObject({
+      activeStep: 1,
+      isPreparingStep: true,
+      userId: 'user-1',
+    });
+  });
+
+  it('registers the More row walkthrough targets', async () => {
     const { screen } = renderScreen();
     await settleAsyncState();
 
     expect(screen.getByTestId('walkthrough-target-more-goals')).toBeTruthy();
     expect(screen.getByTestId('walkthrough-target-more-reminders')).toBeTruthy();
-    expect(screen.getByTestId('walkthrough-target-more-appearance')).toBeTruthy();
+    expect(screen.getByTestId('walkthrough-target-more-premade')).toBeTruthy();
+    expect(screen.queryByTestId('walkthrough-target-more-appearance')).toBeNull();
+  });
+
+  it('prepares a More walkthrough row before allowing its measurement', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(jest.fn());
+    const { screen } = renderScreen();
+    await settleAsyncState();
+
+    act(() => {
+      useProductWalkthroughStore.getState().goToStep(8);
+    });
+    expect(useProductWalkthroughStore.getState().isPreparingStep).toBe(true);
+    const scrollView = screen.UNSAFE_getByType(ScrollView);
+    fireEvent(scrollView, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } },
+    });
+    fireEvent(scrollView, 'contentSizeChange', 390, 1000);
+
+    fireEvent(screen.getByTestId('walkthrough-settings-section'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 180, width: 350, height: 600 } },
+    });
+    fireEvent(screen.getByTestId('walkthrough-settings-card'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 30, width: 350, height: 550 } },
+    });
+    fireEvent(screen.getByTestId('walkthrough-target-more-reminders'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 220, width: 350, height: 70 } },
+    });
+
+    expect(scrollTo).toHaveBeenCalledWith({
+      y: 180 + 30 + 220 - 280,
+      animated: true,
+    });
+    expect(useProductWalkthroughStore.getState().isPreparingStep).toBe(true);
+    const preparingGeneration = useProductWalkthroughStore.getState().measurementGeneration;
+
+    fireEvent.scroll(scrollView, {
+      nativeEvent: { contentOffset: { x: 0, y: 180 + 30 + 220 - 280 } },
+    });
+
+    expect(useProductWalkthroughStore.getState().isPreparingStep).toBe(false);
+
+    fireEvent(scrollView, 'momentumScrollEnd', {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 180 + 30 + 220 - 280 },
+        contentSize: { width: 390, height: 1000 },
+        layoutMeasurement: { width: 390, height: 600 },
+      },
+    });
+
+    expect(useProductWalkthroughStore.getState().isPreparingStep).toBe(false);
+    expect(useProductWalkthroughStore.getState().measurementGeneration).toBe(
+      preparingGeneration + 1,
+    );
+
+    useProductWalkthroughStore.getState().registerTarget(
+      'more-reminders',
+      'settled-row',
+      1,
+      preparingGeneration + 1,
+      { x: 10, y: 20, width: 350, height: 70 },
+    );
+    expect(useProductWalkthroughStore.getState().targets['more-reminders']).toMatchObject({
+      ownerId: 'settled-row',
+      generation: preparingGeneration + 1,
+    });
+  });
+
+  it('completes a zero-distance More scroll without waiting for momentum', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(jest.fn());
+    const { screen } = renderScreen();
+    await settleAsyncState();
+    const scrollView = screen.UNSAFE_getByType(ScrollView);
+    fireEvent(scrollView, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } },
+    });
+    fireEvent(scrollView, 'contentSizeChange', 390, 1000);
+
+    act(() => useProductWalkthroughStore.getState().goToStep(7));
+    fireEvent(screen.getByTestId('walkthrough-settings-section'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 600 } },
+    });
+    fireEvent(screen.getByTestId('walkthrough-settings-card'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 550 } },
+    });
+    fireEvent(screen.getByTestId('walkthrough-target-more-goals'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 350, height: 70 } },
+    });
+
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: true });
+    expect(useProductWalkthroughStore.getState().isPreparingStep).toBe(false);
+  });
+
+  it('completes when an animated More scroll settles at a clamped offset', async () => {
+    jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(jest.fn());
+    const { screen } = renderScreen();
+    await settleAsyncState();
+    const scrollView = screen.UNSAFE_getByType(ScrollView);
+    fireEvent(scrollView, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } },
+    });
+    fireEvent(scrollView, 'contentSizeChange', 390, 1020);
+
+    act(() => useProductWalkthroughStore.getState().goToStep(9));
+    fireEvent(screen.getByTestId('walkthrough-settings-section'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 180, width: 350, height: 600 } },
+    });
+    fireEvent(screen.getByTestId('walkthrough-settings-card'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 30, width: 350, height: 550 } },
+    });
+    fireEvent(screen.getByTestId('walkthrough-target-more-premade'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 500, width: 350, height: 70 } },
+    });
+
+    fireEvent.scroll(scrollView, {
+      nativeEvent: { contentOffset: { x: 0, y: 300 } },
+    });
+    expect(useProductWalkthroughStore.getState().isPreparingStep).toBe(true);
+
+    fireEvent(scrollView, 'momentumScrollEnd', {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 420 },
+        contentSize: { width: 390, height: 1020 },
+        layoutMeasurement: { width: 390, height: 600 },
+      },
+    });
+
+    expect(useProductWalkthroughStore.getState().isPreparingStep).toBe(false);
+  });
+
+  it('prepares a later More row immediately when it shares the current maximum offset', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(jest.fn());
+    const { screen } = renderScreen();
+    await settleAsyncState();
+    const scrollView = screen.UNSAFE_getByType(ScrollView);
+
+    fireEvent(scrollView, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } },
+    });
+    fireEvent(scrollView, 'contentSizeChange', 390, 1020);
+    fireEvent.scroll(scrollView, {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 420 },
+        contentSize: { width: 390, height: 1020 },
+        layoutMeasurement: { width: 390, height: 600 },
+      },
+    });
+
+    act(() => useProductWalkthroughStore.getState().goToStep(9));
+    fireEvent(screen.getByTestId('walkthrough-settings-section'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 180, width: 350, height: 600 } },
+    });
+    fireEvent(screen.getByTestId('walkthrough-settings-card'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 30, width: 350, height: 550 } },
+    });
+    fireEvent(screen.getByTestId('walkthrough-target-more-premade'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 500, width: 350, height: 70 } },
+    });
+
+    expect(scrollTo).toHaveBeenCalledWith({ y: 420, animated: true });
+    expect(useProductWalkthroughStore.getState().isPreparingStep).toBe(false);
+  });
+
+  it('ignores a late momentum event from a previous More step', async () => {
+    jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(jest.fn());
+    const { screen } = renderScreen();
+    await settleAsyncState();
+    const scrollView = screen.UNSAFE_getByType(ScrollView);
+    fireEvent(scrollView, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } },
+    });
+    fireEvent(scrollView, 'contentSizeChange', 390, 1200);
+
+    act(() => useProductWalkthroughStore.getState().goToStep(8));
+    fireEvent(screen.getByTestId('walkthrough-settings-section'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 180, width: 350, height: 600 } },
+    });
+    fireEvent(screen.getByTestId('walkthrough-settings-card'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 30, width: 350, height: 550 } },
+    });
+    fireEvent(screen.getByTestId('walkthrough-target-more-reminders'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 220, width: 350, height: 70 } },
+    });
+    fireEvent.scroll(scrollView, {
+      nativeEvent: { contentOffset: { x: 0, y: 150 } },
+    });
+
+    act(() => useProductWalkthroughStore.getState().goToStep(9));
+    fireEvent(screen.getByTestId('walkthrough-target-more-premade'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 500, width: 350, height: 70 } },
+    });
+
+    fireEvent(scrollView, 'momentumScrollEnd', {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 150 },
+        contentSize: { width: 390, height: 1200 },
+        layoutMeasurement: { width: 390, height: 600 },
+      },
+    });
+
+    expect(useProductWalkthroughStore.getState()).toMatchObject({
+      activeStep: 9,
+      isPreparingStep: true,
+    });
   });
 });

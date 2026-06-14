@@ -24,8 +24,18 @@ export interface AddMealInput {
 export interface AddMealsToDayInput {
   uid: string;
   dateKey: string;
-  meals: Omit<AddMealInput, 'uid' | 'dateKey'>[];
+  meals: AddMealsToDayMealInput[];
 }
+
+export type AddMealsToDayMealInput =
+  | Omit<AddMealInput, 'uid' | 'dateKey'>
+  | {
+      mealType: MealType;
+      source: 'premade';
+      dishId: string;
+      dish: PremadeDishDoc;
+      grams: number;
+    };
 
 function scaleMacro(value: number, grams: number): number {
   return Math.round((value * grams) / 100);
@@ -107,6 +117,31 @@ function buildFoodMealEntry(
   };
 }
 
+function buildPremadeMealEntry(
+  input: Extract<AddMealsToDayMealInput, { source: 'premade' }>,
+  idSuffix = String(Date.now()),
+): UserMealEntry {
+  const grams = Math.max(1, Math.round(input.grams));
+  const dishGrams = Math.max(1, input.dish.totals.grams);
+  const scaleDishTotal = (value: number) => Math.round((value * grams) / dishGrams);
+
+  return {
+    id: `${input.dishId}-${idSuffix}`,
+    productId: input.dishId,
+    source: 'premade',
+    name: input.dish.name,
+    brand: null,
+    imageUrl: null,
+    mealType: input.mealType,
+    grams,
+    calories: scaleDishTotal(input.dish.totals.calories),
+    proteinGrams: scaleDishTotal(input.dish.totals.proteinGrams),
+    fatGrams: scaleDishTotal(input.dish.totals.fatGrams),
+    carbsGrams: scaleDishTotal(input.dish.totals.carbsGrams),
+    createdAt: new Date().toISOString(),
+  };
+}
+
 async function updateMealCache(uid: string, dateKey: string, nextMeals: UserMealEntry[]) {
   const totals = sumMealTotals(nextMeals);
 
@@ -134,7 +169,9 @@ export async function addMealToDay(input: AddMealInput): Promise<UserMealEntry> 
 export async function addMealsToDay(input: AddMealsToDayInput): Promise<UserMealEntry[]> {
   const batchId = Date.now();
   const nextMeals = input.meals.map((meal, index) =>
-    buildFoodMealEntry(meal, `${batchId}-${index}`),
+    meal.source === 'premade'
+      ? buildPremadeMealEntry(meal, `${batchId}-${index}`)
+      : buildFoodMealEntry(meal, `${batchId}-${index}`),
   );
 
   await saveMealEntries(input.uid, input.dateKey, nextMeals);
@@ -154,21 +191,13 @@ export interface AddPremadeDishMealInput {
 export async function addPremadeDishMealToDay(
   input: AddPremadeDishMealInput,
 ): Promise<UserMealEntry> {
-  const nextMeal: UserMealEntry = {
-    id: `${input.dishId}-${Date.now()}`,
-    productId: input.dishId,
+  const nextMeal = buildPremadeMealEntry({
     source: 'premade',
-    name: input.dish.name,
-    brand: null,
-    imageUrl: null,
     mealType: input.mealType,
-    grams: Math.max(1, Math.round(input.dish.totals.grams)),
-    calories: Math.round(input.dish.totals.calories),
-    proteinGrams: Math.round(input.dish.totals.proteinGrams),
-    fatGrams: Math.round(input.dish.totals.fatGrams),
-    carbsGrams: Math.round(input.dish.totals.carbsGrams),
-    createdAt: new Date().toISOString(),
-  };
+    dishId: input.dishId,
+    dish: input.dish,
+    grams: input.dish.totals.grams,
+  });
 
   await saveMealEntries(input.uid, input.dateKey, [nextMeal]);
   await updateCachedDay(input.uid, input.dateKey, (current) => ({

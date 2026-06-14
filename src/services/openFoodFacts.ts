@@ -322,7 +322,7 @@ function getLocaleMirrorBaseUrl(language: SupportedSearchLanguage): string | nul
   }
 }
 
-function dedupeFoods(foods: OpenFoodFactsFood[]): OpenFoodFactsFood[] {
+function dedupeFoodsById(foods: OpenFoodFactsFood[]): OpenFoodFactsFood[] {
   const dedupedById = new Map<string, OpenFoodFactsFood>();
 
   function getClassificationRank(classification: FoodClassification): number {
@@ -353,6 +353,21 @@ function dedupeFoods(foods: OpenFoodFactsFood[]): OpenFoodFactsFood[] {
   }
 
   return [...dedupedById.values()];
+}
+
+function dedupeFoodsByName(foods: OpenFoodFactsFood[]): OpenFoodFactsFood[] {
+  const seenNames = new Set<string>();
+
+  return foods.filter((food) => {
+    const normalizedName = food.name.normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase();
+
+    if (seenNames.has(normalizedName)) {
+      return false;
+    }
+
+    seenNames.add(normalizedName);
+    return true;
+  });
 }
 
 async function searchFoodsViaLegacyWorld(
@@ -409,8 +424,10 @@ export async function searchFoods(query: string, language?: string): Promise<Ope
 
   const mirrorResults = await searchFoodsViaLocaleMirror(normalizedQuery, preferredLanguage);
 
-  return dedupeFoods([...primaryResults, ...mirrorResults]).filter(
-    (food) => food.classification !== 'non_food' && food.isSelectable,
+  return dedupeFoodsByName(
+    dedupeFoodsById([...primaryResults, ...mirrorResults]).filter(
+      (food) => food.classification !== 'non_food' && food.isSelectable,
+    ),
   );
 }
 

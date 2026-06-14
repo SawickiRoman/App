@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ThemeProvider } from '../../../theme';
 import { DashboardScreen } from '../DashboardScreen';
 
@@ -8,7 +9,12 @@ const mockParentNavigate = jest.fn();
 const mockSubscribeToHealthSample = jest.fn();
 
 jest.mock('@react-navigation/native', () => ({
+  createNavigationContainerRef: () => ({
+    isReady: jest.fn(() => false),
+    navigate: jest.fn(),
+  }),
   useNavigation: () => ({ navigate: mockNavigate }),
+  useIsFocused: () => true,
 }));
 
 jest.mock(
@@ -151,5 +157,25 @@ describe('DashboardScreen health calorie adjustment', () => {
       expect.any(Function),
       expect.any(Function),
     );
+  });
+
+  it('uses a compact walkthrough target for the week overview', async () => {
+    const navigation = {
+      navigate: mockNavigate,
+      getParent: () => ({ navigate: mockParentNavigate }),
+    };
+
+    const screen = render(
+      <ThemeProvider>
+        <DashboardScreen navigation={navigation as never} route={{} as never} />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('walkthrough-target-dashboard-overview')).toBeTruthy();
+      expect(
+        StyleSheet.flatten(screen.getByTestId('walkthrough-target-dashboard-overview').props.style),
+      ).toBeUndefined();
+    });
   });
 });

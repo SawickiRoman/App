@@ -178,6 +178,30 @@
     "today": "Today",
     "whenAvailable": "When available"
   },
+  "dailyMenu": {
+    "title": "Daily Menu",
+    "subtitle": "Suggestions scaled toward your daily calorie and macro goals.",
+    "shuffleAll": "Shuffle All",
+    "searchLabel": "Search daily menu dishes",
+    "searchPlaceholder": "Search dishes to add",
+    "replaceSearchPlaceholder": "Search for a replacement dish",
+    "noSearchResults": "No matching dishes found.",
+    "per100g": "{{calories}} kcal per 100 g",
+    "calorieTotal": "{{calories}} kcal suggested",
+    "macroTotal": "P {{protein}}g · F {{fat}}g · C {{carbs}}g",
+    "calorieTargetTotal": "{{calories}} / {{target}} kcal",
+    "macroTargetTotal": "P {{protein}} / {{proteinTarget}}g · F {{fat}} / {{fatTarget}}g · C {{carbs}} / {{carbsTarget}}g",
+    "mealSummary": "{{grams}} g · {{calories}} kcal · P {{protein}}g · F {{fat}}g · C {{carbs}}g",
+    "change": "Change",
+    "remove": "Remove",
+    "register": "Register",
+    "registerTitle": "Register {{name}}",
+    "portion": "Portion weight (g)",
+    "portionLabel": "Portion weight in grams",
+    "mealType": "Meal type",
+    "addMealAction": "Add meal",
+    "invalidPortion": "Enter a valid portion weight before logging."
+  },
   "stats": {
     "title": "Stats",
     "subtitle": "Track weight and daily calories with quick trends.",
@@ -261,8 +285,8 @@
     "searchReady": "Search by product name and log a serving to today's meals.",
     "barcodeReady": "Scan a package barcode and jump straight into the meal detail view.",
     "premadeReady": "Use a saved dish or build a reusable meal from ingredients.",
-    "pickMealType": "Pick the meal slot",
-    "pickSource": "Pick the source",
+    "pickMealType": "What are we logging today?",
+    "pickSource": "How would you like to add it?",
     "barcode": "Scan Barcode",
     "speech": "Speech Search",
     "premade": "Premade Dish",
@@ -378,6 +402,8 @@
     "theme": "Appearance",
     "language": "Language",
     "weekStart": "Week starting date",
+    "appGuide": "App Guide",
+    "appGuideSummary": "Replay the walkthrough of GoFit's main features.",
     "terms": "Terms & Privacy",
     "termsSummary": "Static launch copy covering data, reminders, and nutrition guidance.",
     "feedback": "Feedback",
@@ -493,24 +519,40 @@
     "progress": "{{current}} of {{total}}",
     "steps": {
       "1": {
-        "title": "Log Your Meals",
-        "body": "Tap here to record what you eat throughout the day."
+        "title": "Today's Overview",
+        "body": "Main screen 'Today'. Shows day by day data for current week and today’s calories, macro and water."
       },
       "2": {
-        "title": "Choose Logging Method",
-        "body": "Log via Barcode, Voice, Manual Search, or select from your Created Meals."
+        "title": "Visualize Your Stats",
+        "body": "“Stats” tab showing graphs for your weight and calorie trends."
       },
       "3": {
-        "title": "Set Your Targets",
-        "body": "Update your daily calorie, macro, and fitness milestones right here."
+        "title": "Picking a Meal Slot",
+        "body": "Add meal button. Explain how does it work: Choosing first the meal slot."
       },
       "4": {
-        "title": "Stay Accountable",
-        "body": "Configure notifications so you never forget to log a meal or drink water."
+        "title": "4 Ways to Add",
+        "body": "Then choose one of the 4 options to add the meal (Manual search by food, scan barcode, speech search, premade dishes)."
       },
       "5": {
-        "title": "Personalize Your View",
-        "body": "Switch between Light and Dark mode to match your style preference."
+        "title": "Speech Search",
+        "body": "Click on the button start. You can give more than just one food or meal. After telling the dish or pre-made meal it will show you configuration."
+      },
+      "6": {
+        "title": "Daily Menu",
+        "body": "Daily menu. We prepare dishes for you and the app is able to make a menu based on your calories and macro. So it will make planning easier."
+      },
+      "7": {
+        "title": "Adjust Your Goals",
+        "body": "Showing the goal tab where you can readjust your goals."
+      },
+      "8": {
+        "title": "Reminders",
+        "body": "Reminders (for water and weight) to help you stay on track."
+      },
+      "9": {
+        "title": "Premade Dishes",
+        "body": "Pre made dishes. Show it is stored there and can be also adjusted."
       }
     }
   },

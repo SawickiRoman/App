@@ -1,7 +1,6 @@
 import React from 'react';
 import { act, render } from '@testing-library/react-native';
 import { AppTabs } from '../AppTabs';
-import { getWalkthroughDestinationTab } from '../AppTabs';
 
 jest.mock('../../components/BottomTabBar', () => ({
   BottomTabBar: () => null,
@@ -56,8 +55,8 @@ jest.mock('../AddMealStack', () => ({
   AddMealStack: () => null,
 }));
 
-jest.mock('../ConnectionsStack', () => ({
-  ConnectionsStack: () => null,
+jest.mock('../DailyMenuStack', () => ({
+  DailyMenuStack: () => null,
 }));
 
 jest.mock('../MoreStack', () => ({
@@ -100,13 +99,6 @@ function getCapturedNavigatorProps() {
 }
 
 describe('AppTabs', () => {
-  it('maps walkthrough steps to their destination tabs', () => {
-    expect(getWalkthroughDestinationTab(1)).toBeNull();
-    expect(getWalkthroughDestinationTab(2)).toBe('Add');
-    expect(getWalkthroughDestinationTab(3)).toBe('More');
-    expect(getWalkthroughDestinationTab(5)).toBe('More');
-  });
-
   it('keeps tab screen trees mounted after blur to avoid tab-change blinking', () => {
     render(<AppTabs />);
 
@@ -133,5 +125,17 @@ describe('AppTabs', () => {
         sceneStyle: { backgroundColor: '#101820' },
       }),
     );
+  });
+
+  it('uses Daily Menu as the fourth tab instead of Connections', () => {
+    render(<AppTabs />);
+
+    expect(getCapturedScreens().map((screen) => screen.name)).toEqual([
+      'Dashboard',
+      'Stats',
+      'Add',
+      'DailyMenu',
+      'More',
+    ]);
   });
 });

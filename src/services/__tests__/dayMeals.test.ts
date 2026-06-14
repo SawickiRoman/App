@@ -277,4 +277,63 @@ describe('dayMeals', () => {
       water_ml: 0,
     });
   });
+
+  it('adds ordinary foods and scaled premade dishes in one batch', async () => {
+    mockSetDoc.mockResolvedValueOnce(undefined);
+
+    const meals = await addMealsToDay({
+      uid: 'uid-1',
+      dateKey: '2026-04-13',
+      meals: [
+        {
+          mealType: 'dinner',
+          productId: 'gofit-rice',
+          source: 'curated_food',
+          name: 'Rice',
+          brand: null,
+          imageUrl: null,
+          grams: 100,
+          nutritionPer100g: {
+            calories: 130,
+            proteinGrams: 3,
+            fatGrams: 0,
+            carbsGrams: 28,
+          },
+        },
+        {
+          mealType: 'dinner',
+          source: 'premade',
+          dishId: 'dish-1',
+          grams: 700,
+          dish: {
+            name: 'Chicken Bowl',
+            ingredients: [],
+            totals: {
+              grams: 350,
+              calories: 500,
+              proteinGrams: 40,
+              fatGrams: 12,
+              carbsGrams: 55,
+            },
+            createdAt: 'created',
+            updatedAt: 'updated',
+          },
+        },
+      ],
+    });
+
+    expect(meals).toEqual([
+      expect.objectContaining({ source: 'curated_food', grams: 100, calories: 130 }),
+      expect.objectContaining({
+        source: 'premade',
+        productId: 'dish-1',
+        grams: 700,
+        calories: 1000,
+        proteinGrams: 80,
+        fatGrams: 24,
+        carbsGrams: 110,
+      }),
+    ]);
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+  });
 });

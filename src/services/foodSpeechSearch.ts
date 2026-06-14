@@ -3,16 +3,24 @@ import { searchCurated } from './curatedFoods';
 import { search as searchLocalFoods } from './localFoodIndex';
 import { searchFoods, type OpenFoodFactsFood } from './openFoodFacts';
 import { normalizeFoodSpeechText, type ParsedFoodSpeechItem } from './foodSpeechParser';
+import type { PremadeDishRecord } from './premadeDishes';
 
 export type SpeechFoodMatchSource = Extract<
   UserMealEntry['source'],
   'open_food_facts' | 'curated_food' | 'local_food'
 >;
 
-export interface SpeechFoodMatch {
+export interface SpeechOrdinaryFoodMatch {
   food: OpenFoodFactsFood;
   source: SpeechFoodMatchSource;
 }
+
+export interface SpeechPremadeDishMatch {
+  dish: PremadeDishRecord;
+  source: 'premade';
+}
+
+export type SpeechFoodMatch = SpeechOrdinaryFoodMatch | SpeechPremadeDishMatch;
 
 export interface ResolvedSpeechFoodItem {
   parsed: ParsedFoodSpeechItem;
@@ -25,9 +33,10 @@ interface ResolveFoodSpeechOptions {
   language?: string;
   mealType?: MealType;
   hourOfDay?: number;
+  premadeDishes?: PremadeDishRecord[];
 }
 
-interface RankedSpeechFoodMatch extends SpeechFoodMatch {
+interface RankedSpeechFoodMatch extends SpeechOrdinaryFoodMatch {
   score: number;
 }
 
@@ -51,8 +60,8 @@ function getOpenFoodFactsSearchLanguages(query: string, language?: string): stri
   return [preferredLanguage];
 }
 
-function dedupeMatches(matches: SpeechFoodMatch[]): SpeechFoodMatch[] {
-  const deduped = new Map<string, SpeechFoodMatch>();
+function dedupeMatches(matches: SpeechOrdinaryFoodMatch[]): SpeechOrdinaryFoodMatch[] {
+  const deduped = new Map<string, SpeechOrdinaryFoodMatch>();
 
   for (const match of matches) {
     if (!deduped.has(match.food.id)) {
@@ -138,7 +147,7 @@ async function resolveBuiltInItem(
   ], query);
 }
 
-function rankMatches(matches: SpeechFoodMatch[], query: string): SpeechFoodMatch[] {
+function rankMatches(matches: SpeechOrdinaryFoodMatch[], query: string): SpeechOrdinaryFoodMatch[] {
   const normalizedQuery = normalizeFoodSpeechText(query).toLocaleLowerCase();
 
   return dedupeMatches(matches)
@@ -171,21 +180,70 @@ function rankMatches(matches: SpeechFoodMatch[], query: string): SpeechFoodMatch
     .map(({ score: _score, ...match }) => match);
 }
 
+function resolvePremadeDishMatches(
+  parsed: ParsedFoodSpeechItem,
+  dishes: PremadeDishRecord[],
+  language?: string,
+): { exact: SpeechPremadeDishMatch[]; partial: SpeechPremadeDishMatch[] } {
+  const query = normalizeFoodSpeechText(parsed.query, language).toLocaleLowerCase();
+  const exact: SpeechPremadeDishMatch[] = [];
+  const partial: SpeechPremadeDishMatch[] = [];
+
+  for (const dish of dishes) {
+    const name = normalizeFoodSpeechText(dish.name, language).toLocaleLowerCase();
+    const match = { source: 'premade' as const, dish };
+
+    if (name === query) {
+      exact.push(match);
+    } else if (name.startsWith(query) || name.includes(query) || query.includes(name)) {
+      partial.push(match);
+    }
+  }
+
+  return { exact, partial };
+}
+
 async function resolveOneFoodSpeechItem(
   parsed: ParsedFoodSpeechItem,
   options: ResolveFoodSpeechOptions,
 ): Promise<ResolvedSpeechFoodItem> {
+  if (!parsed.query.trim()) {
+    return {
+      parsed,
+      status: 'unmatched',
+      matches: [],
+      selectedMatch: null,
+    };
+  }
+
   let matches: SpeechFoodMatch[] = [];
 
   try {
-    matches = parsed.brand
-      ? await resolveBrandedItem(parsed, options.language)
-      : await resolveBuiltInItem(parsed, options);
+    if (parsed.brand) {
+      matches = await resolveBrandedItem(parsed, options.language);
+    } else {
+      const premadeMatches = resolvePremadeDishMatches(
+        parsed,
+        options.premadeDishes ?? [],
+        options.language,
+      );
+
+      matches =
+        parsed.quantity.kind === 'portions'
+          ? [...premadeMatches.exact, ...premadeMatches.partial]
+          : [
+              ...premadeMatches.exact,
+              ...(await resolveBuiltInItem(parsed, options)),
+              ...premadeMatches.partial,
+            ];
+    }
   } catch {
     matches = [];
   }
 
-  const selectableMatches = matches.filter((match) => match.food.nutritionPer100g);
+  const selectableMatches = matches.filter(
+    (match) => match.source === 'premade' || match.food.nutritionPer100g,
+  );
 
   return {
     parsed,

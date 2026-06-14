@@ -1,6 +1,8 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ThemeProvider } from '../../../theme';
+import { spacing } from '../../../theme/tokens';
 import { useAuthStore } from '../../../store/authStore';
 import {
   getActiveCalorieSeries,
@@ -113,7 +115,6 @@ describe('StatsHomeScreen', () => {
     expect(mockGetWeightSeries).toHaveBeenCalledWith('uid-1', '2026-04-17', '2026-04-23');
     expect(mockGetCalorieSeries).toHaveBeenCalledWith('uid-1', '2026-04-17', '2026-04-23');
     expect(mockGetActiveCalorieSeries).toHaveBeenCalledWith('uid-1', '2026-04-17', '2026-04-23');
-
     fireEvent.press(screen.getByText('Weight'));
     expect(navigation.navigate).toHaveBeenCalledWith('WeightHistory');
   });
