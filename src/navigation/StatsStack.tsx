@@ -2,6 +2,7 @@ import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useTranslation } from '../i18n';
 import { CaloriesHistoryScreen } from '../screens/stats/CaloriesHistoryScreen';
+import { CaloriesBurnedHistoryScreen } from '../screens/stats/CaloriesBurnedHistoryScreen';
 import { StatsHomeScreen } from '../screens/stats/StatsHomeScreen';
 import { WeightHistoryScreen } from '../screens/stats/WeightHistoryScreen';
 import { useTheme } from '../theme';
@@ -11,6 +12,7 @@ export type StatsStackParamList = {
   StatsHome: undefined;
   WeightHistory: undefined;
   CaloriesHistory: undefined;
+  CaloriesBurnedHistory: undefined;
 };
 
 const Stack = createNativeStackNavigator<StatsStackParamList>();
@@ -47,6 +49,11 @@ export function StatsStack() {
         name="CaloriesHistory"
         component={CaloriesHistoryScreen}
         options={{ title: t('stats.caloriesHistory'), headerTitle: '' }}
+      />
+      <Stack.Screen
+        name="CaloriesBurnedHistory"
+        component={CaloriesBurnedHistoryScreen}
+        options={{ title: t('stats.caloriesBurnedHistory'), headerTitle: '' }}
       />
     </Stack.Navigator>
   );

@@ -2,6 +2,7 @@ import * as Firestore from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   getActiveCalorieSeries,
+  getCalorieDayHistory,
   getCalorieSeries,
   getStatsDateRange,
   getWeightSeries,
@@ -145,6 +146,47 @@ describe('stats service', () => {
     ]);
 
     expect(mockCollection).toHaveBeenCalledWith({}, 'users', 'uid-1', 'days');
+  });
+
+  it('loads logged calorie days with their meals in newest-first order', async () => {
+    mockGetDocs.mockResolvedValueOnce({
+      forEach: (visit: (doc: { id: string; data: () => unknown }) => void) => {
+        visit({
+          id: '2026-04-20',
+          data: () => ({
+            totals: { calories: 1802 },
+            meals: [{ id: 'meal-1', name: 'Oats', calories: 402 }],
+          }),
+        });
+        visit({
+          id: '2026-04-21',
+          data: () => ({
+            totals: { calories: 0 },
+            meals: [],
+          }),
+        });
+        visit({
+          id: '2026-04-22',
+          data: () => ({
+            totals: { calories: 1999 },
+            meals: [{ id: 'meal-2', name: 'Chicken bowl', calories: 699 }],
+          }),
+        });
+      },
+    });
+
+    await expect(getCalorieDayHistory('uid-1', '2026-04-20', '2026-04-23')).resolves.toEqual([
+      {
+        date: '2026-04-22',
+        calories: 1999,
+        meals: [{ id: 'meal-2', name: 'Chicken bowl', calories: 699 }],
+      },
+      {
+        date: '2026-04-20',
+        calories: 1802,
+        meals: [{ id: 'meal-1', name: 'Oats', calories: 402 }],
+      },
+    ]);
   });
 
   it('loads active calorie totals from health samples and zero-fills missing dates in a range', async () => {

@@ -15,7 +15,12 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { getWeightHistory } from './weights';
-import type { HealthSampleDoc, UserDayDoc, UserProfileCurrentDoc } from '../types/firestore';
+import type {
+  HealthSampleDoc,
+  UserDayDoc,
+  UserMealEntry,
+  UserProfileCurrentDoc,
+} from '../types/firestore';
 import { roundWeightKg } from '../utils/goals';
 
 export type StatsPeriod = '7d' | '30d' | '90d' | '1y' | 'all';
@@ -28,6 +33,12 @@ export interface StatPoint {
 export interface StatsDateRange {
   fromDate: string | null;
   toDate: string;
+}
+
+export interface CalorieDayHistoryEntry {
+  date: string;
+  calories: number;
+  meals: UserMealEntry[];
 }
 
 const PERIOD_DAYS: Record<Exclude<StatsPeriod, 'all'>, number> = {
@@ -93,6 +104,27 @@ export async function getCalorieSeries(
   return buildDateKeys(fromDate, toDate).map(
     (date) => pointsByDate.get(date) ?? { date, value: 0 },
   );
+}
+
+export async function getCalorieDayHistory(
+  uid: string,
+  fromDate: string | null,
+  toDate: string,
+): Promise<CalorieDayHistoryEntry[]> {
+  const snapshot = await getDocs(buildDateKeyQuery(uid, 'days', fromDate, toDate));
+  const entries: CalorieDayHistoryEntry[] = [];
+
+  forEachSnapshotDoc(snapshot, (id, data) => {
+    const day = data as Partial<UserDayDoc>;
+    const calories = Math.round(day.totals?.calories ?? 0);
+    const meals = day.meals ?? [];
+
+    if (calories > 0 || meals.length > 0) {
+      entries.push({ date: id, calories, meals });
+    }
+  });
+
+  return entries.sort((left, right) => right.date.localeCompare(left.date));
 }
 
 export async function getActiveCalorieSeries(
