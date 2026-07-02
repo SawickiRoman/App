@@ -331,6 +331,7 @@
     "searchPromptBody": "חפש לפי שם מוצר או מרכיב כדי למשוך נתוני תזונה ליומן של היום.",
     "searchEmptyBody": "נסה מונח רחב יותר או איות אחר.",
     "searchResultMeta": "{{calories}} קק\"ל · ח {{protein}}ג · פ {{carbs}}ג ל-100 גרם",
+    "searchResultMetaWithUnit": "{{calories}} קק\"ל · ח {{protein}}ג · פ {{carbs}}ג ל-100 {{unit}}",
     "searchReady": "חפש לפי שם מוצר ורשום מנה לארוחות של היום.",
     "barcodeReady": "סרוק ברקוד של אריזה ועבור ישירות למסך פרטי הארוחה.",
     "premadeReady": "השתמש במנה שמורה או בנה ארוחה לשימוש חוזר ממרכיבים.",
@@ -386,6 +387,7 @@
     "speechAddItems_other": "הוספת {{count}} פריטים",
     "session8Pending": "המקור הזה יגיע ב-Session 8.",
     "portion": "מנה (גרם)",
+    "portionWithUnit": "מנה ({{unit}})",
     "livePreview": "תצוגה מקדימה חיה של מאקרו",
     "previewCalories": "קלוריות: {{calories}} קק\"ל",
     "previewProtein": "חלבון: {{protein}} ג'",
@@ -617,6 +619,7 @@
     "ft": "רגל",
     "in": "אינץ'",
     "ml": "מ\"ל",
+    "oz": "oz",
     "kcal": "קק\"ל",
     "g": "ג'"
   }

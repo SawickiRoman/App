@@ -29,6 +29,8 @@ type FoodSearchResult = OpenFoodFactsFood & {
 function FoodSearchRow({ food, onPress }: { food: OpenFoodFactsFood; onPress: () => void }) {
   const { colors } = useTheme();
   const { t } = useTranslation();
+  const searchResultMetaKey =
+    food.servingUnit === 'ml' ? 'meal.searchResultMetaWithUnit' : 'meal.searchResultMeta';
 
   return (
     <Pressable
@@ -69,10 +71,11 @@ function FoodSearchRow({ food, onPress }: { food: OpenFoodFactsFood; onPress: ()
           style={[styles.resultMeta, { color: food.isSelectable ? colors.primary : colors.error }]}
         >
           {food.isSelectable
-            ? t('meal.searchResultMeta', {
+            ? t(searchResultMetaKey, {
                 calories: food.nutritionPer100g?.calories ?? 0,
                 protein: food.nutritionPer100g?.proteinGrams ?? 0,
                 carbs: food.nutritionPer100g?.carbsGrams ?? 0,
+                unit: t(`common.${food.servingUnit ?? 'g'}`),
               })
             : t('meal.missingNutrition')}
         </Text>

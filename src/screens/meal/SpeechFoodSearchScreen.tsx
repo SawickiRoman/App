@@ -38,6 +38,7 @@ import {
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
+import type { FoodServingUnit } from '../../utils/foodPortions';
 
 type Props = NativeStackScreenProps<AddMealStackParamList, 'SpeechFoodSearch'>;
 
@@ -100,6 +101,10 @@ function parseGrams(input: string): number | null {
   const parsed = Number(input.replace(',', '.').trim());
 
   return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null;
+}
+
+function getMatchServingUnit(match: SpeechFoodMatch | null): FoodServingUnit {
+  return match?.source !== 'premade' && match?.food.servingUnit === 'ml' ? 'ml' : 'g';
 }
 
 function getSelectedMatch(item: ReviewItem): SpeechFoodMatch | null {
@@ -406,26 +411,31 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
       await addMealsToDay({
         uid: user.uid,
         dateKey: format(new Date(), 'yyyy-MM-dd'),
-        meals: readyItems.map(({ grams, match }) =>
-          match!.source === 'premade'
-            ? {
-                mealType: route.params.mealType,
-                source: 'premade' as const,
-                dishId: match!.dish.id,
-                dish: match!.dish,
-                grams: grams!,
-              }
-            : {
-                mealType: route.params.mealType,
-                productId: match!.food.id,
-                name: match!.food.name,
-                brand: match!.food.brand,
-                imageUrl: match!.food.imageUrl,
-                grams: grams!,
-                nutritionPer100g: match!.food.nutritionPer100g!,
-                source: match!.source,
-              },
-        ),
+        meals: readyItems.map(({ grams, match }) => {
+          if (match!.source === 'premade') {
+            return {
+              mealType: route.params.mealType,
+              source: 'premade' as const,
+              dishId: match!.dish.id,
+              dish: match!.dish,
+              grams: grams!,
+            };
+          }
+
+          const servingUnit = getMatchServingUnit(match);
+
+          return {
+            mealType: route.params.mealType,
+            productId: match!.food.id,
+            name: match!.food.name,
+            brand: match!.food.brand,
+            imageUrl: match!.food.imageUrl,
+            grams: grams!,
+            ...(servingUnit !== 'g' ? { servingAmount: grams!, servingUnit } : {}),
+            nutritionPer100g: match!.food.nutritionPer100g!,
+            source: match!.source,
+          };
+        }),
       });
       await Promise.all(
         readyItems.map(({ match }) =>
@@ -652,7 +662,9 @@ export function SpeechFoodSearchScreen({ navigation, route }: Props) {
                   />
                   <TextField
                     keyboardType="number-pad"
-                    label={t('meal.portion')}
+                    label={t('meal.portionWithUnit', {
+                      unit: t(`common.${getMatchServingUnit(selectedMatch)}`),
+                    })}
                     onChangeText={(value) => updateReviewItem(item.reviewId, { gramsInput: value })}
                     value={item.gramsInput}
                   />

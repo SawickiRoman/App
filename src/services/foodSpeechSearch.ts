@@ -80,7 +80,7 @@ async function resolveBrandedItem(
     return [];
   }
 
-  const query = `${parsed.query} ${parsed.brand}`.trim();
+  const query = normalizeFoodSpeechText(`${parsed.query} ${parsed.brand}`.trim(), language);
   const foods = (
     await Promise.all(
       getOpenFoodFactsSearchLanguages(query, language).map((searchLanguage) =>
@@ -123,44 +123,58 @@ async function resolveBuiltInItem(
     ),
   ).then((results) => results.flat());
   const [localHits, curatedHits, openFoodFactsHits] = await Promise.all([
-    searchLocalFoods(parsed.query, {
+    searchLocalFoods(query, {
       mealType: options.mealType,
       hourOfDay: options.hourOfDay,
     }).catch(() => []),
-    Promise.resolve(searchCurated(parsed.query, options.language)),
+    Promise.resolve(searchCurated(query, options.language)),
     withTimeout(openFoodFactsSearch, OPEN_FOOD_FACTS_TIMEOUT_MS, []),
   ]);
 
-  return rankMatches([
-    ...localHits.map((food) => ({
-      food,
-      source: 'local_food' as const,
-    })),
-    ...curatedHits.map((food) => ({
-      food,
-      source: 'curated_food' as const,
-    })),
-    ...openFoodFactsHits.map((food) => ({
-      food,
-      source: 'open_food_facts' as const,
-    })),
-  ], query);
+  return rankMatches(
+    [
+      ...localHits.map((food) => ({
+        food,
+        source: 'local_food' as const,
+      })),
+      ...curatedHits.map((food) => ({
+        food,
+        source: 'curated_food' as const,
+      })),
+      ...openFoodFactsHits.map((food) => ({
+        food,
+        source: 'open_food_facts' as const,
+      })),
+    ],
+    query,
+  );
+}
+
+function getSearchTokens(input: string): Set<string> {
+  return new Set(
+    normalizeFoodSpeechText(input)
+      .toLocaleLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((token) => token.length > 1),
+  );
 }
 
 function rankMatches(matches: SpeechOrdinaryFoodMatch[], query: string): SpeechOrdinaryFoodMatch[] {
   const normalizedQuery = normalizeFoodSpeechText(query).toLocaleLowerCase();
+  const queryTokens = getSearchTokens(query);
 
   return dedupeMatches(matches)
     .filter((match) => match.food.classification !== 'non_food' && match.food.nutritionPer100g)
     .map((match): RankedSpeechFoodMatch => {
       const name = normalizeFoodSpeechText(match.food.name).toLocaleLowerCase();
       const brand = normalizeFoodSpeechText(match.food.brand ?? '').toLocaleLowerCase();
+      const matchTokens = getSearchTokens(`${match.food.name} ${match.food.brand ?? ''}`);
+      const tokenHits = [...queryTokens].filter((token) => matchTokens.has(token)).length;
       const exactName = name === normalizedQuery;
       const exactBrand = Boolean(
         brand && (brand === normalizedQuery || name.includes(normalizedQuery)),
       );
-      let score =
-        match.source === 'local_food' ? 500 : match.source === 'curated_food' ? 300 : 100;
+      let score = match.source === 'local_food' ? 500 : match.source === 'curated_food' ? 300 : 100;
 
       if (exactName) {
         score += match.source === 'open_food_facts' && brand ? 500 : 120;
@@ -173,6 +187,8 @@ function rankMatches(matches: SpeechOrdinaryFoodMatch[], query: string): SpeechO
       if (name.startsWith(normalizedQuery)) {
         score += 40;
       }
+
+      score += tokenHits * 20;
 
       return { ...match, score };
     })

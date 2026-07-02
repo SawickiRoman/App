@@ -9,8 +9,19 @@ import { getEmptyDayDoc, subscribeToDayDoc, type DayListenerState } from '../../
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
+import type { UserMealEntry } from '../../types/firestore';
 
 type Props = NativeStackScreenProps<DashboardStackParamList, 'DayReport'>;
+
+function getMealPortionLabel(
+  meal: UserMealEntry,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  const unit = meal.servingUnit ?? 'g';
+  const amount = meal.servingAmount ?? meal.grams;
+
+  return `${amount} ${t(`common.${unit}`)}`;
+}
 
 export function DayMealsScreen({ route }: Props) {
   const { colors } = useTheme();
@@ -76,8 +87,7 @@ export function DayMealsScreen({ route }: Props) {
                 </Text>
               </View>
               <Text style={[styles.mealMeta, { color: colors.textSecondary }]}>
-                {t(`meal.${meal.mealType}`)} · {meal.grams}
-                {t('common.g')}
+                {t(`meal.${meal.mealType}`)} · {getMealPortionLabel(meal, t)}
               </Text>
             </View>
           ))

@@ -8,6 +8,7 @@ import {
 } from '../../components/FoodNutritionEditorModal';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
+import { SegmentedToggle } from '../../components/SegmentedToggle';
 import { SkeletonBlock } from '../../components/Skeleton';
 import { TextField } from '../../components/TextField';
 import { useTranslation } from '../../i18n';
@@ -19,6 +20,12 @@ import { getProduct, type OpenFoodFactsFood } from '../../services/openFoodFacts
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
 import { radius, spacing } from '../../theme/tokens';
+import {
+  OUNCE_TO_ML,
+  normalizeServingAmount,
+  roundServingAmount,
+  type FoodServingUnit,
+} from '../../utils/foodPortions';
 
 type Props = NativeStackScreenProps<AddMealStackParamList, 'FoodDetail'>;
 
@@ -28,6 +35,8 @@ const emptyManualNutritionForm: FoodNutritionFormValues = {
   fat: '',
   carbs: '',
 };
+
+type LiquidServingUnit = Extract<FoodServingUnit, 'ml' | 'oz'>;
 
 function getScaledValues(food: OpenFoodFactsFood, grams: number) {
   if (!food.nutritionPer100g) {
@@ -102,7 +111,8 @@ export function FoodDetailScreen({ navigation, route }: Props) {
   const [food, setFood] = React.useState<OpenFoodFactsFood | null>(
     route.params.initialFood ?? null,
   );
-  const [grams, setGrams] = React.useState('100');
+  const [portionAmount, setPortionAmount] = React.useState('100');
+  const [liquidServingUnit, setLiquidServingUnit] = React.useState<LiquidServingUnit>('ml');
   const [isLoading, setIsLoading] = React.useState(
     !route.params.skipLookup && !route.params.initialFood,
   );
@@ -166,8 +176,28 @@ export function FoodDetailScreen({ navigation, route }: Props) {
     };
   }, [i18n.language, route.params.initialFood, route.params.productId, route.params.skipLookup]);
 
-  const parsedGrams = Math.max(1, Number(grams) || 0);
-  const scaled = food ? getScaledValues(food, parsedGrams) : null;
+  const isLiquidFood = food?.servingUnit === 'ml';
+  const servingUnit: FoodServingUnit = isLiquidFood ? liquidServingUnit : 'g';
+  const parsedPortionAmount = Math.max(1, parseNumber(portionAmount) ?? 0);
+  const normalizedNutritionAmount = normalizeServingAmount(parsedPortionAmount, servingUnit);
+  const scaled = food ? getScaledValues(food, normalizedNutritionAmount) : null;
+  const portionUnitLabel = t(`common.${servingUnit}`);
+
+  function handleLiquidServingUnitChange(nextUnit: LiquidServingUnit) {
+    if (nextUnit === liquidServingUnit) {
+      return;
+    }
+
+    const currentAmount = parseNumber(portionAmount);
+
+    if (currentAmount !== null) {
+      const currentMl = normalizeServingAmount(currentAmount, liquidServingUnit);
+      const nextAmount = nextUnit === 'oz' ? currentMl / OUNCE_TO_ML : currentMl;
+      setPortionAmount(String(roundServingAmount(nextAmount, nextUnit)));
+    }
+
+    setLiquidServingUnit(nextUnit);
+  }
 
   function handleManualNutritionSave() {
     const manualNutrition = buildManualNutrition(manualNutritionForm);
@@ -206,7 +236,13 @@ export function FoodDetailScreen({ navigation, route }: Props) {
         name: food.name,
         brand: food.brand,
         imageUrl: food.imageUrl,
-        grams: parsedGrams,
+        grams: normalizedNutritionAmount,
+        ...(servingUnit !== 'g'
+          ? {
+              servingAmount: roundServingAmount(parsedPortionAmount, servingUnit),
+              servingUnit,
+            }
+          : {}),
         nutritionPer100g: food.nutritionPer100g,
       });
       await rememberLocalFood(food, route.params.mealType, new Date().getHours());
@@ -296,11 +332,21 @@ export function FoodDetailScreen({ navigation, route }: Props) {
             </View>
 
             <TextField
-              keyboardType="number-pad"
-              label={t('meal.portion')}
-              onChangeText={setGrams}
-              value={grams}
+              keyboardType={isLiquidFood && servingUnit === 'oz' ? 'decimal-pad' : 'number-pad'}
+              label={t('meal.portionWithUnit', { unit: portionUnitLabel })}
+              onChangeText={setPortionAmount}
+              value={portionAmount}
             />
+            {isLiquidFood ? (
+              <SegmentedToggle<LiquidServingUnit>
+                onChange={handleLiquidServingUnitChange}
+                options={[
+                  { label: t('common.ml'), value: 'ml' },
+                  { label: t('common.oz'), value: 'oz' },
+                ]}
+                value={liquidServingUnit}
+              />
+            ) : null}
 
             {!food.isSelectable || !food.nutritionPer100g ? (
               <>

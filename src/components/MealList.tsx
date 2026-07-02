@@ -45,6 +45,16 @@ function getMealSourceLabelKey(source: UserMealEntry['source']): string {
   }
 }
 
+function getMealPortionLabel(
+  meal: UserMealEntry,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string {
+  const unit = meal.servingUnit ?? 'g';
+  const amount = meal.servingAmount ?? meal.grams;
+
+  return `${amount} ${t(`common.${unit}`)}`;
+}
+
 export function MealList({
   meals,
   emptyTitle,
@@ -125,7 +135,7 @@ export function MealList({
                     </View>
                     <View style={styles.mealRowStats}>
                       <Text style={[styles.mealGrams, { color: colors.textSecondary }]}>
-                        {meal.grams} {t('common.g')}
+                        {getMealPortionLabel(meal, t)}
                       </Text>
                       <Text style={[styles.macroLine, { color: colors.textSecondary }]}>
                         {t('dashboard.macroSummary', {
@@ -159,8 +169,7 @@ export function MealList({
                         {meal.name}
                       </Text>
                       <Text style={[styles.mealMeta, { color: colors.textSecondary }]}>
-                        {meal.grams}
-                        {t('common.g')}
+                        {getMealPortionLabel(meal, t)}
                         {meal.brand ? ` · ${meal.brand}` : ''}
                       </Text>
                       {expandedMealIds.includes(meal.id) ? (

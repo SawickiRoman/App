@@ -1,7 +1,8 @@
 import { arrayUnion, doc, increment, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { updateCachedDay } from './offlineCache';
-import type { MealType, PremadeDishDoc, UserMealEntry } from '../types/firestore';
+import type { MealServingUnit, MealType, PremadeDishDoc, UserMealEntry } from '../types/firestore';
+import { roundServingAmount } from '../utils/foodPortions';
 
 export interface AddMealInput {
   uid: string;
@@ -13,6 +14,8 @@ export interface AddMealInput {
   brand?: string | null;
   imageUrl?: string | null;
   grams: number;
+  servingAmount?: number;
+  servingUnit?: MealServingUnit;
   nutritionPer100g: {
     calories: number;
     proteinGrams: number;
@@ -99,6 +102,11 @@ function buildFoodMealEntry(
   idSuffix = String(Date.now()),
 ): UserMealEntry {
   const grams = Math.max(1, Math.round(input.grams));
+  const servingUnit = input.servingUnit;
+  const servingAmount =
+    servingUnit && input.servingAmount !== undefined
+      ? Math.max(1, roundServingAmount(input.servingAmount, servingUnit))
+      : undefined;
 
   return {
     id: `${input.productId}-${idSuffix}`,
@@ -109,6 +117,7 @@ function buildFoodMealEntry(
     imageUrl: input.imageUrl ?? null,
     mealType: input.mealType,
     grams,
+    ...(servingUnit && servingAmount !== undefined ? { servingAmount, servingUnit } : {}),
     calories: scaleMacro(input.nutritionPer100g.calories, input.grams),
     proteinGrams: scaleMacro(input.nutritionPer100g.proteinGrams, input.grams),
     fatGrams: scaleMacro(input.nutritionPer100g.fatGrams, input.grams),

@@ -8,6 +8,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Screen } from '../../components/Screen';
 import { ProductWalkthroughTarget } from '../../features/productWalkthrough/ProductWalkthroughTarget';
@@ -16,29 +17,38 @@ import { useProductWalkthroughScrollPreparation } from '../../features/productWa
 import { useTranslation } from '../../i18n';
 import type { AddMealStackParamList } from '../../navigation/AddMealStack';
 import { useTheme } from '../../theme';
-import { radius, spacing } from '../../theme/tokens';
+import { radius, spacing, typography } from '../../theme/tokens';
 import type { MealType } from '../../types/firestore';
 
 type Props = NativeStackScreenProps<AddMealStackParamList, 'AddMealModal'>;
+type SourceKey = 'search' | 'barcode' | 'speech' | 'premade';
+type IconName = keyof typeof Ionicons.glyphMap;
 
-const mealTypes: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
-const sourceOptions: { key: 'search' | 'barcode' | 'speech' | 'premade' }[] = [
-  { key: 'search' },
-  { key: 'barcode' },
-  { key: 'speech' },
-  { key: 'premade' },
+const mealTypeOptions: { key: MealType; icon: IconName; accent: string }[] = [
+  { key: 'breakfast', icon: 'cafe-outline', accent: '#D9822B' },
+  { key: 'lunch', icon: 'sunny-outline', accent: '#4F9B5F' },
+  { key: 'dinner', icon: 'restaurant-outline', accent: '#406AAF' },
+  { key: 'snack', icon: 'nutrition-outline', accent: '#C95145' },
+];
+
+const sourceOptions: { key: SourceKey; icon: IconName; accent: string; bodyKey: string }[] = [
+  { key: 'search', icon: 'search-outline', accent: '#406AAF', bodyKey: 'meal.searchReady' },
+  { key: 'barcode', icon: 'barcode-outline', accent: '#4F9B5F', bodyKey: 'meal.barcodeReady' },
+  { key: 'speech', icon: 'mic-outline', accent: '#D9822B', bodyKey: 'meal.speechReady' },
+  { key: 'premade', icon: 'albums-outline', accent: '#C95145', bodyKey: 'meal.premadeReady' },
 ];
 
 const ADD_WALKTHROUGH_SCROLL_STEPS = [4, 5] as const;
 
 export function AddMealModalScreen({ navigation }: Props) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const { t } = useTranslation();
   const isFocused = useIsFocused();
   const activeStep = useProductWalkthroughStore((state) => state.activeStep);
   const isPreparingStep = useProductWalkthroughStore((state) => state.isPreparingStep);
   const markStepPrepared = useProductWalkthroughStore((state) => state.markStepPrepared);
   const [selectedMealType, setSelectedMealType] = React.useState<MealType>('breakfast');
+  const isDark = scheme === 'dark';
   const [sourceSectionY, setSourceSectionY] = React.useState(0);
   const [methodsY, setMethodsY] = React.useState<number | null>(null);
   const [speechY, setSpeechY] = React.useState<number | null>(null);
@@ -64,54 +74,52 @@ export function AddMealModalScreen({ navigation }: Props) {
       setter(event.nativeEvent.layout.y);
     };
 
+  const navigateToSource = (source: SourceKey) => {
+    if (source === 'search') {
+      navigation.navigate('SearchFood', { mealType: selectedMealType });
+      return;
+    }
+
+    if (source === 'barcode') {
+      navigation.navigate('BarcodeScan', { mealType: selectedMealType });
+      return;
+    }
+
+    if (source === 'speech') {
+      navigation.navigate('SpeechFoodSearch', { mealType: selectedMealType });
+      return;
+    }
+
+    navigation.navigate('PremadeList', { mealType: selectedMealType });
+  };
+
   const renderSourceOption = (source: (typeof sourceOptions)[number]) => {
     const card = (
       <Pressable
         accessibilityRole="button"
         android_ripple={{ color: colors.border }}
-        onPress={() => {
-          if (source.key === 'search') {
-            navigation.navigate('SearchFood', { mealType: selectedMealType });
-            return;
-          }
-
-          if (source.key === 'barcode') {
-            navigation.navigate('BarcodeScan', { mealType: selectedMealType });
-            return;
-          }
-
-          if (source.key === 'speech') {
-            navigation.navigate('SpeechFoodSearch', { mealType: selectedMealType });
-            return;
-          }
-
-          navigation.navigate('PremadeList', { mealType: selectedMealType });
-        }}
+        onPress={() => navigateToSource(source.key)}
         style={[
           styles.sourceCard,
+          source.key === 'speech' ? styles.sourceCardInTarget : null,
           {
             backgroundColor: colors.surface,
             borderColor: colors.border,
           },
         ]}
       >
+        <View style={[styles.sourceIcon, { backgroundColor: `${source.accent}1F` }]}>
+          <Ionicons name={source.icon} size={24} color={source.accent} />
+        </View>
         <Text
           ellipsizeMode="tail"
-          numberOfLines={1}
+          numberOfLines={2}
           style={[styles.sourceTitle, { color: colors.textPrimary }]}
         >
           {t(`meal.${source.key}`)}
         </Text>
-        <Text style={[styles.sourceBody, { color: colors.textSecondary }]}>
-          {t(
-            source.key === 'search'
-              ? 'meal.searchReady'
-              : source.key === 'barcode'
-                ? 'meal.barcodeReady'
-                : source.key === 'speech'
-                  ? 'meal.speechReady'
-                  : 'meal.premadeReady',
-          )}
+        <Text numberOfLines={3} style={[styles.sourceBody, { color: colors.textSecondary }]}>
+          {t(source.bodyKey)}
         </Text>
       </Pressable>
     );
@@ -120,8 +128,9 @@ export function AddMealModalScreen({ navigation }: Props) {
       <ProductWalkthroughTarget
         key={source.key}
         onLayout={captureY(setSpeechY)}
-        style={styles.speechTarget}
+        style={styles.sourceTarget}
         targetId="add-method-speech"
+        testID="walkthrough-target-add-method-speech"
       >
         {card}
       </ProductWalkthroughTarget>
@@ -146,32 +155,53 @@ export function AddMealModalScreen({ navigation }: Props) {
           <Text style={[styles.eyebrow, { color: colors.textSecondary }]}>
             {t('meal.pickMealType')}
           </Text>
-          <View style={styles.grid}>
-            {mealTypes.map((mealType) => {
-              const selected = selectedMealType === mealType;
+          <View style={styles.mealGrid}>
+            {mealTypeOptions.map((mealType) => {
+              const selected = selectedMealType === mealType.key;
+              const selectedBackground = isDark ? `${mealType.accent}30` : `${mealType.accent}14`;
 
               return (
                 <Pressable
-                  key={mealType}
+                  key={mealType.key}
                   accessibilityRole="button"
-                  onPress={() => setSelectedMealType(mealType)}
+                  accessibilityState={{ selected }}
+                  android_ripple={{ color: colors.border }}
+                  onPress={() => setSelectedMealType(mealType.key)}
                   style={[
-                    styles.choiceCard,
+                    styles.mealChip,
                     {
-                      backgroundColor: colors.surface,
+                      backgroundColor: selected ? selectedBackground : colors.surface,
                       borderColor: selected ? colors.primary : colors.border,
                     },
                   ]}
                 >
+                  <View
+                    style={[
+                      styles.mealIcon,
+                      {
+                        backgroundColor: selected
+                          ? mealType.accent
+                          : isDark
+                            ? colors.surfaceElevated
+                            : '#F3F5F8',
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={mealType.icon}
+                      size={20}
+                      color={selected ? '#FFFFFF' : mealType.accent}
+                    />
+                  </View>
                   <Text
                     ellipsizeMode="tail"
                     numberOfLines={1}
                     style={[
-                      styles.choiceTitle,
+                      styles.mealTitle,
                       { color: selected ? colors.primary : colors.textPrimary },
                     ]}
                   >
-                    {t(`meal.${mealType}`)}
+                    {t(`meal.${mealType.key}`)}
                   </Text>
                 </Pressable>
               );
@@ -189,8 +219,9 @@ export function AddMealModalScreen({ navigation }: Props) {
           </Text>
           <ProductWalkthroughTarget
             onLayout={captureY(setMethodsY)}
-            style={styles.stack}
             targetId="add-methods"
+            testID="walkthrough-target-add-methods"
+            style={styles.sourceGrid}
           >
             {sourceOptions.map(renderSourceOption)}
           </ProductWalkthroughTarget>
@@ -203,58 +234,87 @@ export function AddMealModalScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
-    paddingTop: spacing.md,
+    paddingTop: spacing.lg,
     paddingBottom: spacing.xxl,
-    gap: spacing.xl,
+    gap: spacing.xxl,
   },
   section: {
     gap: spacing.md,
   },
   eyebrow: {
-    fontSize: 13,
-    fontWeight: '700',
+    ...typography.label,
     textTransform: 'uppercase',
-    letterSpacing: 1,
   },
-  grid: {
+  mealGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  mealChip: {
+    width: '48%',
+    minHeight: 76,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  mealIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mealTitle: {
+    ...typography.headline,
+    minWidth: 0,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  sourceGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.md,
   },
-  choiceCard: {
+  sourceTarget: {
     width: '47%',
-    minHeight: 80,
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
   },
-  choiceTitle: {
-    fontSize: 17,
+  sourceCard: {
+    width: '47%',
+    minHeight: 184,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: spacing.sm,
+    justifyContent: 'space-between',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.05,
+    shadowRadius: 16,
+    elevation: 1,
+  },
+  sourceCardInTarget: {
+    width: '100%',
+  },
+  sourceIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    alignSelf: 'center',
+    justifyContent: 'center',
+  },
+  sourceTitle: {
+    ...typography.headline,
     fontWeight: '700',
     textAlign: 'center',
   },
-  stack: {
-    gap: spacing.md,
-  },
-  speechTarget: {
-    width: '100%',
-  },
-  sourceCard: {
-    width: '100%',
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.lg,
-    gap: spacing.xs,
-  },
-  sourceTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
   sourceBody: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...typography.footnote,
+    flexGrow: 1,
+    textAlign: 'center',
   },
 });

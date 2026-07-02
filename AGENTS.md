@@ -85,3 +85,17 @@ Recommended pre-push checks:
 git status --short
 git ls-files | Select-String -Pattern '\.env|google-services\.json|GoogleService-Info\.plist|\.jks|\.keystore|sentry\.properties|local\.properties|\.apk|\.aab|android/app/release/'
 ```
+## Codex Project Memory
+
+For substantial GoFit work, use the Obsidian LLM Wiki as project memory before editing code. Obsidian is the human-facing browser; Codex should read the markdown files directly and does not need to open the Obsidian app unless the user explicitly asks.
+
+Start with:
+
+```text
+D:\Programs\Obsidian\Vaults\GoFit vault\wiki\syntheses\gofit-codex-quickstart.md
+```
+
+Then follow the linked wiki pages for the touched area, especially architecture, navigation, Firebase backend, testing, reminder reliability, speech food search, and sensitive-artifact guidance. The wiki is an orientation and memory layer; the live source code in `D:\GoFit\Project` remains the source of truth, so inspect the relevant source files before changing behavior.
+
+When you discover durable project knowledge during GoFit work, update the appropriate wiki page in `D:\Programs\Obsidian\Vaults\GoFit vault\wiki\`, then update `wiki\index.md` and append an entry to `wiki\log.md`. Do not copy secrets, Firebase mobile config contents, service account JSON, APKs, or generated release artifacts into the wiki.
+

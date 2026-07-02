@@ -47,6 +47,36 @@ describe('openFoodFacts', () => {
     });
   });
 
+  it('normalizes liquid nutrition from 100ml nutriments into a selectable item', () => {
+    expect(
+      normalizeOpenFoodFactsProduct({
+        code: 'drink-1',
+        product_name: 'Orange Juice',
+        categories_tags: ['en:beverages', 'en:fruit-juices'],
+        nutriments: {
+          'energy-kcal_100ml': 45,
+          proteins_100ml: 0.7,
+          fat_100ml: 0.1,
+          carbohydrates_100ml: 10.4,
+        },
+      }),
+    ).toEqual({
+      id: 'drink-1',
+      name: 'Orange Juice',
+      brand: null,
+      imageUrl: null,
+      nutritionPer100g: {
+        calories: 45,
+        proteinGrams: 0.7,
+        fatGrams: 0.1,
+        carbsGrams: 10.4,
+      },
+      servingUnit: 'ml',
+      isSelectable: true,
+      classification: 'food',
+    });
+  });
+
   it('prefers localized product names when the requested language is available', () => {
     expect(
       normalizeOpenFoodFactsProduct(

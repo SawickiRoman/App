@@ -132,9 +132,12 @@ describe('foodSpeechSearch', () => {
     (searchLocalFoods as jest.Mock).mockResolvedValue([]);
     (searchFoods as jest.Mock).mockResolvedValue([bigMacFood]);
 
-    const [resolved] = await resolveFoodSpeechItems(parseFoodSpeechTranscript('One big Mac', 'en').items, {
-      language: 'en',
-    });
+    const [resolved] = await resolveFoodSpeechItems(
+      parseFoodSpeechTranscript('One big Mac', 'en').items,
+      {
+        language: 'en',
+      },
+    );
 
     expect(searchFoods).toHaveBeenCalledWith('big Mac', 'en');
     expect(resolved.status).toBe('matched');
@@ -205,6 +208,41 @@ describe('foodSpeechSearch', () => {
     expect(searchCurated).toHaveBeenCalledWith('אורז', 'he');
     expect(searchFoods).toHaveBeenCalledTimes(1);
     expect(searchFoods).toHaveBeenCalledWith('אורז', 'he');
+  });
+
+  it('uses normalized ASR homophone queries across all speech search sources', async () => {
+    const flourFood: OpenFoodFactsFood = {
+      ...curatedFood,
+      id: 'gofit-flour',
+      name: 'Flour',
+    };
+    (searchCurated as jest.Mock).mockReturnValue([flourFood]);
+    (searchLocalFoods as jest.Mock).mockResolvedValue([]);
+    (searchFoods as jest.Mock).mockResolvedValue([]);
+
+    const [resolved] = await resolveFoodSpeechItems(
+      [
+        {
+          rawText: '100 g flower',
+          query: 'flower',
+          quantity: { kind: 'grams', grams: 100 },
+          brand: null,
+          warnings: [],
+        },
+      ],
+      { language: 'en' },
+    );
+
+    expect(searchLocalFoods).toHaveBeenCalledWith('flour', {
+      mealType: undefined,
+      hourOfDay: undefined,
+    });
+    expect(searchCurated).toHaveBeenCalledWith('flour', 'en');
+    expect(searchFoods).toHaveBeenCalledWith('flour', 'en');
+    expect(resolved.selectedMatch).toEqual({
+      food: flourFood,
+      source: 'curated_food',
+    });
   });
 
   it('falls back to English OpenFoodFacts search for Latin product queries in localized app languages', async () => {

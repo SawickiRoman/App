@@ -93,6 +93,8 @@ function toDocument(
   record: RawCuratedRecord,
   translation: RawCuratedTranslationRecord | undefined,
 ): CuratedFoodDocument {
+  const servingUnit = record.Category.trim().toLowerCase() === 'beverages' ? 'ml' : undefined;
+
   return {
     id: makeId(record),
     englishName: record.Product,
@@ -109,6 +111,7 @@ function toDocument(
       fatGrams: record['Fats (g)'],
       carbsGrams: record['Carbohydrates (g)'],
     },
+    ...(servingUnit ? { servingUnit } : {}),
     isSelectable: true,
     classification: 'food',
   };

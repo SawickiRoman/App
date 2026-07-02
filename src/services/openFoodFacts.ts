@@ -3,6 +3,7 @@ import {
   type FoodClassification,
   type NonFoodReason,
 } from './openFoodFactsClassifier';
+import type { FoodServingUnit } from '../utils/foodPortions';
 
 const OPEN_FOOD_FACTS_BASE_URL = 'https://world.openfoodfacts.org';
 const OPEN_FOOD_FACTS_SEARCH_BASE_URL = 'https://search.openfoodfacts.org';
@@ -15,11 +16,16 @@ type SupportedSearchLanguage = (typeof SUPPORTED_SEARCH_LANGUAGES)[number];
 
 interface OpenFoodFactsNutriments {
   ['energy-kcal_100g']?: number | string;
+  ['energy-kcal_100ml']?: number | string;
   ['energy-kcal']?: number | string;
   energy_kcal_100g?: number | string;
+  energy_kcal_100ml?: number | string;
   proteins_100g?: number | string;
+  proteins_100ml?: number | string;
   fat_100g?: number | string;
+  fat_100ml?: number | string;
   carbohydrates_100g?: number | string;
+  carbohydrates_100ml?: number | string;
 }
 
 export interface OpenFoodFactsProduct {
@@ -32,6 +38,7 @@ export interface OpenFoodFactsProduct {
   categories_tags?: string[];
   food_groups_tags?: string[];
   product_type?: string;
+  nutrition_data_per?: string;
   pnns_groups_1?: string;
   pnns_groups_2?: string;
   states_tags?: string[];
@@ -72,6 +79,7 @@ export interface OpenFoodFactsFood {
   brand: string | null;
   imageUrl: string | null;
   nutritionPer100g: FoodNutritionPer100g | null;
+  servingUnit?: FoodServingUnit;
   isSelectable: boolean;
   classification: FoodClassification;
   nonFoodReason?: NonFoodReason;
@@ -159,18 +167,67 @@ function toFiniteNumber(value: number | string | undefined): number | null {
   return null;
 }
 
-function normalizeNutrition(nutriments?: OpenFoodFactsNutriments): FoodNutritionPer100g | null {
+function hasLiquidNutrition(nutriments?: OpenFoodFactsNutriments): boolean {
+  if (!nutriments) {
+    return false;
+  }
+
+  return (
+    toFiniteNumber(nutriments['energy-kcal_100ml']) !== null ||
+    toFiniteNumber(nutriments.energy_kcal_100ml) !== null ||
+    toFiniteNumber(nutriments.proteins_100ml) !== null ||
+    toFiniteNumber(nutriments.fat_100ml) !== null ||
+    toFiniteNumber(nutriments.carbohydrates_100ml) !== null
+  );
+}
+
+function isLiquidProduct(product: OpenFoodFactsProduct): boolean {
+  if (product.nutrition_data_per?.trim().toLowerCase() === '100ml') {
+    return true;
+  }
+
+  if (hasLiquidNutrition(product.nutriments)) {
+    return true;
+  }
+
+  return (product.categories_tags ?? []).some((tag) => {
+    const normalized = tag.toLowerCase();
+    return normalized.includes('beverage') || normalized.includes('drink');
+  });
+}
+
+function normalizeNutrition(
+  nutriments: OpenFoodFactsNutriments | undefined,
+  servingUnit: FoodServingUnit,
+): FoodNutritionPer100g | null {
   if (!nutriments) {
     return null;
   }
 
   const calories =
+    (servingUnit === 'ml'
+      ? toFiniteNumber(nutriments['energy-kcal_100ml']) ??
+        toFiniteNumber(nutriments.energy_kcal_100ml)
+      : null) ??
     toFiniteNumber(nutriments['energy-kcal_100g']) ??
     toFiniteNumber(nutriments.energy_kcal_100g) ??
+    (servingUnit === 'g'
+      ? toFiniteNumber(nutriments['energy-kcal_100ml']) ??
+        toFiniteNumber(nutriments.energy_kcal_100ml)
+      : null) ??
     toFiniteNumber(nutriments['energy-kcal']);
-  const proteinGrams = toFiniteNumber(nutriments.proteins_100g);
-  const fatGrams = toFiniteNumber(nutriments.fat_100g);
-  const carbsGrams = toFiniteNumber(nutriments.carbohydrates_100g);
+  const proteinGrams =
+    (servingUnit === 'ml' ? toFiniteNumber(nutriments.proteins_100ml) : null) ??
+    toFiniteNumber(nutriments.proteins_100g) ??
+    (servingUnit === 'g' ? toFiniteNumber(nutriments.proteins_100ml) : null);
+  const fatGrams =
+    (servingUnit === 'ml' ? toFiniteNumber(nutriments.fat_100ml) : null) ??
+    toFiniteNumber(nutriments.fat_100g) ??
+    (servingUnit === 'g' ? toFiniteNumber(nutriments.fat_100ml) : null);
+  const carbsGrams =
+    (servingUnit === 'ml' ? toFiniteNumber(nutriments.carbohydrates_100ml) : null) ??
+    toFiniteNumber(nutriments.carbohydrates_100g) ??
+    (servingUnit === 'g' ? toFiniteNumber(nutriments.carbohydrates_100ml) : null);
 
   if (calories === null || proteinGrams === null || fatGrams === null || carbsGrams === null) {
     return null;
@@ -198,7 +255,8 @@ export function normalizeOpenFoodFactsProduct(
     return null;
   }
 
-  const nutritionPer100g = normalizeNutrition(product.nutriments);
+  const servingUnit: FoodServingUnit = isLiquidProduct(product) ? 'ml' : 'g';
+  const nutritionPer100g = normalizeNutrition(product.nutriments, servingUnit);
   const { classification, reason } = classifyProduct(product);
 
   return {
@@ -212,6 +270,7 @@ export function normalizeOpenFoodFactsProduct(
       product.image_url ??
       null,
     nutritionPer100g,
+    ...(servingUnit === 'ml' ? { servingUnit } : {}),
     isSelectable: nutritionPer100g !== null,
     classification,
     nonFoodReason: reason,

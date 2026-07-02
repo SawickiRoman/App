@@ -10,6 +10,13 @@ jest.mock('@react-navigation/native', () => ({
   useIsFocused: jest.fn(() => true),
 }));
 
+jest.mock('@expo/vector-icons', () => {
+  const Ionicons = () => null;
+  Ionicons.glyphMap = {};
+
+  return { Ionicons };
+});
+
 describe('AddMealModalScreen', () => {
   afterEach(() => {
     act(() => useProductWalkthroughStore.getState().reset());
@@ -122,5 +129,24 @@ describe('AddMealModalScreen', () => {
 
     expect(scrollTo).toHaveBeenCalledWith({ y: 300, animated: true });
     expect(useProductWalkthroughStore.getState().isPreparingStep).toBe(false);
+  });
+
+  it('uses the selected meal type when opening an add option', () => {
+    const navigation = {
+      navigate: jest.fn(),
+    };
+
+    const screen = render(
+      <ThemeProvider>
+        <AddMealModalScreen navigation={navigation as never} route={{} as never} />
+      </ThemeProvider>,
+    );
+
+    fireEvent.press(screen.getByText('Snack'));
+    fireEvent.press(screen.getByText('Premade Dish'));
+
+    expect(navigation.navigate).toHaveBeenCalledWith('PremadeList', {
+      mealType: 'snack',
+    });
   });
 });

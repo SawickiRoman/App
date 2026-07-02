@@ -175,6 +175,51 @@ describe('SpeechFoodSearchScreen', () => {
     expect(screen.getByLabelText('Add 1 item').props.accessibilityState.disabled).toBe(true);
   });
 
+  it('reviews cleaned multi-item voice transcripts', async () => {
+    (resolveFoodSpeechItems as jest.Mock).mockResolvedValue([]);
+
+    const { screen } = renderScreen();
+
+    await waitFor(() => expect(screen.getByText('Start speaking')).toBeTruthy());
+
+    fireEvent.changeText(
+      screen.getByLabelText('Speech transcript field'),
+      'Um buy apples bananas and milk',
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByText('Review transcript'));
+    });
+
+    await waitFor(() =>
+      expect(resolveFoodSpeechItems).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            rawText: 'apples',
+            query: 'apples',
+            quantity: { kind: 'unspecified' },
+            warnings: ['missing_quantity'],
+          }),
+          expect.objectContaining({
+            rawText: 'bananas',
+            query: 'bananas',
+            quantity: { kind: 'unspecified' },
+            warnings: ['missing_quantity'],
+          }),
+          expect.objectContaining({
+            rawText: 'milk',
+            query: 'milk',
+            quantity: { kind: 'unspecified' },
+            warnings: ['missing_quantity'],
+          }),
+        ],
+        expect.objectContaining({
+          language: 'en',
+          mealType: 'lunch',
+        }),
+      ),
+    );
+  });
+
   it('logs all matched speech items after review confirmation', async () => {
     (resolveFoodSpeechItems as jest.Mock).mockResolvedValue([
       {

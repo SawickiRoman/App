@@ -83,6 +83,55 @@ describe('dayMeals', () => {
     );
   });
 
+  it('adds a liquid meal with milliliter serving fields and scaled nutrition totals', async () => {
+    mockSetDoc.mockResolvedValueOnce(undefined);
+
+    const meal = await addMealToDay({
+      uid: 'uid-1',
+      dateKey: '2026-04-13',
+      mealType: 'snack',
+      productId: 'drink-1',
+      name: 'Orange Juice',
+      grams: 250,
+      servingAmount: 250,
+      servingUnit: 'ml',
+      nutritionPer100g: {
+        calories: 45,
+        proteinGrams: 0.7,
+        fatGrams: 0.1,
+        carbsGrams: 10.4,
+      },
+    });
+
+    expect(meal).toEqual(
+      expect.objectContaining({
+        productId: 'drink-1',
+        source: 'open_food_facts',
+        mealType: 'snack',
+        grams: 250,
+        servingAmount: 250,
+        servingUnit: 'ml',
+        calories: 113,
+        proteinGrams: 2,
+        fatGrams: 0,
+        carbsGrams: 26,
+      }),
+    );
+    expect(mockSetDoc).toHaveBeenCalledWith(
+      { path: 'users/uid-1/days/2026-04-13' },
+      expect.objectContaining({
+        meals: { __op: 'arrayUnion', value: meal },
+        totals: {
+          calories: { __op: 'increment', value: 113 },
+          proteinGrams: { __op: 'increment', value: 2 },
+          fatGrams: { __op: 'increment', value: 0 },
+          carbsGrams: { __op: 'increment', value: 26 },
+        },
+      }),
+      { merge: true },
+    );
+  });
+
   it('adds a premade dish meal into an empty day doc', async () => {
     mockSetDoc.mockResolvedValueOnce(undefined);
 

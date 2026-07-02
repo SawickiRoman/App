@@ -32,6 +32,34 @@ describe('foodSpeechParser', () => {
     );
   });
 
+  it('filters common speech disfluencies and command words before extracting food', () => {
+    expect(
+      parseFoodSpeechTranscript('Um can you please add 100 grams of chicken actually', 'en')
+        .items[0],
+    ).toEqual(
+      expect.objectContaining({
+        query: 'chicken',
+        quantity: { kind: 'grams', grams: 100 },
+        warnings: [],
+      }),
+    );
+  });
+
+  it('normalizes common food homophones from ASR transcripts', () => {
+    expect(parseFoodSpeechTranscript('100 g flower', 'en').items[0]).toEqual(
+      expect.objectContaining({
+        query: 'flour',
+        quantity: { kind: 'grams', grams: 100 },
+      }),
+    );
+    expect(parseFoodSpeechTranscript('50 g serial', 'en').items[0]).toEqual(
+      expect.objectContaining({
+        query: 'cereal',
+        quantity: { kind: 'grams', grams: 50 },
+      }),
+    );
+  });
+
   it('parses localized half-kilo phrases as 500 grams', () => {
     expect(parseFoodSpeechTranscript('half kilo rice', 'en').items[0]).toEqual(
       expect.objectContaining({
@@ -283,6 +311,41 @@ describe('foodSpeechParser', () => {
         query: 'עוף ואורז',
         quantity: { kind: 'unspecified' },
         warnings: ['missing_quantity'],
+      }),
+    ]);
+  });
+
+  it('splits clear unquantified spoken product lists while keeping default portions', () => {
+    expect(parseFoodSpeechTranscript('buy apples bananas and milk', 'en').items).toEqual([
+      expect.objectContaining({
+        query: 'apples',
+        quantity: { kind: 'unspecified' },
+        warnings: ['missing_quantity'],
+      }),
+      expect.objectContaining({
+        query: 'bananas',
+        quantity: { kind: 'unspecified' },
+        warnings: ['missing_quantity'],
+      }),
+      expect.objectContaining({
+        query: 'milk',
+        quantity: { kind: 'unspecified' },
+        warnings: ['missing_quantity'],
+      }),
+    ]);
+  });
+
+  it('maps common vague measures to reviewable gram estimates', () => {
+    expect(parseFoodSpeechTranscript('a handful of nuts and some butter', 'en').items).toEqual([
+      expect.objectContaining({
+        query: 'nuts',
+        quantity: { kind: 'grams', grams: 30 },
+        warnings: [],
+      }),
+      expect.objectContaining({
+        query: 'butter',
+        quantity: { kind: 'grams', grams: 14 },
+        warnings: [],
       }),
     ]);
   });

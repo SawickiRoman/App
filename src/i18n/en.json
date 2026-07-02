@@ -282,6 +282,7 @@
     "searchPromptBody": "Search by product or ingredient name to pull nutrition data into today's log.",
     "searchEmptyBody": "Try a broader term or a different spelling.",
     "searchResultMeta": "{{calories}} kcal · P {{protein}}g · C {{carbs}}g per 100 g",
+    "searchResultMetaWithUnit": "{{calories}} kcal · P {{protein}}g · C {{carbs}}g per 100 {{unit}}",
     "searchReady": "Search by product name and log a serving to today's meals.",
     "barcodeReady": "Scan a package barcode and jump straight into the meal detail view.",
     "premadeReady": "Use a saved dish or build a reusable meal from ingredients.",
@@ -337,6 +338,7 @@
     "speechAddItems_other": "Add {{count}} items",
     "session8Pending": "This source lands in Session 8.",
     "portion": "Portion (g)",
+    "portionWithUnit": "Portion ({{unit}})",
     "livePreview": "Live macro preview",
     "previewCalories": "Calories: {{calories}} kcal",
     "previewProtein": "Protein: {{protein}} g",
@@ -569,6 +571,7 @@
     "ft": "ft",
     "in": "in",
     "ml": "ml",
+    "oz": "oz",
     "kcal": "kcal",
     "g": "g"
   }

@@ -1,5 +1,6 @@
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 export type GoalDirection = 'lose' | 'maintain' | 'gain';
+export type MealServingUnit = 'g' | 'ml' | 'oz';
 
 export interface UserGoalTargets {
   calories: number;
@@ -26,6 +27,8 @@ export interface UserMealEntry {
   fatGrams: number;
   carbsGrams: number;
   grams: number;
+  servingAmount?: number;
+  servingUnit?: MealServingUnit;
   createdAt: string;
   source: 'open_food_facts' | 'curated_food' | 'local_food' | 'premade';
   productId?: string | null;
