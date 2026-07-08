@@ -12,6 +12,7 @@ import { PremadeManageScreen } from '../screens/more/PremadeManageScreen';
 import { PremadeEditorScreen } from '../screens/meal/PremadeEditorScreen';
 import { TermsScreen } from '../screens/more/TermsScreen';
 import { FeedbackScreen } from '../screens/more/FeedbackScreen';
+import { SubscriptionScreen } from '../screens/more/SubscriptionScreen';
 import { ConnectionsListScreen } from '../screens/connections/ConnectionsListScreen';
 import { smoothStackTransitionOptions } from './transitions';
 
@@ -30,6 +31,7 @@ export type MoreStackParamList = {
   Terms: undefined;
   Feedback: undefined;
   Connections: undefined;
+  Subscription: undefined;
 };
 
 const Stack = createNativeStackNavigator<MoreStackParamList>();
@@ -102,6 +104,11 @@ export function MoreStack() {
         name="Connections"
         component={ConnectionsListScreen}
         options={{ title: t('connections.title'), headerTitle: '' }}
+      />
+      <Stack.Screen
+        name="Subscription"
+        component={SubscriptionScreen}
+        options={{ title: t('subscription.title'), headerTitle: '' }}
       />
       <Stack.Screen
         name="Feedback"

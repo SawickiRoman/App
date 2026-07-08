@@ -226,6 +226,15 @@ describe('MoreScreen', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('Connections');
   });
 
+  it('opens subscription management from the More list', async () => {
+    const { navigation, screen } = renderScreen();
+    await settleAsyncState();
+
+    fireEvent.press(screen.getByText('Subscription'));
+
+    expect(navigation.navigate).toHaveBeenCalledWith('Subscription');
+  });
+
   it('shows App Guide before Terms and replays the walkthrough when pressed', async () => {
     await act(async () => {
       await useProductWalkthroughStore.getState().loadForUser('user-1');

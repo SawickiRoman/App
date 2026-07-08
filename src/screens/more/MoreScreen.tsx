@@ -385,6 +385,11 @@ export function MoreScreen({ navigation }: Props) {
               onPress={() => navigation.navigate('Connections')}
             />
             <MoreRow
+              title={t('subscription.title')}
+              body={t('subscription.moreSummary')}
+              onPress={() => navigation.navigate('Subscription')}
+            />
+            <MoreRow
               title={t('more.appGuide')}
               body={t('more.appGuideSummary')}
               onPress={replayWalkthrough}
