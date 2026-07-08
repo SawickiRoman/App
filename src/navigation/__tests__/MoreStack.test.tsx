@@ -1,6 +1,7 @@
 import React from 'react';
 import { render } from '@testing-library/react-native';
 import { MoreStack } from '../MoreStack';
+import { SubscriptionScreen } from '../../screens/more/SubscriptionScreen';
 
 interface CapturedScreen {
   name: string;
@@ -91,6 +92,11 @@ describe('MoreStack', () => {
   it('registers the Subscription route in the More stack', () => {
     render(<MoreStack />);
 
-    expect(capturedScreens.map((screen) => screen.name)).toContain('Subscription');
+    const subscriptionRoute = capturedScreens.find((screen) => screen.name === 'Subscription');
+
+    expect(subscriptionRoute).toMatchObject({
+      component: SubscriptionScreen,
+      options: { title: 'subscription.title', headerTitle: '' },
+    });
   });
 });

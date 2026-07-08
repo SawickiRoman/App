@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from '../../i18n';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
@@ -59,14 +59,42 @@ export function SubscriptionScreen() {
   const [isRestoring, setIsRestoring] = React.useState(false);
   const [actionState, setActionState] = React.useState<ActionState>(null);
   const language = i18n.resolvedLanguage ?? i18n.language;
+  const isBillingBusy = activeProductId !== null || isRestoring;
+  const isMountedRef = React.useRef(false);
+  const billingBusyRef = React.useRef(false);
+  const productRequestIdRef = React.useRef(0);
+  const purchaseRequestIdRef = React.useRef(0);
+  const restoreRequestIdRef = React.useRef(0);
+
+  React.useEffect(() => {
+    isMountedRef.current = true;
+
+    return () => {
+      isMountedRef.current = false;
+      billingBusyRef.current = false;
+      productRequestIdRef.current += 1;
+      purchaseRequestIdRef.current += 1;
+      restoreRequestIdRef.current += 1;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    billingBusyRef.current = isBillingBusy;
+  }, [isBillingBusy]);
 
   const loadProducts = React.useCallback(async () => {
+    const requestId = productRequestIdRef.current + 1;
+    productRequestIdRef.current = requestId;
     setIsLoadingProducts(true);
     setLoadError(null);
     setBillingUnavailable(false);
 
     try {
       const result = await fetchSubscriptionProducts();
+      if (!isCurrentRequest(isMountedRef, productRequestIdRef, requestId)) {
+        return;
+      }
+
       if (!result.available) {
         setProducts([]);
         setBillingUnavailable(true);
@@ -75,10 +103,16 @@ export function SubscriptionScreen() {
 
       setProducts(orderProducts(result.products as OfferProduct[]));
     } catch {
+      if (!isCurrentRequest(isMountedRef, productRequestIdRef, requestId)) {
+        return;
+      }
+
       setProducts([]);
       setLoadError(t('subscription.loadError'));
     } finally {
-      setIsLoadingProducts(false);
+      if (isCurrentRequest(isMountedRef, productRequestIdRef, requestId)) {
+        setIsLoadingProducts(false);
+      }
     }
   }, [t]);
 
@@ -87,36 +121,64 @@ export function SubscriptionScreen() {
   }, [loadProducts]);
 
   React.useEffect(() => {
+    let isActive = true;
     const listener = listenForSubscriptionPurchases({
       onVerified: (nextEntitlement) => {
+        if (!isActive || !isMountedRef.current) {
+          return;
+        }
+
         setEntitlement(nextEntitlement);
         setActionState({ tone: 'success', message: t('subscription.verified') });
         setActiveProductId(null);
+        billingBusyRef.current = false;
       },
       onPending: () => {
+        if (!isActive || !isMountedRef.current) {
+          return;
+        }
+
         setActionState({ tone: 'neutral', message: t('subscription.purchasePending') });
         setActiveProductId(null);
+        billingBusyRef.current = false;
       },
       onError: () => {
+        if (!isActive || !isMountedRef.current) {
+          return;
+        }
+
         setActionState({ tone: 'error', message: t('subscription.verificationFailed') });
         setActiveProductId(null);
+        billingBusyRef.current = false;
       },
     });
 
     if (!listener.available) {
       setBillingUnavailable(true);
-      return undefined;
+      return () => {
+        isActive = false;
+      };
     }
 
-    return listener.remove;
+    return () => {
+      isActive = false;
+      listener.remove();
+    };
   }, [setEntitlement, t]);
 
-  const handlePurchase = async (productId: SubscriptionProductId, product: OfferProduct | null) => {
+  const handlePurchase = async (productId: SubscriptionProductId, product: OfferProduct) => {
+    if (billingBusyRef.current) {
+      return;
+    }
+
     if (!user?.uid) {
       setActionState({ tone: 'error', message: t('subscription.signInRequired') });
       return;
     }
 
+    const requestId = purchaseRequestIdRef.current + 1;
+    purchaseRequestIdRef.current = requestId;
+    billingBusyRef.current = true;
     setActiveProductId(productId);
     setActionState(null);
     setBillingUnavailable(false);
@@ -128,26 +190,46 @@ export function SubscriptionScreen() {
         product,
       });
 
+      if (!isCurrentRequest(isMountedRef, purchaseRequestIdRef, requestId)) {
+        return;
+      }
+
       if (!result.available) {
         setBillingUnavailable(true);
         setActiveProductId(null);
+        billingBusyRef.current = false;
         return;
       }
 
       setActionState({ tone: 'neutral', message: t('subscription.waitingForConfirmation') });
     } catch {
+      if (!isCurrentRequest(isMountedRef, purchaseRequestIdRef, requestId)) {
+        return;
+      }
+
       setActionState({ tone: 'error', message: t('subscription.purchaseFailed') });
       setActiveProductId(null);
+      billingBusyRef.current = false;
     }
   };
 
   const handleRestore = async () => {
+    if (billingBusyRef.current) {
+      return;
+    }
+
+    const requestId = restoreRequestIdRef.current + 1;
+    restoreRequestIdRef.current = requestId;
+    billingBusyRef.current = true;
     setIsRestoring(true);
     setActionState(null);
     setBillingUnavailable(false);
 
     try {
       const result = await restoreSubscriptions();
+      if (!isCurrentRequest(isMountedRef, restoreRequestIdRef, requestId)) {
+        return;
+      }
 
       if (!result.available) {
         setBillingUnavailable(true);
@@ -174,9 +256,16 @@ export function SubscriptionScreen() {
 
       setActionState({ tone: 'neutral', message: t('subscription.restoreNone') });
     } catch {
+      if (!isCurrentRequest(isMountedRef, restoreRequestIdRef, requestId)) {
+        return;
+      }
+
       setActionState({ tone: 'error', message: t('subscription.restoreFailed') });
     } finally {
-      setIsRestoring(false);
+      if (isCurrentRequest(isMountedRef, restoreRequestIdRef, requestId)) {
+        setIsRestoring(false);
+        billingBusyRef.current = false;
+      }
     }
   };
 
@@ -276,12 +365,19 @@ export function SubscriptionScreen() {
             <View style={styles.offers}>
               {SUBSCRIPTION_PRODUCT_IDS.map((productId) => {
                 const product = products.find((candidate) => candidate.id === productId) ?? null;
+                const price = displayPrice(product);
+                const isOfferAvailable = Boolean(product && price);
                 return (
                   <OfferRow
                     key={productId}
+                    disabled={!isOfferAvailable || isBillingBusy}
                     isLoading={activeProductId === productId}
-                    onPress={() => void handlePurchase(productId, product)}
-                    price={displayPrice(product)}
+                    onPress={
+                      isOfferAvailable && product
+                        ? () => void handlePurchase(productId, product)
+                        : undefined
+                    }
+                    price={price}
                     productId={productId}
                   />
                 );
@@ -306,7 +402,7 @@ export function SubscriptionScreen() {
           </View>
           <PrimaryButton
             accessibilityLabel={t('subscription.restore')}
-            disabled={isLoadingProducts}
+            disabled={isLoadingProducts || isBillingBusy}
             isLoading={isRestoring}
             label={t('subscription.restore')}
             onPress={() => void handleRestore()}
@@ -338,14 +434,16 @@ export function SubscriptionScreen() {
 }
 
 function OfferRow({
+  disabled,
   isLoading,
   onPress,
   price,
   productId,
 }: {
+  disabled: boolean;
   isLoading: boolean;
-  onPress: () => void;
-  price: string;
+  onPress?: () => void;
+  price: string | null;
   productId: SubscriptionProductId;
 }) {
   const { colors } = useTheme();
@@ -354,19 +452,16 @@ function OfferRow({
     productId === 'premium_monthly' ? t('subscription.monthly') : t('subscription.yearly');
   const body =
     productId === 'premium_monthly' ? t('subscription.monthlyBody') : t('subscription.yearlyBody');
+  const isUnavailable = !price;
 
   return (
-    <Pressable
-      accessibilityLabel={t('subscription.buyOfferAccessibility', { title })}
-      accessibilityRole="button"
-      disabled={isLoading}
-      onPress={onPress}
-      style={({ pressed }) => [
+    <View
+      style={[
         styles.offerRow,
         {
           backgroundColor: colors.surface,
           borderColor: colors.border,
-          opacity: isLoading ? 0.7 : pressed ? 0.82 : 1,
+          opacity: disabled && !isLoading ? 0.72 : 1,
         },
       ]}
     >
@@ -378,19 +473,27 @@ function OfferRow({
         <Text
           adjustsFontSizeToFit
           numberOfLines={1}
-          style={[styles.price, { color: colors.textPrimary }]}
+          style={[
+            styles.price,
+            { color: isUnavailable ? colors.textSecondary : colors.textPrimary },
+          ]}
         >
-          {price}
+          {price ?? t('subscription.offerUnavailable')}
         </Text>
         <PrimaryButton
-          accessibilityLabel={t('subscription.buyButtonAccessibility', { title })}
+          accessibilityLabel={
+            isUnavailable
+              ? t('subscription.offerUnavailableAccessibility', { title })
+              : t('subscription.buyButtonAccessibility', { title })
+          }
+          disabled={disabled}
           isLoading={isLoading}
-          label={t('subscription.buy')}
-          onPress={onPress}
+          label={isUnavailable ? t('subscription.offerUnavailable') : t('subscription.buy')}
+          onPress={onPress ?? (() => undefined)}
           style={styles.buyButton}
         />
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -441,9 +544,17 @@ function orderProducts(products: OfferProduct[]): OfferProduct[] {
   );
 }
 
-function displayPrice(product: OfferProduct | null): string {
+function displayPrice(product: OfferProduct | null): string | null {
   const offerPrice = product?.subscriptionOffers?.find((offer) => offer.displayPrice)?.displayPrice;
-  return offerPrice ?? product?.displayPrice ?? '--';
+  return offerPrice ?? product?.displayPrice ?? null;
+}
+
+function isCurrentRequest(
+  mountedRef: React.RefObject<boolean>,
+  requestIdRef: React.RefObject<number>,
+  requestId: number,
+): boolean {
+  return mountedRef.current && requestIdRef.current === requestId;
 }
 
 function formatExpiry(

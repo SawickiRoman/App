@@ -76,6 +76,17 @@ const yearlyProduct = {
   subscriptionOffers: [{ offerTokenAndroid: 'yearly-token', displayPrice: '$39.99' }],
 };
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+
+  return { promise, reject, resolve };
+}
+
 function renderScreen(entitlement: SubscriptionEntitlement | null = freeEntitlement) {
   act(() => {
     useAuthStore.setState({
@@ -159,7 +170,7 @@ describe('SubscriptionScreen', () => {
 
     const screen = renderScreen();
 
-    expect(screen.getByText('Loading subscription options...')).toBeTruthy();
+    expect(screen.getByText('Loading subscription options…')).toBeTruthy();
   });
 
   it('shows billing unavailable when Google Play billing is not available', async () => {
@@ -199,7 +210,7 @@ describe('SubscriptionScreen', () => {
     const screen = await renderLoadedScreen();
 
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Buy Monthly subscription'));
+      fireEvent.press(screen.getByLabelText('Buy Monthly plan'));
     });
 
     expect(mockStartSubscriptionPurchase).toHaveBeenCalledWith({
@@ -238,10 +249,96 @@ describe('SubscriptionScreen', () => {
     const screen = await renderLoadedScreen();
 
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Buy Yearly subscription'));
+      fireEvent.press(screen.getByLabelText('Buy Yearly plan'));
     });
 
     expect(screen.getByText('Purchase failed. Please try again.')).toBeTruthy();
+  });
+
+  it('uses one explicit purchase button per offer row', async () => {
+    const screen = await renderLoadedScreen();
+
+    expect(screen.queryByLabelText('Buy Monthly subscription')).toBeNull();
+    expect(screen.queryByLabelText('Buy Yearly subscription')).toBeNull();
+    expect(screen.getByLabelText('Buy Monthly plan')).toBeTruthy();
+    expect(screen.getByLabelText('Buy Yearly plan')).toBeTruthy();
+  });
+
+  it('disables unavailable offers instead of purchasing without product details', async () => {
+    mockFetchSubscriptionProducts.mockResolvedValue({
+      available: true,
+      products: [monthlyProduct],
+    });
+    const screen = renderScreen();
+
+    await waitFor(() => expect(screen.getByText('$4.99')).toBeTruthy());
+
+    expect(screen.queryByText('--')).toBeNull();
+    expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(1);
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Yearly subscription unavailable'));
+    });
+
+    expect(mockStartSubscriptionPurchase).not.toHaveBeenCalled();
+  });
+
+  it('blocks purchase and restore actions while another billing action is busy', async () => {
+    const purchase = createDeferred<{ available: true }>();
+    mockStartSubscriptionPurchase.mockReturnValueOnce(purchase.promise);
+    const screen = await renderLoadedScreen();
+
+    fireEvent.press(screen.getByLabelText('Buy Monthly plan'));
+    fireEvent.press(screen.getByLabelText('Buy Yearly plan'));
+    fireEvent.press(screen.getByText('Restore purchases'));
+
+    expect(mockStartSubscriptionPurchase).toHaveBeenCalledTimes(1);
+    expect(mockStartSubscriptionPurchase).toHaveBeenCalledWith({
+      uid: 'user-1',
+      productId: 'premium_monthly',
+      product: monthlyProduct,
+    });
+    expect(mockRestoreSubscriptions).not.toHaveBeenCalled();
+
+    await act(async () => {
+      purchase.resolve({ available: true });
+      await purchase.promise;
+    });
+  });
+
+  it('ignores listener callbacks after the screen unmounts', async () => {
+    const screen = await renderLoadedScreen();
+    screen.unmount();
+
+    await act(async () => {
+      mockListenForSubscriptionPurchases.mock.calls[0][0].onVerified(premiumEntitlement);
+    });
+
+    expect(useAuthStore.getState().entitlement).toEqual(freeEntitlement);
+  });
+
+  it('ignores restore results after the screen unmounts', async () => {
+    const restore = createDeferred<{
+      available: true;
+      entitlement: SubscriptionEntitlement;
+      restoredCount: number;
+    }>();
+    mockRestoreSubscriptions.mockReturnValueOnce(restore.promise);
+    const screen = await renderLoadedScreen();
+
+    fireEvent.press(screen.getByText('Restore purchases'));
+    screen.unmount();
+
+    await act(async () => {
+      restore.resolve({
+        available: true,
+        entitlement: premiumEntitlement,
+        restoredCount: 1,
+      });
+      await restore.promise;
+    });
+
+    expect(useAuthStore.getState().entitlement).toEqual(freeEntitlement);
   });
 
   it('restores purchases and updates entitlement when a subscription is found', async () => {
