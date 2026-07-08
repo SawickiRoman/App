@@ -475,6 +475,20 @@ function createSubscriptionEntitlementFunctions({ admin, db, HttpsError, region 
     });
   }
 
+  async function getStoredSubscriptionUidByTokenHash(purchaseTokenHash) {
+    if (!purchaseTokenHash) {
+      return null;
+    }
+
+    const snapshot = await db
+      .collection(GOOGLE_PLAY_SUBSCRIPTIONS_COLLECTION)
+      .doc(purchaseTokenHash)
+      .get();
+    const uid = snapshot.exists ? snapshot.data()?.uid : null;
+
+    return typeof uid === 'string' && uid ? uid : null;
+  }
+
   const verifyGooglePlaySubscription = onCall(
     { region, enforceAppCheck: true },
     async (request) => {
@@ -571,19 +585,30 @@ function createSubscriptionEntitlementFunctions({ admin, db, HttpsError, region 
       }
 
       const purchaseTokenHash = hashValue(purchaseToken);
-      const existingSnapshot = await db
-        .collection(GOOGLE_PLAY_SUBSCRIPTIONS_COLLECTION)
-        .doc(purchaseTokenHash)
-        .get();
-      const existingUid = existingSnapshot.exists ? existingSnapshot.data()?.uid : null;
-      const purchase = await verifyGooglePlayPurchase({
+      const existingUid = await getStoredSubscriptionUidByTokenHash(purchaseTokenHash);
+      let ownerUid = existingUid;
+      let purchase = await verifyGooglePlayPurchase({
         packageName,
         productId,
         purchaseToken,
-        uid: existingUid || null,
+        uid: ownerUid,
       });
+
+      if (!ownerUid && purchase.linkedPurchaseTokenHash) {
+        ownerUid = await getStoredSubscriptionUidByTokenHash(purchase.linkedPurchaseTokenHash);
+
+        if (ownerUid) {
+          purchase = await verifyGooglePlayPurchase({
+            packageName,
+            productId,
+            purchaseToken,
+            uid: ownerUid,
+          });
+        }
+      }
+
       const { uid } = await upsertGooglePlaySubscription({
-        uid: existingUid || null,
+        uid: ownerUid,
         packageName,
         purchaseToken,
         purchase,

@@ -659,6 +659,72 @@ test('handleGooglePlayRtdn ignores malformed base64 JSON without retrying or cal
   }
 });
 
+test('handleGooglePlayRtdn links a new token to the owner of its previous linked token', async () => {
+  const firestoreMock = createFirestoreMock();
+  const previousToken = 'valid_previous_token_1234567890';
+  const newToken = 'valid_replacement_token_1234567890';
+
+  await firestoreMock.db
+    .collection('googlePlaySubscriptions')
+    .doc(tokenHash(previousToken))
+    .set({
+      uid: 'user-1',
+      source: 'google_play',
+      packageName: 'com.gofit.app',
+      productId: 'premium_monthly',
+      purchaseToken: previousToken,
+      purchaseTokenHash: tokenHash(previousToken),
+      subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED',
+      expiresAtMillis: 0,
+      isEntitling: false,
+    });
+
+  const loaded = loadFunctions({
+    firestoreMock,
+    googleResponses: () =>
+      activeGooglePurchase({
+        linkedPurchaseToken: previousToken,
+        externalAccountIdentifiers: {
+          obfuscatedExternalAccountId: accountIdForUid('user-1'),
+        },
+      }),
+  });
+
+  try {
+    const result = await loaded.functions.handleGooglePlayRtdn.handler({
+      data: {
+        message: {
+          json: {
+            packageName: 'com.gofit.app',
+            subscriptionNotification: {
+              subscriptionId: 'premium_monthly',
+              purchaseToken: newToken,
+            },
+          },
+        },
+      },
+    });
+
+    assert.deepEqual(result, { ok: true });
+    assert.equal(loaded.requests.length, 2);
+
+    const newSubscription = firestoreMock.store.get(
+      `googlePlaySubscriptions/${tokenHash(newToken)}`,
+    );
+    assert.equal(newSubscription.uid, 'user-1');
+    assert.equal(newSubscription.purchaseTokenHash, tokenHash(newToken));
+    assert.equal(newSubscription.linkedPurchaseTokenHash, tokenHash(previousToken));
+    assert.equal(newSubscription.boundAccountId, accountIdForUid('user-1'));
+
+    const entitlement = firestoreMock.store.get('userEntitlements/user-1');
+    assert.equal(entitlement.status, 'premium');
+    assert.equal(entitlement.source, 'google_play');
+    assert.equal(entitlement.purchaseTokenHash, tokenHash(newToken));
+  } finally {
+    loaded.restore();
+  }
+});
+
 test('scheduledSubscriptionRecheck processes more than the old 500 document cap', async () => {
   const firestoreMock = createFirestoreMock();
 
