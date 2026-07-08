@@ -20,6 +20,7 @@ import { getSettingsWithCache } from '../services/settings';
 import { recordSessionHeartbeat } from '../services/sessionSecurity';
 import { sweepExpiredDayCaches } from '../services/offlineCache';
 import { isWeightReminderNotificationRequest } from '../services/weightReminders';
+import { syncUserEntitlement } from '../services/subscriptions';
 import {
   WeightPromptModalScreen,
   type WeightPromptModalParams,
@@ -66,6 +67,7 @@ export function RootNavigator() {
     setProfile,
     setCurrentProfile,
     setSettings,
+    setEntitlement,
     setHydrating,
   } = useAuthStore();
 
@@ -83,16 +85,18 @@ export function RootNavigator() {
         setProfile(null);
         setCurrentProfile(null);
         setSettings(null);
+        setEntitlement(null);
         setHydrating(false);
         return;
       }
 
       try {
         const resolvedUser = await resolveSessionUserForAccess(nextUser);
-        const [nextProfile, currentProfile, settings] = await Promise.all([
+        const [nextProfile, currentProfile, settings, entitlement] = await Promise.all([
           getUserProfileWithCache(resolvedUser.uid),
           getCurrentProfileWithCache(resolvedUser.uid),
           getSettingsWithCache(resolvedUser.uid),
+          syncUserEntitlement().catch(() => null),
         ]);
         void recordSessionHeartbeat().catch(() => undefined);
 
@@ -101,6 +105,7 @@ export function RootNavigator() {
           setProfile(nextProfile);
           setCurrentProfile(currentProfile);
           setSettings(settings);
+          setEntitlement(entitlement);
         }
       } finally {
         if (currentRequest === requestId) {
@@ -110,7 +115,7 @@ export function RootNavigator() {
     });
 
     return unsubscribe;
-  }, [setCurrentProfile, setHydrating, setProfile, setSettings, setUser]);
+  }, [setCurrentProfile, setEntitlement, setHydrating, setProfile, setSettings, setUser]);
 
   const openWeightPromptFromNotification = React.useCallback(() => {
     if (!user || !profile?.onboardingComplete || !rootNavigationRef.isReady()) {
