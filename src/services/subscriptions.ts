@@ -62,6 +62,7 @@ export type SubscriptionRestoreResult =
   | (SubscriptionServiceAvailable & {
       entitlement: SubscriptionEntitlement;
       restoredCount: number;
+      pendingCount?: number;
     })
   | SubscriptionServiceUnavailable;
 
@@ -91,10 +92,13 @@ export interface StartSubscriptionPurchaseInput {
 
 export interface ListenForSubscriptionPurchasesInput {
   onVerified?: (entitlement: SubscriptionEntitlement) => void;
+  onPending?: (purchase: Purchase) => void;
   onError?: (error: unknown) => void;
 }
 
-let connectionInitialized = false;
+let connectionPromise: Promise<void> | null = null;
+const inFlightPurchaseTokens = new Set<string>();
+const processedPurchaseTokens = new Set<string>();
 
 function isAndroid(): boolean {
   return Platform.OS === 'android';
@@ -142,44 +146,85 @@ function getAndroidSubscriptionOffers(
   productId: SubscriptionProductId,
   product?: SubscriptionProductForPurchase | null,
 ): SubscriptionOfferInput[] {
-  const offerTokens = [
-    ...(product?.subscriptionOffers ?? [])
-      .map((offer) => offer.offerTokenAndroid)
-      .filter((token): token is string => typeof token === 'string' && token.length > 0),
-    ...(product?.subscriptionOfferDetailsAndroid ?? [])
-      .map((offer) => offer.offerToken)
-      .filter((token): token is string => typeof token === 'string' && token.length > 0),
-  ];
+  if (!product) {
+    return [];
+  }
 
-  return Array.from(new Set(offerTokens)).map((offerToken) => ({
-    sku: productId,
-    offerToken,
-  }));
+  if (product.id !== productId) {
+    throw new Error('Subscription product details do not match the selected product.');
+  }
+
+  const standardOfferToken = (product.subscriptionOffers ?? [])
+    .map((offer) => offer.offerTokenAndroid)
+    .find((token): token is string => typeof token === 'string' && token.length > 0);
+  const legacyOfferToken = (product.subscriptionOfferDetailsAndroid ?? [])
+    .map((offer) => offer.offerToken)
+    .find((token): token is string => typeof token === 'string' && token.length > 0);
+  const offerToken = standardOfferToken ?? legacyOfferToken;
+
+  return offerToken
+    ? [
+        {
+          sku: productId,
+          offerToken,
+        },
+      ]
+    : [];
+}
+
+function isPurchased(purchase: Purchase): boolean {
+  return purchase.purchaseState === 'purchased';
+}
+
+function claimPurchaseToken(purchaseToken: string): boolean {
+  if (processedPurchaseTokens.has(purchaseToken) || inFlightPurchaseTokens.has(purchaseToken)) {
+    return false;
+  }
+
+  inFlightPurchaseTokens.add(purchaseToken);
+  return true;
+}
+
+function pendingCountProperty(pendingCount: number): { pendingCount?: number } {
+  return pendingCount > 0 ? { pendingCount } : {};
 }
 
 async function ensureConnection(): Promise<void> {
-  if (connectionInitialized) {
-    return;
+  if (!connectionPromise) {
+    connectionPromise = initConnection()
+      .then(() => undefined)
+      .catch((error) => {
+        connectionPromise = null;
+        throw error;
+      });
   }
 
-  await initConnection();
-  connectionInitialized = true;
+  await connectionPromise;
 }
 
 async function verifyGooglePlaySubscriptionPurchase(
   purchase: Purchase,
-): Promise<SubscriptionEntitlement> {
+): Promise<SubscriptionEntitlement | null> {
   const productId = productIdFrom(purchase);
   const purchaseToken = purchaseTokenFrom(purchase);
-  const response = await getVerifyGooglePlaySubscriptionCallable()({
-    packageName: ANDROID_PACKAGE_NAME,
-    productId,
-    purchaseToken,
-  });
+  if (!claimPurchaseToken(purchaseToken)) {
+    return null;
+  }
 
-  await finishTransaction({ purchase, isConsumable: false });
+  try {
+    const response = await getVerifyGooglePlaySubscriptionCallable()({
+      packageName: ANDROID_PACKAGE_NAME,
+      productId,
+      purchaseToken,
+    });
 
-  return response.data;
+    await finishTransaction({ purchase, isConsumable: false });
+    processedPurchaseTokens.add(purchaseToken);
+
+    return response.data;
+  } finally {
+    inFlightPurchaseTokens.delete(purchaseToken);
+  }
 }
 
 export async function initializeSubscriptionService(): Promise<SubscriptionInitResult> {
@@ -240,6 +285,7 @@ export async function startSubscriptionPurchase({
 
 export function listenForSubscriptionPurchases({
   onVerified,
+  onPending,
   onError,
 }: ListenForSubscriptionPurchasesInput = {}): SubscriptionListenerResult {
   if (!isAndroid()) {
@@ -248,8 +294,15 @@ export function listenForSubscriptionPurchases({
 
   const purchaseUpdatedSubscription = purchaseUpdatedListener(async (purchase: Purchase) => {
     try {
+      if (!isPurchased(purchase)) {
+        onPending?.(purchase);
+        return;
+      }
+
       const entitlement = await verifyGooglePlaySubscriptionPurchase(purchase);
-      onVerified?.(entitlement);
+      if (entitlement) {
+        onVerified?.(entitlement);
+      }
     } catch (error) {
       onError?.(error);
     }
@@ -282,18 +335,26 @@ export async function restoreSubscriptions(): Promise<SubscriptionRestoreResult>
   const subscriptionPurchases = purchases.filter((purchase) =>
     isSubscriptionProductId(purchase.productId),
   );
+  const purchasedSubscriptions = subscriptionPurchases.filter(isPurchased);
+  const pendingCount = subscriptionPurchases.length - purchasedSubscriptions.length;
 
-  if (!subscriptionPurchases.length) {
+  if (!purchasedSubscriptions.length) {
     return {
       available: true,
       entitlement: await syncUserEntitlement(),
       restoredCount: 0,
+      ...pendingCountProperty(pendingCount),
     };
   }
 
   let entitlement: SubscriptionEntitlement | null = null;
-  for (const purchase of subscriptionPurchases) {
-    entitlement = await verifyGooglePlaySubscriptionPurchase(purchase);
+  let restoredCount = 0;
+  for (const purchase of purchasedSubscriptions) {
+    const verifiedEntitlement = await verifyGooglePlaySubscriptionPurchase(purchase);
+    if (verifiedEntitlement) {
+      entitlement = verifiedEntitlement;
+      restoredCount += 1;
+    }
   }
 
   if (!entitlement) {
@@ -303,6 +364,7 @@ export async function restoreSubscriptions(): Promise<SubscriptionRestoreResult>
   return {
     available: true,
     entitlement,
-    restoredCount: subscriptionPurchases.length,
+    restoredCount,
+    ...pendingCountProperty(pendingCount),
   };
 }

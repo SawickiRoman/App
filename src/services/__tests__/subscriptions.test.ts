@@ -83,6 +83,40 @@ describe('subscriptions service', () => {
     });
   });
 
+  it('shares one init connection across simultaneous callers', async () => {
+    let resolveInit: ((value: boolean) => void) | undefined;
+    mockInitConnection.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveInit = resolve;
+      }),
+    );
+
+    const { initializeSubscriptionService, fetchSubscriptionProducts } = loadService();
+    const init = initializeSubscriptionService();
+    const fetch = fetchSubscriptionProducts();
+
+    expect(mockInitConnection).toHaveBeenCalledTimes(1);
+    resolveInit?.(true);
+
+    await expect(Promise.all([init, fetch])).resolves.toEqual([
+      { available: true },
+      { available: true, products: [] },
+    ]);
+    expect(mockInitConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears failed init attempts so a later caller can retry', async () => {
+    mockInitConnection
+      .mockRejectedValueOnce(new Error('billing unavailable'))
+      .mockResolvedValueOnce(true);
+
+    const { initializeSubscriptionService } = loadService();
+
+    await expect(initializeSubscriptionService()).rejects.toThrow('billing unavailable');
+    await expect(initializeSubscriptionService()).resolves.toEqual({ available: true });
+    expect(mockInitConnection).toHaveBeenCalledTimes(2);
+  });
+
   it('does not call native IAP methods on non-Android platforms', async () => {
     mockPlatform.OS = 'ios';
     const { initializeSubscriptionService, fetchSubscriptionProducts, startSubscriptionPurchase } =
@@ -107,6 +141,24 @@ describe('subscriptions service', () => {
     expect(mockInitConnection).not.toHaveBeenCalled();
     expect(mockFetchProducts).not.toHaveBeenCalled();
     expect(mockRequestPurchase).not.toHaveBeenCalled();
+  });
+
+  it('does not register listeners or query restores on non-Android platforms', async () => {
+    mockPlatform.OS = 'ios';
+    const { listenForSubscriptionPurchases, restoreSubscriptions } = loadService();
+
+    expect(listenForSubscriptionPurchases()).toMatchObject({
+      available: false,
+      reason: 'unsupported_platform',
+    });
+    await expect(restoreSubscriptions()).resolves.toMatchObject({
+      available: false,
+      reason: 'unsupported_platform',
+    });
+
+    expect(mockPurchaseUpdatedListener).not.toHaveBeenCalled();
+    expect(mockPurchaseErrorListener).not.toHaveBeenCalled();
+    expect(mockGetAvailablePurchases).not.toHaveBeenCalled();
   });
 
   it('starts purchases with sha256(uid) as the Android obfuscated account ID and offer tokens', async () => {
@@ -143,6 +195,108 @@ describe('subscriptions service', () => {
     });
   });
 
+  it('starts purchases without subscription offers when no offer token is available', async () => {
+    const { startSubscriptionPurchase } = loadService();
+
+    await startSubscriptionPurchase({
+      uid: 'user-1',
+      productId: 'premium_yearly',
+      product: {
+        id: 'premium_yearly',
+        subscriptionOffers: [],
+      },
+    });
+
+    expect(mockRequestPurchase).toHaveBeenCalledWith({
+      type: 'subs',
+      request: {
+        google: {
+          skus: ['premium_yearly'],
+          obfuscatedAccountId: 'sha256-user-1',
+        },
+      },
+    });
+  });
+
+  it('uses the first available standardized offer token deterministically', async () => {
+    const { startSubscriptionPurchase } = loadService();
+
+    await startSubscriptionPurchase({
+      uid: 'user-1',
+      productId: 'premium_monthly',
+      product: {
+        id: 'premium_monthly',
+        subscriptionOffers: [
+          { offerTokenAndroid: 'first-token' },
+          { offerTokenAndroid: 'second-token' },
+        ],
+        subscriptionOfferDetailsAndroid: [{ offerToken: 'legacy-token' }],
+      },
+    });
+
+    expect(mockRequestPurchase).toHaveBeenCalledWith({
+      type: 'subs',
+      request: {
+        google: {
+          skus: ['premium_monthly'],
+          obfuscatedAccountId: 'sha256-user-1',
+          subscriptionOffers: [
+            {
+              sku: 'premium_monthly',
+              offerToken: 'first-token',
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  it('falls back to deprecated Android offer details when standardized offers are absent', async () => {
+    const { startSubscriptionPurchase } = loadService();
+
+    await startSubscriptionPurchase({
+      uid: 'user-1',
+      productId: 'premium_monthly',
+      product: {
+        id: 'premium_monthly',
+        subscriptionOfferDetailsAndroid: [{ offerToken: 'legacy-token' }],
+      },
+    });
+
+    expect(mockRequestPurchase).toHaveBeenCalledWith({
+      type: 'subs',
+      request: {
+        google: {
+          skus: ['premium_monthly'],
+          obfuscatedAccountId: 'sha256-user-1',
+          subscriptionOffers: [
+            {
+              sku: 'premium_monthly',
+              offerToken: 'legacy-token',
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  it('rejects mismatched product details before starting purchase', async () => {
+    const { startSubscriptionPurchase } = loadService();
+
+    await expect(
+      startSubscriptionPurchase({
+        uid: 'user-1',
+        productId: 'premium_monthly',
+        product: {
+          id: 'premium_yearly',
+          subscriptionOffers: [{ offerTokenAndroid: 'wrong-token' }],
+        },
+      }),
+    ).rejects.toThrow('Subscription product details do not match the selected product.');
+
+    expect(mockRequestPurchase).not.toHaveBeenCalled();
+  });
+
   it('verifies purchase updates in europe-west3 and finishes only after backend success', async () => {
     let purchaseUpdated: ((purchase: unknown) => void) | undefined;
     mockPurchaseUpdatedListener.mockImplementation((listener: (purchase: unknown) => void) => {
@@ -156,6 +310,7 @@ describe('subscriptions service', () => {
     await purchaseUpdated?.({
       productId: 'premium_monthly',
       purchaseToken: 'purchase-token-1234567890',
+      purchaseState: 'purchased',
     });
 
     expect(mockGetFunctions).toHaveBeenCalledWith({ name: 'app' }, 'europe-west3');
@@ -172,10 +327,36 @@ describe('subscriptions service', () => {
       purchase: {
         productId: 'premium_monthly',
         purchaseToken: 'purchase-token-1234567890',
+        purchaseState: 'purchased',
       },
       isConsumable: false,
     });
     expect(onVerified).toHaveBeenCalledWith(premiumEntitlement);
+  });
+
+  it('surfaces pending purchase updates without verifying or finishing them', async () => {
+    let purchaseUpdated: ((purchase: unknown) => void) | undefined;
+    mockPurchaseUpdatedListener.mockImplementation((listener: (purchase: unknown) => void) => {
+      purchaseUpdated = listener;
+      return { remove: jest.fn() };
+    });
+
+    const { listenForSubscriptionPurchases } = loadService();
+    const onPending = jest.fn();
+    listenForSubscriptionPurchases({ onPending });
+    await purchaseUpdated?.({
+      productId: 'premium_monthly',
+      purchaseToken: 'pending-token-1234567890',
+      purchaseState: 'pending',
+    });
+
+    expect(mockCallable).not.toHaveBeenCalled();
+    expect(mockFinishTransaction).not.toHaveBeenCalled();
+    expect(onPending).toHaveBeenCalledWith({
+      productId: 'premium_monthly',
+      purchaseToken: 'pending-token-1234567890',
+      purchaseState: 'pending',
+    });
   });
 
   it('does not finish a purchase if backend verification fails', async () => {
@@ -192,10 +373,57 @@ describe('subscriptions service', () => {
     await purchaseUpdated?.({
       productId: 'premium_monthly',
       purchaseToken: 'purchase-token-1234567890',
+      purchaseState: 'purchased',
     });
 
     expect(mockFinishTransaction).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalledWith(expect.any(Error));
+  });
+
+  it('deduplicates duplicate purchase updates across listeners by purchase token', async () => {
+    const listeners: ((purchase: unknown) => Promise<void>)[] = [];
+    mockPurchaseUpdatedListener.mockImplementation(
+      (listener: (purchase: unknown) => Promise<void>) => {
+        listeners.push(listener);
+        return { remove: jest.fn() };
+      },
+    );
+
+    const { listenForSubscriptionPurchases } = loadService();
+    const firstVerified = jest.fn();
+    const secondVerified = jest.fn();
+    listenForSubscriptionPurchases({ onVerified: firstVerified });
+    listenForSubscriptionPurchases({ onVerified: secondVerified });
+
+    const purchase = {
+      productId: 'premium_monthly',
+      purchaseToken: 'duplicate-token-1234567890',
+      purchaseState: 'purchased',
+    };
+    await Promise.all(listeners.map((listener) => listener(purchase)));
+
+    expect(mockCallable).toHaveBeenCalledTimes(1);
+    expect(mockFinishTransaction).toHaveBeenCalledTimes(1);
+    expect(firstVerified).toHaveBeenCalledTimes(1);
+    expect(secondVerified).not.toHaveBeenCalled();
+  });
+
+  it('removes purchase update and error listeners', () => {
+    const removeUpdate = jest.fn();
+    const removeError = jest.fn();
+    mockPurchaseUpdatedListener.mockReturnValueOnce({ remove: removeUpdate });
+    mockPurchaseErrorListener.mockReturnValueOnce({ remove: removeError });
+
+    const { listenForSubscriptionPurchases } = loadService();
+    const subscription = listenForSubscriptionPurchases();
+
+    expect(subscription.available).toBe(true);
+    if (subscription.available) {
+      subscription.remove();
+    }
+
+    expect(removeUpdate).toHaveBeenCalledTimes(1);
+    expect(removeError).toHaveBeenCalledTimes(1);
   });
 
   it('restore syncs backend entitlement when no subscription purchases are owned', async () => {
@@ -225,6 +453,7 @@ describe('subscriptions service', () => {
     const ownedPurchase = {
       productId: 'premium_yearly',
       purchaseToken: 'purchase-token-owned-1234567890',
+      purchaseState: 'purchased',
     };
     mockGetAvailablePurchases.mockResolvedValueOnce([
       { productId: 'coins_100', purchaseToken: 'ignored-token' },
@@ -255,5 +484,37 @@ describe('subscriptions service', () => {
       purchase: ownedPurchase,
       isConsumable: false,
     });
+  });
+
+  it('restore reports pending owned subscriptions without verifying or finishing them', async () => {
+    const freeEntitlement = {
+      status: 'free',
+      source: 'none',
+      productId: null,
+      purchaseTokenHash: null,
+      expiresAtMillis: null,
+      expiresAt: null,
+    };
+    mockGetAvailablePurchases.mockResolvedValueOnce([
+      {
+        productId: 'premium_monthly',
+        purchaseToken: 'pending-token-1234567890',
+        purchaseState: 'pending',
+      },
+    ]);
+    mockCallable.mockResolvedValueOnce({ data: freeEntitlement });
+
+    const { restoreSubscriptions } = loadService();
+
+    await expect(restoreSubscriptions()).resolves.toEqual({
+      available: true,
+      entitlement: freeEntitlement,
+      restoredCount: 0,
+      pendingCount: 1,
+    });
+
+    expect(mockHttpsCallable).toHaveBeenCalledWith({ app: 'functions' }, 'syncUserEntitlement');
+    expect(mockCallable).toHaveBeenCalledTimes(1);
+    expect(mockFinishTransaction).not.toHaveBeenCalled();
   });
 });

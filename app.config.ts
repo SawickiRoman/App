@@ -47,6 +47,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     '@react-native-firebase/app-check',
     '@sentry/react-native',
     'expo-health-connect',
+    'expo-iap',
     'expo-localization',
     'expo-secure-store',
     [
