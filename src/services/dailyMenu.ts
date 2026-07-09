@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import basicDishesJson from '../assets/data/basicDishes.json';
 import type { MealType, UserGoalTargets } from '../types/firestore';
-import { optimizeDailyMenu } from './dailyMenuOptimizer';
+import { optimizeDailyMenu, optimizeDailyMenuAsync } from './dailyMenuOptimizer';
 
 const DAILY_MENU_STORAGE_PREFIX = 'gofit:dailyMenu:';
 export const DAILY_MENU_GENERATOR_VERSION = 2;
@@ -55,14 +55,18 @@ interface RawBasicDish {
   'Carbohydrates (g)': number;
 }
 
-interface GenerateDailyMenuInput {
+export interface GenerateDailyMenuInput {
   dateKey: string;
   goals: UserGoalTargets;
   dishes?: BasicDish[];
   random?: () => number;
 }
 
-interface GetDailyMenuForDateInput extends GenerateDailyMenuInput {
+export interface GenerateDailyMenuAsyncInput extends GenerateDailyMenuInput {
+  signal?: AbortSignal;
+}
+
+export interface GetDailyMenuForDateInput extends GenerateDailyMenuAsyncInput {
   uid: string;
 }
 
@@ -97,9 +101,34 @@ export function generateDailyMenu({
   };
 }
 
+export async function generateDailyMenuAsync({
+  dateKey,
+  goals,
+  dishes = basicDishCatalog,
+  random = Math.random,
+  signal,
+}: GenerateDailyMenuAsyncInput): Promise<DailyMenu> {
+  const targets = nutritionTargetsFromGoals(goals);
+  const optimizedMeals = await optimizeDailyMenuAsync({ dishes, random, signal, targets });
+  throwIfAborted(signal);
+  const meals = optimizedMeals.map((meal) =>
+    createDailyMenuMeal(meal.dish, meal.mealType, meal.grams),
+  );
+
+  return {
+    dateKey,
+    generatedAt: new Date().toISOString(),
+    generatorVersion: DAILY_MENU_GENERATOR_VERSION,
+    meals,
+    targets,
+    totals: sumNutrition(meals.map((meal) => meal.nutrition)),
+  };
+}
+
 export async function getDailyMenuForDate(input: GetDailyMenuForDateInput): Promise<DailyMenu> {
   const storageKey = getDailyMenuStorageKey(input.uid, input.dateKey);
   const cached = await AsyncStorage.getItem(storageKey);
+  throwIfAborted(input.signal);
 
   if (cached) {
     try {
@@ -117,7 +146,8 @@ export async function getDailyMenuForDate(input: GetDailyMenuForDateInput): Prom
     }
   }
 
-  const menu = generateDailyMenu(input);
+  const menu = await generateDailyMenuAsync(input);
+  throwIfAborted(input.signal);
   await AsyncStorage.setItem(storageKey, JSON.stringify(menu));
   return menu;
 }
@@ -231,4 +261,13 @@ function slugify(value: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '');
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) {
+    return;
+  }
+  const error = new Error('Daily menu generation was cancelled');
+  error.name = 'AbortError';
+  throw error;
 }

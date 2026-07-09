@@ -16,7 +16,7 @@ import { TextField } from '../../components/TextField';
 import { useTranslation } from '../../i18n';
 import {
   addDishToDailyMenu,
-  generateDailyMenu,
+  generateDailyMenuAsync,
   getBasicDishCatalog,
   getDailyMenuForDate,
   removeMealFromDailyMenu,
@@ -34,6 +34,10 @@ import type { MealType } from '../../types/firestore';
 
 const REGISTER_MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError';
+}
+
 export function DailyMenuScreen() {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -46,26 +50,51 @@ export function DailyMenuScreen() {
   const [registerMealType, setRegisterMealType] = React.useState<MealType>('breakfast');
   const [portionText, setPortionText] = React.useState('');
   const [isSaving, setIsSaving] = React.useState(false);
+  const [loadState, setLoadState] = React.useState<'loading' | 'ready' | 'error'>('loading');
+  const [isShuffling, setIsShuffling] = React.useState(false);
+  const loadControllerRef = React.useRef<AbortController | null>(null);
+  const shuffleControllerRef = React.useRef<AbortController | null>(null);
+  const shuffleInFlightRef = React.useRef(false);
   const dateKey = format(new Date(), 'yyyy-MM-dd');
   const catalog = React.useMemo(() => getBasicDishCatalog(), []);
 
+  const loadMenu = React.useCallback(async () => {
+    loadControllerRef.current?.abort();
+    if (!user?.uid || !currentProfile?.goals) {
+      setLoadState('error');
+      return;
+    }
+
+    const controller = new AbortController();
+    loadControllerRef.current = controller;
+    setMenu(null);
+    setLoadState('loading');
+    try {
+      const nextMenu = await getDailyMenuForDate({
+        uid: user.uid,
+        dateKey,
+        goals: currentProfile.goals,
+        dishes: catalog,
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) {
+        setMenu(nextMenu);
+        setLoadState('ready');
+      }
+    } catch (error) {
+      if (!isAbortError(error)) {
+        setLoadState('error');
+      }
+    }
+  }, [catalog, currentProfile?.goals, dateKey, user?.uid]);
+
   React.useEffect(() => {
-    if (!user?.uid || !currentProfile?.goals) return;
-    let active = true;
-    void getDailyMenuForDate({
-      uid: user.uid,
-      dateKey,
-      goals: currentProfile.goals,
-      dishes: catalog,
-    })
-      .then((nextMenu) => {
-        if (active) setMenu(nextMenu);
-      })
-      .catch(() => Alert.alert(t('errors.generic')));
+    void loadMenu();
     return () => {
-      active = false;
+      loadControllerRef.current?.abort();
+      shuffleControllerRef.current?.abort();
     };
-  }, [catalog, currentProfile?.goals, dateKey, t, user?.uid]);
+  }, [loadMenu]);
 
   const getLocalizedDishName = React.useCallback(
     (dish: BasicDish): string => t(`dailyMenu.dishes.${dish.id}`, { defaultValue: dish.name }),
@@ -89,11 +118,43 @@ export function DailyMenuScreen() {
     if (user?.uid) await saveDailyMenu(user.uid, nextMenu);
   }
 
-  function handleShuffle() {
-    if (!user?.uid || !currentProfile?.goals) return;
-    void persist(
-      generateDailyMenu({ dateKey, goals: currentProfile.goals, dishes: catalog }),
-    ).catch(() => Alert.alert(t('errors.generic')));
+  async function handleShuffle() {
+    if (
+      shuffleInFlightRef.current ||
+      !user?.uid ||
+      !currentProfile?.goals ||
+      loadState !== 'ready'
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    shuffleControllerRef.current?.abort();
+    shuffleControllerRef.current = controller;
+    shuffleInFlightRef.current = true;
+    setIsShuffling(true);
+    try {
+      const nextMenu = await generateDailyMenuAsync({
+        dateKey,
+        goals: currentProfile.goals,
+        dishes: catalog,
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) {
+        await persist(nextMenu);
+      }
+    } catch (error) {
+      if (!isAbortError(error)) {
+        Alert.alert(t('errors.generic'));
+      }
+    } finally {
+      if (shuffleControllerRef.current === controller) {
+        shuffleInFlightRef.current = false;
+        if (!controller.signal.aborted) {
+          setIsShuffling(false);
+        }
+      }
+    }
   }
 
   function handleSelectDish(dish: BasicDish) {
@@ -157,112 +218,144 @@ export function DailyMenuScreen() {
               {t('dailyMenu.subtitle')}
             </Text>
           </View>
-          <Pressable accessibilityRole="button" onPress={handleShuffle} style={styles.headerAction}>
-            <Text style={[styles.actionText, { color: colors.primary }]}>
-              {t('dailyMenu.shuffleAll')}
-            </Text>
-          </Pressable>
+          {menu ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isShuffling }}
+              disabled={isShuffling}
+              onPress={handleShuffle}
+              style={styles.headerAction}
+            >
+              {isShuffling ? (
+                <ActivityIndicator
+                  accessibilityLabel={t('dailyMenu.updating')}
+                  color={colors.primary}
+                  size="small"
+                />
+              ) : null}
+              <Text style={[styles.actionText, { color: colors.primary }]}>
+                {t('dailyMenu.shuffleAll')}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
 
-        <TextField
-          accessibilityLabel={t('dailyMenu.searchLabel')}
-          onChangeText={setQuery}
-          placeholder={
-            replaceMealId
-              ? t('dailyMenu.replaceSearchPlaceholder')
-              : t('dailyMenu.searchPlaceholder')
-          }
-          value={query}
-        />
-
-        {query.trim() ? (
-          <View style={[styles.searchPanel, { backgroundColor: colors.surface }]}>
-            {searchResults.length > 0 ? (
-              searchResults.map((dish) => (
-                <Pressable
-                  accessibilityRole="button"
-                  key={dish.id}
-                  onPress={() => handleSelectDish(dish)}
-                  style={styles.searchRow}
-                >
-                  <Text style={[styles.mealName, { color: colors.textPrimary }]}>
-                    {getLocalizedDishName(dish)}
-                  </Text>
-                  <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                    {t('dailyMenu.per100g', { calories: dish.nutritionPer100g.calories })}
-                  </Text>
-                </Pressable>
-              ))
-            ) : (
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                {t('dailyMenu.noSearchResults')}
-              </Text>
-            )}
+        {!menu && loadState === 'loading' ? (
+          <View style={styles.loadingState}>
+            <ActivityIndicator accessibilityLabel={t('dailyMenu.loading')} color={colors.primary} />
+            <Text style={[styles.meta, { color: colors.textSecondary }]}>
+              {t('dailyMenu.loading')}
+            </Text>
           </View>
-        ) : null}
-
-        {!menu ? (
-          <ActivityIndicator color={colors.primary} />
+        ) : !menu ? (
+          <View style={styles.loadingState}>
+            <Text style={[styles.meta, { color: colors.textSecondary }]}>
+              {t('dailyMenu.loadError')}
+            </Text>
+            <SmallAction label={t('common.retry')} onPress={() => void loadMenu()} />
+          </View>
         ) : (
-          <View style={styles.menuGroup}>
-            <View style={[styles.summary, { backgroundColor: colors.surface }]}>
-              <Text style={[styles.summaryValue, { color: colors.textPrimary }]}>
-                {t('dailyMenu.calorieTargetTotal', {
-                  calories: menu.totals.calories,
-                  target: menu.targets.calories,
-                })}
-              </Text>
-              <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                {t('dailyMenu.macroTargetTotal', {
-                  protein: menu.totals.proteinGrams,
-                  proteinTarget: menu.targets.proteinGrams,
-                  fat: menu.totals.fatGrams,
-                  fatTarget: menu.targets.fatGrams,
-                  carbs: menu.totals.carbsGrams,
-                  carbsTarget: menu.targets.carbsGrams,
-                })}
-              </Text>
-            </View>
+          <>
+            <TextField
+              accessibilityLabel={t('dailyMenu.searchLabel')}
+              onChangeText={setQuery}
+              placeholder={
+                replaceMealId
+                  ? t('dailyMenu.replaceSearchPlaceholder')
+                  : t('dailyMenu.searchPlaceholder')
+              }
+              value={query}
+            />
 
-            {menu.meals.map((meal) => (
-              <View
-                key={meal.id}
-                style={[
-                  styles.mealCard,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.mealType, { color: colors.primary }]}>
-                  {t(`meal.${meal.mealType}`)}
-                </Text>
-                <Text style={[styles.mealName, { color: colors.textPrimary }]}>
-                  {getLocalizedDishName(meal.dish)}
-                </Text>
-                <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                  {t('dailyMenu.mealSummary', {
-                    grams: meal.grams,
-                    calories: meal.nutrition.calories,
-                    protein: meal.nutrition.proteinGrams,
-                    fat: meal.nutrition.fatGrams,
-                    carbs: meal.nutrition.carbsGrams,
+            {query.trim() ? (
+              <View style={[styles.searchPanel, { backgroundColor: colors.surface }]}>
+                {searchResults.length > 0 ? (
+                  searchResults.map((dish) => (
+                    <Pressable
+                      accessibilityRole="button"
+                      key={dish.id}
+                      onPress={() => handleSelectDish(dish)}
+                      style={styles.searchRow}
+                    >
+                      <Text style={[styles.mealName, { color: colors.textPrimary }]}>
+                        {getLocalizedDishName(dish)}
+                      </Text>
+                      <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                        {t('dailyMenu.per100g', { calories: dish.nutritionPer100g.calories })}
+                      </Text>
+                    </Pressable>
+                  ))
+                ) : (
+                  <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                    {t('dailyMenu.noSearchResults')}
+                  </Text>
+                )}
+              </View>
+            ) : null}
+
+            <View style={styles.menuGroup}>
+              <View style={[styles.summary, { backgroundColor: colors.surface }]}>
+                <Text style={[styles.summaryValue, { color: colors.textPrimary }]}>
+                  {t('dailyMenu.calorieTargetTotal', {
+                    calories: menu.totals.calories,
+                    target: menu.targets.calories,
                   })}
                 </Text>
-                <View style={styles.actions}>
-                  <SmallAction
-                    label={t('dailyMenu.change')}
-                    onPress={() => {
-                      setReplaceMealId(meal.id);
-                    }}
-                  />
-                  <SmallAction
-                    label={t('dailyMenu.remove')}
-                    onPress={() => handleRemove(meal.id)}
-                  />
-                  <SmallAction label={t('dailyMenu.register')} onPress={() => openRegister(meal)} />
-                </View>
+                <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                  {t('dailyMenu.macroTargetTotal', {
+                    protein: menu.totals.proteinGrams,
+                    proteinTarget: menu.targets.proteinGrams,
+                    fat: menu.totals.fatGrams,
+                    fatTarget: menu.targets.fatGrams,
+                    carbs: menu.totals.carbsGrams,
+                    carbsTarget: menu.targets.carbsGrams,
+                  })}
+                </Text>
               </View>
-            ))}
-          </View>
+
+              {menu.meals.map((meal) => (
+                <View
+                  key={meal.id}
+                  style={[
+                    styles.mealCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <Text style={[styles.mealType, { color: colors.primary }]}>
+                    {t(`meal.${meal.mealType}`)}
+                  </Text>
+                  <Text style={[styles.mealName, { color: colors.textPrimary }]}>
+                    {getLocalizedDishName(meal.dish)}
+                  </Text>
+                  <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                    {t('dailyMenu.mealSummary', {
+                      grams: meal.grams,
+                      calories: meal.nutrition.calories,
+                      protein: meal.nutrition.proteinGrams,
+                      fat: meal.nutrition.fatGrams,
+                      carbs: meal.nutrition.carbsGrams,
+                    })}
+                  </Text>
+                  <View style={styles.actions}>
+                    <SmallAction
+                      label={t('dailyMenu.change')}
+                      onPress={() => {
+                        setReplaceMealId(meal.id);
+                      }}
+                    />
+                    <SmallAction
+                      label={t('dailyMenu.remove')}
+                      onPress={() => handleRemove(meal.id)}
+                    />
+                    <SmallAction
+                      label={t('dailyMenu.register')}
+                      onPress={() => openRegister(meal)}
+                    />
+                  </View>
+                </View>
+              ))}
+            </View>
+          </>
         )}
       </ScrollView>
 
@@ -342,10 +435,17 @@ const styles = StyleSheet.create({
   title: { ...typography.largeTitle },
   subtitle: { ...typography.subhead },
   menuGroup: { gap: spacing.md },
-  headerAction: { minHeight: 44, justifyContent: 'center' },
+  headerAction: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
   actionText: { fontSize: 15, fontWeight: '700' },
   searchPanel: { borderRadius: radius.md, overflow: 'hidden', padding: spacing.sm },
   searchRow: { padding: spacing.sm, gap: spacing.xs },
+  loadingState: { minHeight: 160, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   summary: { borderRadius: radius.md, padding: spacing.md, gap: spacing.xs },
   summaryValue: { ...typography.title2 },
   mealCard: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },

@@ -12,7 +12,7 @@ admin.initializeApp();
 
 const db = admin.firestore();
 const feedbackRecipientEmail = defineString('FEEDBACK_RECIPIENT_EMAIL', {
-  default: 'contact@gofit.app',
+  default: 'gofit.supportemail@gmail.com',
 });
 
 const REGION = 'europe-west3';

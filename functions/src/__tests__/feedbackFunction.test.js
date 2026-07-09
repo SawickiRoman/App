@@ -66,8 +66,8 @@ test('submitFeedback requires App Check, validates message, and queues anonymous
       return {
         defineString(name, options) {
           assert.equal(name, 'FEEDBACK_RECIPIENT_EMAIL');
-          assert.deepEqual(options, { default: 'contact@gofit.app' });
-          return { value: () => 'contact@gofit.app' };
+          assert.deepEqual(options, { default: 'gofit.supportemail@gmail.com' });
+          return { value: () => 'gofit.supportemail@gmail.com' };
         },
         defineSecret() {
           return { value: () => 'secret-key' };
@@ -104,7 +104,7 @@ test('submitFeedback requires App Check, validates message, and queues anonymous
     assert.deepEqual(result, { ok: true });
     assert.equal(addedMail.length, 1);
     assert.deepEqual(addedMail[0], {
-      to: ['contact@gofit.app'],
+      to: ['gofit.supportemail@gmail.com'],
       message: {
         subject: 'GoFit feedback',
         text: 'Please add weekly charts.',

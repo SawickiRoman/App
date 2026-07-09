@@ -29,6 +29,7 @@
     "resetEmailSent": "Password reset email sent to {{email}}.",
     "continueWithGoogle": "Continue with Google",
     "googleUnavailable": "Google Sign-In is not configured for this build yet. Use email and password for now.",
+    "googleConfigurationError": "Google Sign-In is misconfigured for this Android build. Use email and password for now.",
     "continueWithApple": "Continue with Apple",
     "appleSoon": "Apple Sign-In is available on iOS builds.",
     "nickname": "Choose a Nickname",
@@ -181,6 +182,9 @@
   "dailyMenu": {
     "title": "Daily Menu",
     "subtitle": "Suggestions scaled toward your daily calorie and macro goals.",
+    "loading": "Preparing your daily menu...",
+    "updating": "Updating daily menu",
+    "loadError": "We couldn't prepare your daily menu.",
     "shuffleAll": "Shuffle All",
     "searchLabel": "Search daily menu dishes",
     "searchPlaceholder": "Search dishes to add",

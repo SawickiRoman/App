@@ -45,6 +45,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     '@react-native-firebase/app',
     '@react-native-firebase/app-check',
+    '@react-native-google-signin/google-signin',
     '@sentry/react-native',
     'expo-health-connect',
     'expo-localization',

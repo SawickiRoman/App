@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 import { ThemeProvider } from '../../../theme';
 import { spacing } from '../../../theme/tokens';
 import { useAuthStore } from '../../../store/authStore';
@@ -43,6 +43,14 @@ const menu = {
   totals: { calories: 360, proteinGrams: 12, fatGrams: 9, carbsGrams: 57 },
 };
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers().setSystemTime(new Date('2026-06-09T12:00:00.000Z'));
@@ -50,6 +58,7 @@ beforeEach(() => {
   (DailyMenuService.getDailyMenuForDate as jest.Mock).mockResolvedValue(menu);
   (DailyMenuService.getBasicDishCatalog as jest.Mock).mockReturnValue([dish]);
   (DailyMenuService.generateDailyMenu as jest.Mock).mockReturnValue(menu);
+  (DailyMenuService.generateDailyMenuAsync as jest.Mock).mockResolvedValue(menu);
   (DailyMenuService.saveDailyMenu as jest.Mock).mockResolvedValue(undefined);
   (addMealToDay as jest.Mock).mockResolvedValue(undefined);
   act(() => {
@@ -100,6 +109,47 @@ it('loads today’s menu, asks for a meal type, and logs a chosen portion', asyn
       }),
     ),
   );
+});
+
+it('shows the header and a menu-only loading state before generation finishes', () => {
+  const pendingMenu = createDeferred<typeof menu>();
+  (DailyMenuService.getDailyMenuForDate as jest.Mock).mockReturnValue(pendingMenu.promise);
+
+  const screen = render(
+    <ThemeProvider>
+      <DailyMenuScreen />
+    </ThemeProvider>,
+  );
+
+  expect(screen.getByText('Daily Menu')).toBeTruthy();
+  expect(
+    screen.getByText('Suggestions scaled toward your daily calorie and macro goals.'),
+  ).toBeTruthy();
+  expect(screen.getByText('Preparing your daily menu...')).toBeTruthy();
+  expect(screen.queryByLabelText('Search daily menu dishes')).toBeNull();
+  expect(screen.queryByText('Shuffle All')).toBeNull();
+});
+
+it('keeps the header visible and retries after menu loading fails', async () => {
+  (DailyMenuService.getDailyMenuForDate as jest.Mock)
+    .mockRejectedValueOnce(new Error('generation failed'))
+    .mockResolvedValueOnce(menu);
+
+  const screen = render(
+    <ThemeProvider>
+      <DailyMenuScreen />
+    </ThemeProvider>,
+  );
+
+  await waitFor(() =>
+    expect(screen.getByText("We couldn't prepare your daily menu.")).toBeTruthy(),
+  );
+  expect(screen.getByText('Daily Menu')).toBeTruthy();
+
+  fireEvent.press(screen.getByText('Retry'));
+
+  await waitFor(() => expect(screen.getByText('Oatmeal with milk')).toBeTruthy());
+  expect(DailyMenuService.getDailyMenuForDate).toHaveBeenCalledTimes(2);
 });
 
 it('does not show the Add New Meal button', async () => {
@@ -177,7 +227,7 @@ it('regenerates and saves the full menu when Shuffle All is pressed', async () =
     generatedAt: '2026-06-09T12:00:00.000Z',
     meals: [{ ...menu.meals[0], id: 'breakfast-shuffled' }],
   };
-  (DailyMenuService.generateDailyMenu as jest.Mock).mockReturnValue(shuffledMenu);
+  (DailyMenuService.generateDailyMenuAsync as jest.Mock).mockResolvedValue(shuffledMenu);
   const screen = render(
     <ThemeProvider>
       <DailyMenuScreen />
@@ -190,4 +240,58 @@ it('regenerates and saves the full menu when Shuffle All is pressed', async () =
   await waitFor(() =>
     expect(DailyMenuService.saveDailyMenu).toHaveBeenCalledWith('uid-1', shuffledMenu),
   );
+});
+
+it('keeps the current menu visible and ignores duplicate presses while shuffling', async () => {
+  const pendingShuffle = createDeferred<typeof menu>();
+  (DailyMenuService.generateDailyMenuAsync as jest.Mock).mockReturnValue(pendingShuffle.promise);
+  const screen = render(
+    <ThemeProvider>
+      <DailyMenuScreen />
+    </ThemeProvider>,
+  );
+  await waitFor(() => expect(screen.getByText('Oatmeal with milk')).toBeTruthy());
+
+  fireEvent.press(screen.getByText('Shuffle All'));
+  fireEvent.press(screen.getByText('Shuffle All'));
+
+  expect(screen.getByText('Oatmeal with milk')).toBeTruthy();
+  expect(screen.getByLabelText('Updating daily menu')).toBeTruthy();
+  expect(DailyMenuService.generateDailyMenuAsync).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    pendingShuffle.resolve(menu);
+    await pendingShuffle.promise;
+  });
+});
+
+it('cancels loading without showing an error when the screen unmounts', async () => {
+  const alertSpy = jest.spyOn(Alert, 'alert');
+  let receivedSignal: AbortSignal | undefined;
+  (DailyMenuService.getDailyMenuForDate as jest.Mock).mockImplementation(
+    ({ signal }: { signal?: AbortSignal }) => {
+      receivedSignal = signal;
+      return new Promise((_, reject) => {
+        signal?.addEventListener('abort', () => {
+          const error = new Error('cancelled');
+          error.name = 'AbortError';
+          reject(error);
+        });
+      });
+    },
+  );
+
+  const screen = render(
+    <ThemeProvider>
+      <DailyMenuScreen />
+    </ThemeProvider>,
+  );
+  screen.unmount();
+
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(receivedSignal?.aborted).toBe(true);
+  expect(alertSpy).not.toHaveBeenCalled();
+  alertSpy.mockRestore();
 });

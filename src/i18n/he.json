@@ -29,6 +29,7 @@
     "resetEmailSent": "אימייל לאיפוס סיסמה נשלח אל {{email}}.",
     "continueWithGoogle": "המשך עם Google",
     "googleUnavailable": "התחברות עם Google עדיין לא הוגדרה בגרסה הזאת. השתמש כרגע באימייל וסיסמה.",
+    "googleConfigurationError": "התחברות עם Google לא מוגדרת נכון לגרסת Android הזאת. השתמש כרגע באימייל וסיסמה.",
     "continueWithApple": "המשך עם Apple",
     "appleSoon": "התחברות עם Apple זמינה בגרסאות iOS.",
     "nickname": "בחירת כינוי",
@@ -181,6 +182,9 @@
   "dailyMenu": {
     "title": "תפריט יומי",
     "subtitle": "הצעות המותאמות ליעדי הקלוריות ואבות המזון היומיים שלך.",
+    "loading": "מכינים את התפריט היומי שלך...",
+    "updating": "מעדכן את התפריט היומי",
+    "loadError": "לא הצלחנו להכין את התפריט היומי שלך.",
     "shuffleAll": "ערבוב הכל",
     "searchLabel": "חיפוש מנות לתפריט היומי",
     "searchPlaceholder": "חיפוש מנה להוספה",

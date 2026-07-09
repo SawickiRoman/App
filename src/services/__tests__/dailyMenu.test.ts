@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   DAILY_MENU_GENERATOR_VERSION,
   generateDailyMenu,
+  generateDailyMenuAsync,
   getBasicDishCatalog,
   getDailyMenuForDate,
   getDailyMenuStorageKey,
@@ -111,6 +112,65 @@ describe('dailyMenu', () => {
     expect(Math.abs(menu.totals.carbsGrams - goals.carbsGrams)).toBeLessThanOrEqual(
       goals.carbsGrams * 0.1,
     );
+  });
+
+  it('generates the same deterministic menu asynchronously after yielding control', async () => {
+    const timeoutSpy = jest.spyOn(global, 'setTimeout');
+    const synchronous = generateDailyMenu({
+      dateKey: '2026-06-09',
+      dishes,
+      goals,
+      random: () => 0,
+    });
+
+    const asynchronous = await generateDailyMenuAsync({
+      dateKey: '2026-06-09',
+      dishes,
+      goals,
+      random: () => 0,
+    });
+
+    expect(asynchronous).toEqual({
+      ...synchronous,
+      generatedAt: expect.any(String),
+      meals: synchronous.meals.map((meal) => ({
+        ...meal,
+        id: expect.any(String),
+      })),
+    });
+    expect(timeoutSpy).toHaveBeenCalled();
+    timeoutSpy.mockRestore();
+  });
+
+  it('cancels asynchronous generation before producing a menu', async () => {
+    const controller = new AbortController();
+    const generation = generateDailyMenuAsync({
+      dateKey: '2026-06-09',
+      goals,
+      random: () => 0,
+      signal: controller.signal,
+    });
+
+    controller.abort();
+
+    await expect(generation).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('does not cache an asynchronously generated menu after cancellation', async () => {
+    const controller = new AbortController();
+    const storageKey = getDailyMenuStorageKey('uid-cancelled', '2026-06-09');
+    const generation = getDailyMenuForDate({
+      uid: 'uid-cancelled',
+      dateKey: '2026-06-09',
+      goals,
+      random: () => 0,
+      signal: controller.signal,
+    });
+
+    controller.abort();
+
+    await expect(generation).rejects.toMatchObject({ name: 'AbortError' });
+    expect(await AsyncStorage.getItem(storageKey)).toBeNull();
   });
 
   it('generates unique breakfast, lunch, and dinner suggestions scaled toward daily goals', () => {

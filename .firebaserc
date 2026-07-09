@@ -4,5 +4,11 @@
     "default": "gofit-prod-d5042"
   },
   "targets": {},
-  "etags": {}
+  "etags": {
+    "gofit-prod-d5042": {
+      "extensionInstances": {
+        "firestore-send-email": "c3118f93a4643f1e6a3db9bf555aa8a89b6a319d8cb23a30ed9f28da986286f1"
+      }
+    }
+  }
 }

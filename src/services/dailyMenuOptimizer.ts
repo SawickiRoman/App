@@ -7,6 +7,7 @@ const OPTIONAL_SNACK_IMPROVEMENT = 0.1;
 const NEAR_BEST_SCORE_RANGE = 0.1;
 const OPTIONAL_SNACK_BASE_CANDIDATES = 25;
 const MAX_SHUFFLE_POOL_SIZE = 10;
+const COOPERATIVE_TIME_SLICE_MS = 8;
 
 type CoreMealType = 'breakfast' | 'lunch' | 'dinner';
 type OptimizedMealType = CoreMealType | 'snack';
@@ -37,10 +38,14 @@ export interface OptimizedDailyMenuMeal {
   nutrition: DailyMenuNutrition;
 }
 
-interface OptimizeDailyMenuInput {
+export interface OptimizeDailyMenuInput {
   dishes: BasicDish[];
   random?: () => number;
   targets: DailyMenuNutrition;
+}
+
+export interface OptimizeDailyMenuAsyncInput extends OptimizeDailyMenuInput {
+  signal?: AbortSignal;
 }
 
 const CORE_MEAL_SLOTS: MealSlot[] = [
@@ -73,6 +78,52 @@ export function optimizeDailyMenu({
   random = Math.random,
   targets,
 }: OptimizeDailyMenuInput): OptimizedDailyMenuMeal[] {
+  const coreCandidateInputs = buildCoreCandidateInputs(dishes, targets);
+  const coreCandidates = coreCandidateInputs.map((candidate) =>
+    optimizeCandidate(candidate, targets),
+  );
+  const optionalCandidates = buildOptionalCandidateInputs(coreCandidates, dishes).map((candidate) =>
+    optimizeCandidate(candidate, targets),
+  );
+
+  return selectOptimizedMeals(coreCandidates, optionalCandidates, random);
+}
+
+export async function optimizeDailyMenuAsync({
+  dishes,
+  random = Math.random,
+  signal,
+  targets,
+}: OptimizeDailyMenuAsyncInput): Promise<OptimizedDailyMenuMeal[]> {
+  const checkpoint = createCooperativeCheckpoint(signal);
+  await checkpoint(true);
+
+  const coreCandidates: OptimizedCandidate[] = [];
+  for (const candidate of buildCoreCandidateInputs(dishes, targets)) {
+    coreCandidates.push(optimizeCandidate(candidate, targets));
+    const pendingYield = checkpoint();
+    if (pendingYield) {
+      await pendingYield;
+    }
+  }
+
+  const optionalCandidates: OptimizedCandidate[] = [];
+  for (const candidate of buildOptionalCandidateInputs(coreCandidates, dishes)) {
+    optionalCandidates.push(optimizeCandidate(candidate, targets));
+    const pendingYield = checkpoint();
+    if (pendingYield) {
+      await pendingYield;
+    }
+  }
+
+  throwIfAborted(signal);
+  return selectOptimizedMeals(coreCandidates, optionalCandidates, random);
+}
+
+function buildCoreCandidateInputs(
+  dishes: BasicDish[],
+  targets: DailyMenuNutrition,
+): CandidateDish[][] {
   const slotCandidates = CORE_MEAL_SLOTS.map((slot) => {
     const candidates = dishes.filter((dish) => slot.categories.includes(dish.category));
     if (candidates.length === 0) {
@@ -87,51 +138,60 @@ export function optimizeDailyMenu({
       ),
     }));
   });
+  const candidateInputs: CandidateDish[][] = [];
 
-  const coreCandidates: OptimizedCandidate[] = [];
   for (const breakfast of slotCandidates[0]) {
     for (const lunch of slotCandidates[1]) {
       for (const dinner of slotCandidates[2]) {
-        if (new Set([breakfast.dish.id, lunch.dish.id, dinner.dish.id]).size < 3) {
-          continue;
+        if (new Set([breakfast.dish.id, lunch.dish.id, dinner.dish.id]).size === 3) {
+          candidateInputs.push([breakfast, lunch, dinner]);
         }
-        coreCandidates.push(optimizeCandidate([breakfast, lunch, dinner], targets));
       }
     }
   }
 
-  if (coreCandidates.length === 0) {
+  if (candidateInputs.length === 0) {
     throw new Error('No unique daily menu combinations available');
   }
+  return candidateInputs;
+}
 
-  coreCandidates.sort(compareCandidates);
-  const bestCoreScore = coreCandidates[0].score;
+function buildOptionalCandidateInputs(
+  coreCandidates: OptimizedCandidate[],
+  dishes: BasicDish[],
+): CandidateDish[][] {
   const snackDishes = dishes.filter((dish) => OPTIONAL_SNACK_CATEGORIES.includes(dish.category));
-  const optionalCandidates: OptimizedCandidate[] = [];
+  const candidateInputs: CandidateDish[][] = [];
 
-  for (const coreCandidate of coreCandidates.slice(0, OPTIONAL_SNACK_BASE_CANDIDATES)) {
+  for (const coreCandidate of [...coreCandidates]
+    .sort(compareCandidates)
+    .slice(0, OPTIONAL_SNACK_BASE_CANDIDATES)) {
     const coreDishes = coreCandidate.meals.map((meal) => meal.dish);
     for (const snack of snackDishes) {
       if (coreDishes.some((dish) => dish.id === snack.id)) {
         continue;
       }
-      optionalCandidates.push(
-        optimizeCandidate(
-          [
-            ...coreCandidate.meals.map<CandidateDish>((meal) => ({
-              dish: meal.dish,
-              mealType: meal.mealType,
-              initialGrams: meal.grams,
-            })),
-            { dish: snack, mealType: 'snack', initialGrams: MIN_PORTION_GRAMS },
-          ],
-          targets,
-        ),
-      );
+      candidateInputs.push([
+        ...coreCandidate.meals.map<CandidateDish>((meal) => ({
+          dish: meal.dish,
+          mealType: meal.mealType,
+          initialGrams: meal.grams,
+        })),
+        { dish: snack, mealType: 'snack', initialGrams: MIN_PORTION_GRAMS },
+      ]);
     }
   }
+  return candidateInputs;
+}
 
+function selectOptimizedMeals(
+  coreCandidates: OptimizedCandidate[],
+  optionalCandidates: OptimizedCandidate[],
+  random: () => number,
+): OptimizedDailyMenuMeal[] {
+  coreCandidates.sort(compareCandidates);
   optionalCandidates.sort(compareCandidates);
+  const bestCoreScore = coreCandidates[0].score;
   const useOptionalSnack =
     optionalCandidates.length > 0 &&
     optionalCandidates[0].score <= bestCoreScore - OPTIONAL_SNACK_IMPROVEMENT;
@@ -143,6 +203,36 @@ export function optimizeDailyMenu({
   const selectedIndex = Math.min(shufflePool.length - 1, Math.floor(random() * shufflePool.length));
 
   return shufflePool[selectedIndex].meals;
+}
+
+function createCooperativeCheckpoint(
+  signal?: AbortSignal,
+): (force?: boolean) => Promise<void> | undefined {
+  let deadline = now() + COOPERATIVE_TIME_SLICE_MS;
+
+  return (force = false) => {
+    throwIfAborted(signal);
+    if (!force && now() < deadline) {
+      return undefined;
+    }
+    return new Promise<void>((resolve) => setTimeout(resolve, 0)).then(() => {
+      throwIfAborted(signal);
+      deadline = now() + COOPERATIVE_TIME_SLICE_MS;
+    });
+  };
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) {
+    return;
+  }
+  const error = new Error('Daily menu generation was cancelled');
+  error.name = 'AbortError';
+  throw error;
+}
+
+function now(): number {
+  return typeof performance === 'undefined' ? Date.now() : performance.now();
 }
 
 function optimizeCandidate(

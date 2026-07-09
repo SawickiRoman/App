@@ -16,6 +16,7 @@ import { useTranslation } from '../../i18n';
 import { TextField } from '../../components/TextField';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { SocialButton } from '../../components/SocialButton';
+import { GoogleMark } from '../../components/GoogleMark';
 import { Screen } from '../../components/Screen';
 import {
   getUserProfile,
@@ -29,7 +30,11 @@ import {
   recordLoginFailure,
   recordLoginSuccess,
 } from '../../services/authSecurity';
-import { isGoogleSignInConfigured, useGoogleSignIn } from '../../hooks/useGoogleSignIn';
+import {
+  GOOGLE_SIGN_IN_CONFIGURATION_ERROR_CODE,
+  isGoogleSignInConfigured,
+  useGoogleSignIn,
+} from '../../hooks/useGoogleSignIn';
 import type { AuthStackParamList } from '../../navigation/AuthStack';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
@@ -42,6 +47,7 @@ export function LoginScreen({ navigation }: Props) {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [isGoogleBlocked, setIsGoogleBlocked] = useState(false);
   const googleEnabled = isGoogleSignInConfigured();
 
   async function handleLogin() {
@@ -160,7 +166,13 @@ export function LoginScreen({ navigation }: Props) {
             {googleEnabled ? (
               <GoogleLoginButton
                 onSuccess={(nextUser) => void handleGoogleSuccess(nextUser)}
-                onError={(message) => setError(message)}
+                onError={(message, isConfigurationError) => {
+                  setError(message);
+                  if (isConfigurationError) {
+                    setIsGoogleBlocked(true);
+                  }
+                }}
+                disabled={isGoogleBlocked}
               />
             ) : (
               <Text style={[styles.googleUnavailableText, { color: colors.textSecondary }]}>
@@ -190,20 +202,46 @@ export function LoginScreen({ navigation }: Props) {
 function GoogleLoginButton({
   onSuccess,
   onError,
+  disabled,
 }: {
   onSuccess: (user: User) => void;
-  onError: (message: string) => void;
+  onError: (message: string, isConfigurationError: boolean) => void;
+  disabled?: boolean;
 }) {
   const { t } = useTranslation();
-  const { promptAsync, isLoading } = useGoogleSignIn(onSuccess, (err) => onError(err.message));
+  const { promptAsync, isLoading, isReady } = useGoogleSignIn(onSuccess, (err) =>
+    onError(getGoogleSignInMessage(err, t), isGoogleSignInConfigurationDisplayError(err)),
+  );
 
   return (
     <SocialButton
       label={t('auth.continueWithGoogle')}
-      onPress={() => promptAsync()}
+      icon={<GoogleMark />}
+      onPress={() =>
+        void promptAsync().catch((err: unknown) => {
+          onError(getGoogleSignInMessage(err, t), isGoogleSignInConfigurationDisplayError(err));
+        })
+      }
       isLoading={isLoading}
+      disabled={disabled || !isReady}
     />
   );
+}
+
+function isGoogleSignInConfigurationDisplayError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === GOOGLE_SIGN_IN_CONFIGURATION_ERROR_CODE ||
+      error.message === GOOGLE_SIGN_IN_CONFIGURATION_ERROR_CODE)
+  );
+}
+
+function getGoogleSignInMessage(error: unknown, t: (key: string) => string): string {
+  if (isGoogleSignInConfigurationDisplayError(error)) {
+    return t('auth.googleConfigurationError');
+  }
+
+  return error instanceof Error ? error.message : t('auth.errorGeneric');
 }
 
 const styles = StyleSheet.create({
