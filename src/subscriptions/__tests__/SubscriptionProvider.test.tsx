@@ -87,6 +87,15 @@ function Harness() {
       <TouchableOpacity accessibilityRole="button" onPress={() => subscription.restore()}>
         <Text>restore</Text>
       </TouchableOpacity>
+      <TouchableOpacity
+        accessibilityRole="button"
+        onPress={() => {
+          void subscription.purchase('annual');
+          void subscription.restore();
+        }}
+      >
+        <Text>purchase and restore</Text>
+      </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" onPress={() => subscription.retry()}>
         <Text>retry</Text>
       </TouchableOpacity>
@@ -193,6 +202,35 @@ describe('SubscriptionProvider', () => {
     expect(gateway.getSnapshot).toHaveBeenCalledTimes(2);
   });
 
+  it('refreshes only on transitions into active after identity is ready', async () => {
+    const gateway = new FakeGateway();
+    const identify = new Deferred<void>();
+    gateway.identify.mockReturnValue(identify.promise);
+    const { getByTestId } = renderProvider({ gateway });
+
+    await act(async () => {
+      appStateHandler?.('active');
+    });
+    expect(gateway.getSnapshot).not.toHaveBeenCalled();
+
+    await act(async () => {
+      identify.resolve(undefined);
+      await identify.promise;
+    });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    await act(async () => {
+      appStateHandler?.('active');
+    });
+    expect(gateway.getSnapshot).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      appStateHandler?.('background');
+      appStateHandler?.('active');
+    });
+    expect(gateway.getSnapshot).toHaveBeenCalledTimes(2);
+  });
+
   it('applies customer-info listener updates', async () => {
     const { gateway, getByTestId } = renderProvider();
     await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
@@ -245,6 +283,60 @@ describe('SubscriptionProvider', () => {
       purchase.resolve({ status: 'active', snapshot: activeSnapshot });
       await purchase.promise;
     });
+  });
+
+  it('uses a synchronous busy guard for same-render purchase and restore calls', async () => {
+    const gateway = new FakeGateway();
+    const purchase = new Deferred<SubscriptionActionResult>();
+    gateway.purchase.mockReturnValue(purchase.promise);
+    const { getByText, getByTestId } = renderProvider({ gateway });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    fireEvent.press(getByText('purchase and restore'));
+
+    expect(gateway.purchase).toHaveBeenCalledTimes(1);
+    expect(gateway.restore).not.toHaveBeenCalled();
+
+    await act(async () => {
+      purchase.resolve({ status: 'active', snapshot: activeSnapshot });
+      await purchase.promise;
+    });
+  });
+
+  it('ignores stale purchase results after the UID changes', async () => {
+    const gateway = new FakeGateway();
+    const purchase = new Deferred<SubscriptionActionResult>();
+    gateway.purchase.mockReturnValue(purchase.promise);
+    const { getByText, getByTestId, rerender } = renderProvider({ gateway, userId: 'uid-1' });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    fireEvent.press(getByText('purchase'));
+    rerender(
+      <SubscriptionProvider gateway={gateway} userId="uid-2" allowDevelopmentBypass={false}>
+        <Harness />
+      </SubscriptionProvider>,
+    );
+    await waitFor(() => expect(gateway.identify).toHaveBeenCalledWith('uid-2'));
+
+    await act(async () => {
+      purchase.resolve({ status: 'active', snapshot: activeSnapshot });
+      await purchase.promise;
+    });
+
+    expect(getByTestId('status').props.children).toBe('inactive');
+  });
+
+  it('maps unexpected purchase errors to a stable generic error key', async () => {
+    const gateway = new FakeGateway();
+    gateway.purchase.mockRejectedValue(new Error('raw-store-secret'));
+    const { getByText, getByTestId } = renderProvider({ gateway });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    await act(async () => {
+      fireEvent.press(getByText('purchase'));
+    });
+
+    expect(getByTestId('errorKey').props.children).toBe('subscription.errorGeneric');
   });
 
   it('keeps the gate after a cancelled purchase', async () => {

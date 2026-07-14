@@ -33,6 +33,12 @@ interface SubscriptionProviderProps {
 }
 
 const SubscriptionContext = React.createContext<SubscriptionContextValue | null>(null);
+const STABLE_ERROR_KEYS = new Set([
+  'subscription.errorUnavailable',
+  'subscription.errorPurchaseUnconfirmed',
+  'subscription.errorRestoreNotFound',
+  'subscription.errorGeneric',
+]);
 
 function statusFromSnapshot(snapshot: SubscriptionSnapshot): SubscriptionStatus {
   return snapshot.availability;
@@ -56,6 +62,9 @@ export function SubscriptionProvider({
   const [developmentBypassActive, setDevelopmentBypassActive] = React.useState(false);
   const requestIdRef = React.useRef(0);
   const userIdRef = React.useRef<string | null>(userId ?? null);
+  const identifiedUserIdRef = React.useRef<string | null>(null);
+  const appStateRef = React.useRef(AppState.currentState);
+  const busyActionRef = React.useRef<SubscriptionBusyAction>(null);
 
   React.useEffect(() => {
     userIdRef.current = userId ?? null;
@@ -68,6 +77,24 @@ export function SubscriptionProvider({
     setErrorKey(errorKeyFromStatus(nextStatus));
   }, []);
 
+  const setBusy = React.useCallback((action: SubscriptionBusyAction) => {
+    busyActionRef.current = action;
+    setBusyAction(action);
+  }, []);
+
+  const isCurrentRequest = React.useCallback(
+    (requestId: number, expectedUserId: string | null) =>
+      requestIdRef.current === requestId && userIdRef.current === expectedUserId,
+    [],
+  );
+
+  const stablePurchaseErrorKey = React.useCallback((error: unknown) => {
+    if (error instanceof Error && STABLE_ERROR_KEYS.has(error.message)) {
+      return error.message;
+    }
+    return 'subscription.errorGeneric';
+  }, []);
+
   const refresh = React.useCallback(
     async (expectedUserId: string) => {
       const requestId = ++requestIdRef.current;
@@ -76,19 +103,19 @@ export function SubscriptionProvider({
 
       try {
         const snapshot = await gateway.getSnapshot();
-        if (requestIdRef.current !== requestId || userIdRef.current !== expectedUserId) {
+        if (!isCurrentRequest(requestId, expectedUserId)) {
           return;
         }
         applySnapshot(snapshot);
       } catch {
-        if (requestIdRef.current !== requestId || userIdRef.current !== expectedUserId) {
+        if (!isCurrentRequest(requestId, expectedUserId)) {
           return;
         }
         setStatus('unavailable');
         setErrorKey('subscription.errorUnavailable');
       }
     },
-    [applySnapshot, gateway],
+    [applySnapshot, gateway, isCurrentRequest],
   );
 
   React.useEffect(() => {
@@ -100,8 +127,9 @@ export function SubscriptionProvider({
       setStatus('idle');
       setPlans(FALLBACK_PLANS);
       setErrorKey(null);
-      setBusyAction(null);
-      void gateway.reset();
+      setBusy(null);
+      identifiedUserIdRef.current = null;
+      void gateway.reset().catch(() => undefined);
       return undefined;
     }
 
@@ -113,13 +141,10 @@ export function SubscriptionProvider({
     void (async () => {
       try {
         await gateway.identify(currentUserId);
-        if (
-          cancelled ||
-          requestIdRef.current !== requestId ||
-          userIdRef.current !== currentUserId
-        ) {
+        if (cancelled || !isCurrentRequest(requestId, currentUserId)) {
           return;
         }
+        identifiedUserIdRef.current = currentUserId;
 
         unsubscribe = gateway.subscribe((snapshot) => {
           if (userIdRef.current === currentUserId) {
@@ -128,20 +153,12 @@ export function SubscriptionProvider({
         });
 
         const snapshot = await gateway.getSnapshot();
-        if (
-          cancelled ||
-          requestIdRef.current !== requestId ||
-          userIdRef.current !== currentUserId
-        ) {
+        if (cancelled || !isCurrentRequest(requestId, currentUserId)) {
           return;
         }
         applySnapshot(snapshot);
       } catch {
-        if (
-          cancelled ||
-          requestIdRef.current !== requestId ||
-          userIdRef.current !== currentUserId
-        ) {
+        if (cancelled || !isCurrentRequest(requestId, currentUserId)) {
           return;
         }
         setStatus('unavailable');
@@ -151,14 +168,24 @@ export function SubscriptionProvider({
 
     return () => {
       cancelled = true;
+      if (identifiedUserIdRef.current === currentUserId) {
+        identifiedUserIdRef.current = null;
+      }
       unsubscribe?.();
     };
-  }, [applySnapshot, gateway, userId]);
+  }, [applySnapshot, gateway, isCurrentRequest, setBusy, userId]);
 
   React.useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
+      const previousState = appStateRef.current;
+      appStateRef.current = nextState;
       const currentUserId = userIdRef.current;
-      if (nextState === 'active' && currentUserId) {
+      if (
+        nextState === 'active' &&
+        previousState !== 'active' &&
+        currentUserId &&
+        identifiedUserIdRef.current === currentUserId
+      ) {
         void refresh(currentUserId);
       }
     });
@@ -168,14 +195,19 @@ export function SubscriptionProvider({
 
   const purchase = React.useCallback(
     async (planId: SubscriptionPlanId) => {
-      if (busyAction !== null) {
+      if (busyActionRef.current !== null) {
         return;
       }
 
-      setBusyAction('purchase');
+      const expectedUserId = userIdRef.current;
+      const requestId = ++requestIdRef.current;
+      setBusy('purchase');
       setErrorKey(null);
       try {
         const result = await gateway.purchase(planId);
+        if (!isCurrentRequest(requestId, expectedUserId)) {
+          return;
+        }
         if (result.status !== 'cancelled') {
           applySnapshot(result.snapshot);
           if (result.status !== 'active') {
@@ -183,23 +215,34 @@ export function SubscriptionProvider({
           }
         }
       } catch (error) {
-        setErrorKey(error instanceof Error ? error.message : 'subscription.errorGeneric');
+        if (isCurrentRequest(requestId, expectedUserId)) {
+          setErrorKey(stablePurchaseErrorKey(error));
+        }
       } finally {
-        setBusyAction(null);
+        if (isCurrentRequest(requestId, expectedUserId)) {
+          setBusy(null);
+        } else if (busyActionRef.current === 'purchase') {
+          busyActionRef.current = null;
+        }
       }
     },
-    [applySnapshot, busyAction, gateway],
+    [applySnapshot, gateway, isCurrentRequest, setBusy, stablePurchaseErrorKey],
   );
 
   const restore = React.useCallback(async () => {
-    if (busyAction !== null) {
+    if (busyActionRef.current !== null) {
       return;
     }
 
-    setBusyAction('restore');
+    const expectedUserId = userIdRef.current;
+    const requestId = ++requestIdRef.current;
+    setBusy('restore');
     setErrorKey(null);
     try {
       const result = await gateway.restore();
+      if (!isCurrentRequest(requestId, expectedUserId)) {
+        return;
+      }
       if (result.status !== 'cancelled') {
         applySnapshot(result.snapshot);
         if (result.status !== 'active') {
@@ -207,11 +250,17 @@ export function SubscriptionProvider({
         }
       }
     } catch {
-      setErrorKey('subscription.errorGeneric');
+      if (isCurrentRequest(requestId, expectedUserId)) {
+        setErrorKey('subscription.errorGeneric');
+      }
     } finally {
-      setBusyAction(null);
+      if (isCurrentRequest(requestId, expectedUserId)) {
+        setBusy(null);
+      } else if (busyActionRef.current === 'restore') {
+        busyActionRef.current = null;
+      }
     }
-  }, [applySnapshot, busyAction, gateway]);
+  }, [applySnapshot, gateway, isCurrentRequest, setBusy]);
 
   const retry = React.useCallback(async () => {
     const currentUserId = userIdRef.current;

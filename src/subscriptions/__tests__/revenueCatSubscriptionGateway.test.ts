@@ -19,6 +19,17 @@ const inactiveCustomer = { entitlements: { active: {} } };
 
 const mockedPurchases = Purchases as jest.Mocked<typeof Purchases>;
 
+class Deferred<T> {
+  promise: Promise<T>;
+  resolve!: (value: T) => void;
+
+  constructor() {
+    this.promise = new Promise<T>((resolve) => {
+      this.resolve = resolve;
+    });
+  }
+}
+
 function mockOfferings(packages = [annualPackage, monthlyPackage]) {
   mockedPurchases.getOfferings.mockResolvedValue({
     current: {
@@ -94,6 +105,29 @@ describe('createRevenueCatSubscriptionGateway', () => {
     });
   });
 
+  it('fetches offerings and customer info together for snapshots', async () => {
+    const offerings = new Deferred<{
+      current: { availablePackages: (typeof annualPackage | typeof monthlyPackage)[] };
+    }>();
+    mockedPurchases.getOfferings.mockReturnValue(offerings.promise as never);
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+
+    const snapshotPromise = gateway.getSnapshot();
+    await Promise.resolve();
+
+    expect(mockedPurchases.getCustomerInfo).toHaveBeenCalledTimes(1);
+
+    offerings.resolve({
+      current: {
+        availablePackages: [annualPackage, monthlyPackage],
+      },
+    });
+    await snapshotPromise;
+  });
+
   it('marks premium customer info active', async () => {
     mockedPurchases.getCustomerInfo.mockResolvedValue(activeCustomer as never);
     const gateway = createRevenueCatSubscriptionGateway({
@@ -104,6 +138,21 @@ describe('createRevenueCatSubscriptionGateway', () => {
     const snapshot = await gateway.getSnapshot();
 
     expect(snapshot.availability).toBe('active');
+  });
+
+  it('keeps active entitlement when offerings are unavailable', async () => {
+    mockedPurchases.getOfferings.mockRejectedValue(new Error('offerings unavailable'));
+    mockedPurchases.getCustomerInfo.mockResolvedValue(activeCustomer as never);
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+
+    const snapshot = await gateway.getSnapshot();
+
+    expect(snapshot.availability).toBe('active');
+    expect(snapshot.plans.annual.availableForPurchase).toBe(false);
+    expect(snapshot.plans.monthly.availableForPurchase).toBe(false);
   });
 
   it('does not purchase a missing package', async () => {

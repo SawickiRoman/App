@@ -118,7 +118,7 @@ export function createRevenueCatSubscriptionGateway(
     };
   }
 
-  async function refreshPackageCache(): Promise<void> {
+  async function refreshPackageCache(): Promise<boolean> {
     const offerings = (await purchases.getOfferings()) as Offerings;
     const nextPackages = new Map<SubscriptionPlanId, PurchasesPackage>();
 
@@ -133,6 +133,7 @@ export function createRevenueCatSubscriptionGateway(
     }
 
     packageCache = nextPackages;
+    return true;
   }
 
   async function refreshSnapshot(customerInfo?: CustomerInfo): Promise<SubscriptionSnapshot> {
@@ -140,10 +141,14 @@ export function createRevenueCatSubscriptionGateway(
       return unavailableSnapshot();
     }
 
+    const customerInfoPromise = customerInfo
+      ? Promise.resolve(customerInfo)
+      : (purchases.getCustomerInfo() as Promise<CustomerInfo>);
+    const packageRefreshPromise = refreshPackageCache().catch(() => false);
+
     try {
-      await refreshPackageCache();
-      const resolvedCustomerInfo =
-        customerInfo ?? ((await purchases.getCustomerInfo()) as CustomerInfo);
+      const resolvedCustomerInfo = await customerInfoPromise;
+      await Promise.race([packageRefreshPromise, Promise.resolve(false)]);
       return snapshotFromCustomerInfo(resolvedCustomerInfo);
     } catch {
       return unavailableSnapshot();
