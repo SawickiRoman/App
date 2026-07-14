@@ -21,20 +21,32 @@ describe('Expo native build configuration', () => {
   it('exposes platform-specific RevenueCat public SDK keys', () => {
     const originalAppleKey = process.env.EXPO_PUBLIC_REVENUECAT_APPLE_API_KEY;
     const originalGoogleKey = process.env.EXPO_PUBLIC_REVENUECAT_GOOGLE_API_KEY;
-    process.env.EXPO_PUBLIC_REVENUECAT_APPLE_API_KEY = 'appl_test';
-    process.env.EXPO_PUBLIC_REVENUECAT_GOOGLE_API_KEY = 'goog_test';
 
-    const config = createConfig({
-      config: { name: 'GoFit', slug: 'gofit' },
-    } as ConfigContext);
+    try {
+      process.env.EXPO_PUBLIC_REVENUECAT_APPLE_API_KEY = 'appl_test';
+      process.env.EXPO_PUBLIC_REVENUECAT_GOOGLE_API_KEY = 'goog_test';
 
-    expect(config.extra).toMatchObject({
-      revenueCatAppleApiKey: 'appl_test',
-      revenueCatGoogleApiKey: 'goog_test',
-    });
-    expect(config.plugins).toContain('./plugins/withPurchaseSafeLaunchMode');
+      const config = createConfig({
+        config: { name: 'GoFit', slug: 'gofit' },
+      } as ConfigContext);
 
-    process.env.EXPO_PUBLIC_REVENUECAT_APPLE_API_KEY = originalAppleKey;
-    process.env.EXPO_PUBLIC_REVENUECAT_GOOGLE_API_KEY = originalGoogleKey;
+      expect(config.extra).toMatchObject({
+        revenueCatAppleApiKey: 'appl_test',
+        revenueCatGoogleApiKey: 'goog_test',
+      });
+      expect(config.plugins).toContain('./plugins/withPurchaseSafeLaunchMode');
+    } finally {
+      if (originalAppleKey === undefined) {
+        delete process.env.EXPO_PUBLIC_REVENUECAT_APPLE_API_KEY;
+      } else {
+        process.env.EXPO_PUBLIC_REVENUECAT_APPLE_API_KEY = originalAppleKey;
+      }
+
+      if (originalGoogleKey === undefined) {
+        delete process.env.EXPO_PUBLIC_REVENUECAT_GOOGLE_API_KEY;
+      } else {
+        process.env.EXPO_PUBLIC_REVENUECAT_GOOGLE_API_KEY = originalGoogleKey;
+      }
+    }
   });
 });
