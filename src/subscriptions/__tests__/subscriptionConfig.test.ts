@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import {
+  ANNUAL_MONTHLY_EQUIVALENT_ILS,
   ANNUAL_SAVINGS_ILS,
   FALLBACK_PLANS,
   PREMIUM_ENTITLEMENT_ID,
@@ -23,6 +24,10 @@ describe('subscriptionConfig', () => {
       trialDays: 3,
     });
     expect(ANNUAL_SAVINGS_ILS).toBe(30);
+    expect(ANNUAL_MONTHLY_EQUIVALENT_ILS).toBe(12.5);
+    expect(Object.isFrozen(FALLBACK_PLANS)).toBe(true);
+    expect(Object.isFrozen(FALLBACK_PLANS.annual)).toBe(true);
+    expect(Object.isFrozen(FALLBACK_PLANS.monthly)).toBe(true);
   });
 
   it('selects the public RevenueCat key for the runtime platform', () => {
