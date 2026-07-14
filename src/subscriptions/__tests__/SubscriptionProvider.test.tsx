@@ -204,7 +204,7 @@ describe('SubscriptionProvider', () => {
 
   it('refreshes only on transitions into active after identity is ready', async () => {
     const gateway = new FakeGateway();
-    const identify = new Deferred<void>();
+    const identify = new Deferred<undefined>();
     gateway.identify.mockReturnValue(identify.promise);
     const { getByTestId } = renderProvider({ gateway });
 

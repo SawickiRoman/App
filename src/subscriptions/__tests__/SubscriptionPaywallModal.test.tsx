@@ -104,7 +104,7 @@ describe('SubscriptionPaywallModal', () => {
     expect(
       await screen.findByRole('header', { name: '3 days free. All of GoFit is yours.' }),
     ).toBeTruthy();
-    expect(screen.getByRole('radio', { name: /Annual/ })).toHaveAccessibilityState({
+    expect(screen.getByRole('radio', { name: /Annual/ }).props.accessibilityState).toMatchObject({
       checked: true,
     });
     expect(screen.getByRole('button', { name: 'Try 3 days free' })).toBeTruthy();
@@ -118,7 +118,7 @@ describe('SubscriptionPaywallModal', () => {
 
     fireEvent.press(await screen.findByRole('radio', { name: /Monthly/ }));
 
-    expect(screen.getByRole('radio', { name: /Monthly/ })).toHaveAccessibilityState({
+    expect(screen.getByRole('radio', { name: /Monthly/ }).props.accessibilityState).toMatchObject({
       checked: true,
     });
     expect(

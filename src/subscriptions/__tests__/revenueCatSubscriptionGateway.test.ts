@@ -4,12 +4,21 @@ import { waitFor } from '@testing-library/react-native';
 import { FALLBACK_PLANS } from '../subscriptionConfig';
 import { createRevenueCatSubscriptionGateway } from '../revenueCatSubscriptionGateway';
 
-const annualPackage = {
+interface TestPackage {
+  identifier: string;
+  packageType: string;
+  product: {
+    identifier: string;
+    priceString?: string;
+  };
+}
+
+const annualPackage: TestPackage = {
   identifier: '$rc_annual',
   packageType: 'ANNUAL',
   product: { identifier: 'gofit_premium_annual', priceString: '₪150.00' },
 };
-const monthlyPackage = {
+const monthlyPackage: TestPackage = {
   identifier: '$rc_monthly',
   packageType: 'MONTHLY',
   product: { identifier: 'gofit_premium_monthly', priceString: '₪15.00' },
@@ -30,7 +39,7 @@ class Deferred<T> {
   }
 }
 
-function mockOfferings(packages = [annualPackage, monthlyPackage]) {
+function mockOfferings(packages: TestPackage[] = [annualPackage, monthlyPackage]) {
   mockedPurchases.getOfferings.mockResolvedValue({
     current: {
       availablePackages: packages,
@@ -283,7 +292,7 @@ describe('createRevenueCatSubscriptionGateway', () => {
   it('removes the exact customer-info listener on unsubscribe', async () => {
     let sdkListener: ((customerInfo: typeof activeCustomer) => void) | undefined;
     mockedPurchases.addCustomerInfoUpdateListener.mockImplementation((listener) => {
-      sdkListener = listener as typeof sdkListener;
+      sdkListener = listener as unknown as typeof sdkListener;
     });
     const gateway = createRevenueCatSubscriptionGateway({
       apiKey: 'goog_key',
