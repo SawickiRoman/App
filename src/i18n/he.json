@@ -205,6 +205,10 @@
     "mealType": "סוג ארוחה",
     "addMealAction": "הוספת ארוחה",
     "invalidPortion": "יש להזין משקל מנה תקין לפני הרישום.",
+    "ingredientCount_one": "מרכיב אחד",
+    "ingredientCount_other": "{{count}} מרכיבים",
+    "noIngredientWeights": "כמויות המרכיבים עדיין לא זמינות למנה הזאת.",
+    "ingredientsUnavailable": "רשימת המרכיבים לא זמינה.",
     "dishes": {
       "oatmeal-with-milk": "דייסת שיבולת שועל עם חלב",
       "scrambled-eggs": "ביצים מקושקשות",
@@ -572,7 +576,7 @@
     "weakPassword": "הסיסמה חייבת להכיל לפחות 8 תווים.",
     "emailInUse": "האימייל הזה כבר רשום.",
     "boundaryTitle": "GoFit נתקל בשגיאה לא צפויה.",
-    "boundaryBody": "האפליקציה תפסה את השגיאה לפני שכל הסשן קרס. נסה שוב, ואם הבעיה תחזור היא תהיה זמינה ב-Sentry.",
+    "boundaryBody": "האפליקציה תפסה את השגיאה לפני שכל ההפעלה קרסה. נסו שוב; דיווח על השגיאה נשלח למפתחים.",
     "tryAgain": "לנסות שוב"
   },
   "search": {

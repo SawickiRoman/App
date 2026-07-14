@@ -65,5 +65,10 @@ service cloud.firestore {
     match /authAttempts/{attemptId} {
       allow read, write: if false;
     }
+
+    match /dailyMenuDishes/{dishId} {
+      allow read: if isSignedIn() && hasAppCheck();
+      allow write: if false;
+    }
   }
 }

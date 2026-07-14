@@ -1,0 +1,167 @@
+[
+  {
+    "id": "food-com-oatmeal-berries",
+    "name": "Oatmeal with berries",
+    "category": "Breakfast",
+    "nutritionPer100g": {
+      "calories": 118,
+      "proteinGrams": 4,
+      "fatGrams": 3,
+      "carbsGrams": 20
+    },
+    "ingredients": [
+      { "name": "Rolled oats", "quantityText": "45 g" },
+      { "name": "Milk", "quantityText": "150 ml" },
+      { "name": "Mixed berries", "quantityText": "60 g" }
+    ],
+    "source": "food-com-curated",
+    "sourceRecipeId": "seed-oatmeal-berries",
+    "hasIngredientWeights": true,
+    "dataVersion": 1
+  },
+  {
+    "id": "food-com-greek-yogurt-bowl",
+    "name": "Greek yogurt bowl",
+    "category": "Breakfast",
+    "nutritionPer100g": {
+      "calories": 132,
+      "proteinGrams": 9,
+      "fatGrams": 4,
+      "carbsGrams": 15
+    },
+    "ingredients": [
+      { "name": "Greek yogurt", "quantityText": "180 g" },
+      { "name": "Granola", "quantityText": "35 g" },
+      { "name": "Honey", "quantityText": "1 tsp" }
+    ],
+    "source": "food-com-curated",
+    "sourceRecipeId": "seed-greek-yogurt-bowl",
+    "hasIngredientWeights": true,
+    "dataVersion": 1
+  },
+  {
+    "id": "food-com-chicken-rice-bowl",
+    "name": "Chicken rice bowl",
+    "category": "Lunch",
+    "nutritionPer100g": {
+      "calories": 170,
+      "proteinGrams": 15,
+      "fatGrams": 4,
+      "carbsGrams": 20
+    },
+    "ingredients": [
+      { "name": "Chicken breast", "quantityText": "140 g" },
+      { "name": "Rice", "quantityText": "120 g cooked" },
+      { "name": "Vegetables", "quantityText": "90 g" }
+    ],
+    "source": "food-com-curated",
+    "sourceRecipeId": "seed-chicken-rice-bowl",
+    "hasIngredientWeights": true,
+    "dataVersion": 1
+  },
+  {
+    "id": "food-com-lentil-soup",
+    "name": "Lentil soup",
+    "category": "Lunch",
+    "nutritionPer100g": {
+      "calories": 96,
+      "proteinGrams": 6,
+      "fatGrams": 2,
+      "carbsGrams": 14
+    },
+    "ingredients": [
+      { "name": "Lentils", "quantityText": "90 g cooked" },
+      { "name": "Carrots", "quantityText": "45 g" },
+      { "name": "Onion", "quantityText": "30 g" },
+      { "name": "Tomato", "quantityText": "80 g" }
+    ],
+    "source": "food-com-curated",
+    "sourceRecipeId": "seed-lentil-soup",
+    "hasIngredientWeights": true,
+    "dataVersion": 1
+  },
+  {
+    "id": "food-com-salmon-potatoes",
+    "name": "Salmon with potatoes",
+    "category": "Main Course",
+    "nutritionPer100g": {
+      "calories": 184,
+      "proteinGrams": 14,
+      "fatGrams": 9,
+      "carbsGrams": 12
+    },
+    "ingredients": [
+      { "name": "Salmon", "quantityText": "150 g" },
+      { "name": "Potatoes", "quantityText": "180 g" },
+      { "name": "Olive oil", "quantityText": "1 tbsp" },
+      { "name": "Dill", "quantityText": "1 tsp" }
+    ],
+    "source": "food-com-curated",
+    "sourceRecipeId": "seed-salmon-potatoes",
+    "hasIngredientWeights": true,
+    "dataVersion": 1
+  },
+  {
+    "id": "food-com-beef-vegetable-stew",
+    "name": "Beef vegetable stew",
+    "category": "Main Course",
+    "nutritionPer100g": {
+      "calories": 156,
+      "proteinGrams": 13,
+      "fatGrams": 7,
+      "carbsGrams": 10
+    },
+    "ingredients": [
+      { "name": "Beef", "quantityText": "130 g" },
+      { "name": "Potatoes", "quantityText": "120 g" },
+      { "name": "Carrots", "quantityText": "60 g" },
+      { "name": "Peas", "quantityText": "40 g" }
+    ],
+    "source": "food-com-curated",
+    "sourceRecipeId": "seed-beef-vegetable-stew",
+    "hasIngredientWeights": true,
+    "dataVersion": 1
+  },
+  {
+    "id": "food-com-quinoa-salad",
+    "name": "Quinoa salad",
+    "category": "Salads",
+    "nutritionPer100g": {
+      "calories": 142,
+      "proteinGrams": 5,
+      "fatGrams": 6,
+      "carbsGrams": 18
+    },
+    "ingredients": [
+      { "name": "Quinoa", "quantityText": "120 g cooked" },
+      { "name": "Cucumber", "quantityText": "60 g" },
+      { "name": "Tomato", "quantityText": "80 g" },
+      { "name": "Feta cheese", "quantityText": "35 g" }
+    ],
+    "source": "food-com-curated",
+    "sourceRecipeId": "seed-quinoa-salad",
+    "hasIngredientWeights": true,
+    "dataVersion": 1
+  },
+  {
+    "id": "food-com-hummus-vegetables",
+    "name": "Hummus with vegetables",
+    "category": "Snacks",
+    "nutritionPer100g": {
+      "calories": 150,
+      "proteinGrams": 6,
+      "fatGrams": 8,
+      "carbsGrams": 14
+    },
+    "ingredients": [
+      { "name": "Chickpeas", "quantityText": "120 g cooked" },
+      { "name": "Tahini", "quantityText": "1 tbsp" },
+      { "name": "Carrots", "quantityText": "80 g" },
+      { "name": "Cucumber", "quantityText": "80 g" }
+    ],
+    "source": "food-com-curated",
+    "sourceRecipeId": "seed-hummus-vegetables",
+    "hasIngredientWeights": true,
+    "dataVersion": 1
+  }
+]

@@ -11,6 +11,7 @@ gradle-user-home/
 build/
 android/.gradle/
 android/app/build/
+android/app/release/
 app/build/
 
 # Local IDE/tool state and generated diagnostics.

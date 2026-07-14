@@ -5,8 +5,9 @@ apply plugin: "com.facebook.react"
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 def nodeExecutable = System.getenv("NODE_BINARY") ?: "node"
 def nodeCommand = { args -> [nodeExecutable] + args }
-def sentryAutoUploadDisabled = System.getenv("SENTRY_DISABLE_AUTO_UPLOAD") == "true"
-def sentryAutoUploadConfigured = ["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"].every { key ->
+def glitchTipAutoUploadDisabled = System.getenv("GLITCHTIP_DISABLE_AUTO_UPLOAD") == "true"
+def glitchTipUrl = System.getenv("SENTRY_URL")?.trim()?.replaceAll('/+$', '')
+def glitchTipAutoUploadConfigured = glitchTipUrl == "https://app.glitchtip.com" && ["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"].every { key ->
     def value = System.getenv(key)
     return value != null && !value.trim().isEmpty()
 }
@@ -89,10 +90,10 @@ def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBu
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
-if (!sentryAutoUploadDisabled && sentryAutoUploadConfigured) {
+if (!glitchTipAutoUploadDisabled && glitchTipAutoUploadConfigured) {
     apply from: new File(nodeCommand(["--print", "require('path').dirname(require.resolve('@sentry/react-native/package.json'))"]).execute().text.trim(), "sentry.gradle")
 } else {
-    logger.lifecycle("Sentry source map upload is disabled for this build. Set SENTRY_AUTH_TOKEN, SENTRY_ORG, and SENTRY_PROJECT to enable it.")
+    logger.lifecycle("GlitchTip source map upload is disabled for this build. Set SENTRY_URL=https://app.glitchtip.com, SENTRY_AUTH_TOKEN, SENTRY_ORG, and SENTRY_PROJECT to enable it.")
 }
 
 android {

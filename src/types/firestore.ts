@@ -10,6 +10,28 @@ export interface UserGoalTargets {
   waterMl: number;
 }
 
+export interface DailyMenuIngredient {
+  name: string;
+  quantityText: string;
+}
+
+export interface DailyMenuDishDoc {
+  name: string;
+  category: 'Breakfast' | 'Lunch' | 'Main Course' | 'Salads' | 'Sides' | 'Snacks' | 'Desserts';
+  nutritionPer100g: {
+    calories: number;
+    proteinGrams: number;
+    fatGrams: number;
+    carbsGrams: number;
+  };
+  ingredients: DailyMenuIngredient[];
+  source: string;
+  sourceRecipeId: string;
+  hasIngredientWeights: boolean;
+  dataVersion: number;
+  updatedAt: unknown;
+}
+
 export interface UserGoalOverrides {
   calories: number | null;
   proteinGrams: number | null;

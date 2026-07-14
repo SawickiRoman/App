@@ -10,6 +10,7 @@ Object.defineProperty(globalThis, '__ExpoImportMetaRegistry', {
   configurable: true,
 });
 
+// GlitchTip's supported React Native transport uses the Sentry-compatible SDK.
 jest.mock('@sentry/react-native', () => ({
   init: jest.fn(),
   setUser: jest.fn(),

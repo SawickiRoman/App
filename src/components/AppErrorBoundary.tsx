@@ -4,7 +4,7 @@ import { Screen } from './Screen';
 import { useTheme } from '../theme';
 import { radius, spacing } from '../theme/tokens';
 import i18n from '../i18n';
-import { captureAppException } from '../services/sentry';
+import { captureAppException } from '../services/glitchtip';
 
 interface State {
   error: Error | null;

@@ -57,6 +57,9 @@ GoogleService-Info.plist
 *.keystore
 *.jks
 sentry.properties
+.sentryclirc
+.glitchtip-cli.rc
+android/app/release/
 
 # Do not commit plain-text signing info
 release/*.properties

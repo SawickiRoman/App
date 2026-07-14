@@ -5,7 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppErrorBoundary } from './src/components/AppErrorBoundary';
 import i18n from './src/i18n';
 import { registerNotificationDiagnostics } from './src/services/notificationDiagnostics';
-import { initializeSentry, syncSentryUser } from './src/services/sentry';
+import { initializeGlitchTip, syncGlitchTipUser } from './src/services/glitchtip';
 import { ThemeProvider, useTheme } from './src/theme';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { useAuthStore } from './src/store/authStore';
@@ -20,7 +20,7 @@ import {
   useSubscription,
 } from './src/subscriptions';
 
-initializeSentry();
+initializeGlitchTip();
 
 interface RevenueCatExtraConfig {
   revenueCatAppleApiKey?: string;
@@ -72,14 +72,7 @@ function AppContent() {
   }, [language]);
 
   React.useEffect(() => {
-    syncSentryUser(
-      user
-        ? {
-            id: user.uid,
-            email: user.email,
-          }
-        : null,
-    );
+    syncGlitchTipUser(user ? { id: user.uid } : null);
   }, [user]);
 
   return (

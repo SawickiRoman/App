@@ -17,7 +17,7 @@ Replace GoFit's Sentry-facing error-reporting integration with hosted GlitchTip 
 
 The project-owned integration boundary will move from `src/services/sentry.ts` to `src/services/glitchtip.ts`. It will expose `initializeGlitchTip`, `captureAppException`, `syncGlitchTipUser`, and `isGlitchTipEnabled`. Application code will import only this GlitchTip-named boundary; Sentry naming will remain solely in third-party SDK imports and compatible build variables required by the tooling.
 
-`app.config.ts` will read `EXPO_PUBLIC_GLITCHTIP_DSN` and expose it as `extra.glitchTipDsn`. The SDK will initialize only when that value is present. Initialization will explicitly set `autoSessionTracking: false`, `tracesSampleRate: 0`, and `sendDefaultPii: false`. Native frame tracking will remain enabled for crash diagnosis.
+`app.config.ts` will read `EXPO_PUBLIC_GLITCHTIP_DSN` and expose it as `extra.glitchTipDsn`. The SDK will initialize only when that value is present. Initialization will explicitly set `enableAutoSessionTracking: false`, `tracesSampleRate: 0`, and `sendDefaultPii: false`. Native frame tracking will remain enabled for crash diagnosis.
 
 The existing Sentry Expo plugin and Metro config will remain because they provide the native integration and source-map metadata expected by the React Native SDK. Android's source-map upload integration will be configured for hosted GlitchTip through compatible `SENTRY_*` build variables, including `SENTRY_URL=https://app.glitchtip.com`. Upload will run only when all required credentials are present; otherwise the build will continue without uploading artifacts.
 
@@ -47,7 +47,7 @@ Unit tests for `src/services/glitchtip.ts` will cover:
 
 - initialization when a GlitchTip DSN exists;
 - no initialization when the DSN is absent;
-- errors-only settings (`tracesSampleRate: 0` and `autoSessionTracking: false`);
+- errors-only settings (`tracesSampleRate: 0` and `enableAutoSessionTracking: false`);
 - PII protection (`sendDefaultPii: false`);
 - UID-only user context and clearing on sign-out;
 - captured exceptions and React component-stack context;

@@ -1,10 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import basicDishesJson from '../assets/data/basicDishes.json';
-import type { MealType, UserGoalTargets } from '../types/firestore';
+import type { DailyMenuDishDoc, MealType, UserGoalTargets } from '../types/firestore';
 import { optimizeDailyMenu, optimizeDailyMenuAsync } from './dailyMenuOptimizer';
 
 const DAILY_MENU_STORAGE_PREFIX = 'gofit:dailyMenu:';
-export const DAILY_MENU_GENERATOR_VERSION = 2;
+export const DAILY_MENU_GENERATOR_VERSION = 4;
 
 export type BasicDishCategory =
   | 'Breakfast'
@@ -20,6 +20,11 @@ export interface BasicDish {
   category: BasicDishCategory;
   name: string;
   nutritionPer100g: DailyMenuNutrition;
+  ingredients?: DailyMenuDishDoc['ingredients'];
+  source?: string;
+  sourceRecipeId?: string;
+  hasIngredientWeights?: boolean;
+  dataVersion?: number;
 }
 
 export interface DailyMenuNutrition {

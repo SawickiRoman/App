@@ -91,7 +91,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     googleIosClientId: process.env.GOOGLE_IOS_CLIENT_ID,
     huaweiAppGalleryAppId: process.env.HUAWEI_APPGALLERY_APP_ID,
     huaweiHealthKitEnabled: process.env.HUAWEI_HEALTH_KIT_ENABLED === 'true',
-    sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
+    glitchTipDsn: process.env.EXPO_PUBLIC_GLITCHTIP_DSN,
     revenueCatAppleApiKey: process.env.EXPO_PUBLIC_REVENUECAT_APPLE_API_KEY,
     revenueCatGoogleApiKey: process.env.EXPO_PUBLIC_REVENUECAT_GOOGLE_API_KEY,
   },

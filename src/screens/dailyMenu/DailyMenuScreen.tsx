@@ -17,7 +17,6 @@ import { useTranslation } from '../../i18n';
 import {
   addDishToDailyMenu,
   generateDailyMenuAsync,
-  getBasicDishCatalog,
   getDailyMenuForDate,
   removeMealFromDailyMenu,
   replaceDailyMenuMeal,
@@ -26,6 +25,7 @@ import {
   type DailyMenu,
   type DailyMenuMeal,
 } from '../../services/dailyMenu';
+import { getDailyMenuCatalogWithCache } from '../../services/dailyMenuCatalog';
 import { addMealToDay } from '../../services/dayMeals';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
@@ -38,6 +38,17 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
 }
 
+function areCatalogsEquivalent(left: BasicDish[], right: BasicDish[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((dish, index) => dish.id === right[index]?.id && dish.name === right[index]?.name)
+  );
+}
+
+function formatIngredientLine(ingredient: NonNullable<BasicDish['ingredients']>[number]): string {
+  return `${ingredient.quantityText} ${ingredient.name}`.trim();
+}
+
 export function DailyMenuScreen() {
   const { colors } = useTheme();
   const { t } = useTranslation();
@@ -47,6 +58,7 @@ export function DailyMenuScreen() {
   const [query, setQuery] = React.useState('');
   const [replaceMealId, setReplaceMealId] = React.useState<string | null>(null);
   const [registerMeal, setRegisterMeal] = React.useState<DailyMenuMeal | null>(null);
+  const [detailMeal, setDetailMeal] = React.useState<DailyMenuMeal | null>(null);
   const [registerMealType, setRegisterMealType] = React.useState<MealType>('breakfast');
   const [portionText, setPortionText] = React.useState('');
   const [isSaving, setIsSaving] = React.useState(false);
@@ -56,7 +68,7 @@ export function DailyMenuScreen() {
   const shuffleControllerRef = React.useRef<AbortController | null>(null);
   const shuffleInFlightRef = React.useRef(false);
   const dateKey = format(new Date(), 'yyyy-MM-dd');
-  const catalog = React.useMemo(() => getBasicDishCatalog(), []);
+  const [catalog, setCatalog] = React.useState<BasicDish[]>([]);
 
   const loadMenu = React.useCallback(async () => {
     loadControllerRef.current?.abort();
@@ -70,14 +82,21 @@ export function DailyMenuScreen() {
     setMenu(null);
     setLoadState('loading');
     try {
+      const nextCatalog = await getDailyMenuCatalogWithCache();
+      if (controller.signal.aborted) {
+        return;
+      }
       const nextMenu = await getDailyMenuForDate({
         uid: user.uid,
         dateKey,
         goals: currentProfile.goals,
-        dishes: catalog,
+        dishes: nextCatalog,
         signal: controller.signal,
       });
       if (!controller.signal.aborted) {
+        setCatalog((currentCatalog) =>
+          areCatalogsEquivalent(currentCatalog, nextCatalog) ? currentCatalog : nextCatalog,
+        );
         setMenu(nextMenu);
         setLoadState('ready');
       }
@@ -86,7 +105,7 @@ export function DailyMenuScreen() {
         setLoadState('error');
       }
     }
-  }, [catalog, currentProfile?.goals, dateKey, user?.uid]);
+  }, [currentProfile?.goals, dateKey, user?.uid]);
 
   React.useEffect(() => {
     void loadMenu();
@@ -321,21 +340,34 @@ export function DailyMenuScreen() {
                     { backgroundColor: colors.surface, borderColor: colors.border },
                   ]}
                 >
-                  <Text style={[styles.mealType, { color: colors.primary }]}>
-                    {t(`meal.${meal.mealType}`)}
-                  </Text>
-                  <Text style={[styles.mealName, { color: colors.textPrimary }]}>
-                    {getLocalizedDishName(meal.dish)}
-                  </Text>
-                  <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                    {t('dailyMenu.mealSummary', {
-                      grams: meal.grams,
-                      calories: meal.nutrition.calories,
-                      protein: meal.nutrition.proteinGrams,
-                      fat: meal.nutrition.fatGrams,
-                      carbs: meal.nutrition.carbsGrams,
-                    })}
-                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setDetailMeal(meal)}
+                    style={styles.mealCardBody}
+                  >
+                    <Text style={[styles.mealType, { color: colors.primary }]}>
+                      {t(`meal.${meal.mealType}`)}
+                    </Text>
+                    <Text style={[styles.mealName, { color: colors.textPrimary }]}>
+                      {getLocalizedDishName(meal.dish)}
+                    </Text>
+                    <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                      {t('dailyMenu.mealSummary', {
+                        grams: meal.grams,
+                        calories: meal.nutrition.calories,
+                        protein: meal.nutrition.proteinGrams,
+                        fat: meal.nutrition.fatGrams,
+                        carbs: meal.nutrition.carbsGrams,
+                      })}
+                    </Text>
+                    {meal.dish.ingredients?.length ? (
+                      <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                        {t('dailyMenu.ingredientCount', {
+                          count: meal.dish.ingredients.length,
+                        })}
+                      </Text>
+                    ) : null}
+                  </Pressable>
                   <View style={styles.actions}>
                     <SmallAction
                       label={t('dailyMenu.change')}
@@ -415,6 +447,56 @@ export function DailyMenuScreen() {
           </View>
         </View>
       </Modal>
+
+      <Modal animationType="slide" transparent visible={Boolean(detailMeal)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surfaceElevated }]}>
+            {detailMeal ? (
+              <>
+                <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                  {getLocalizedDishName(detailMeal.dish)}
+                </Text>
+                <Text style={[styles.mealType, { color: colors.primary }]}>
+                  {t(`meal.${detailMeal.mealType}`)}
+                </Text>
+                <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                  {t('dailyMenu.mealSummary', {
+                    grams: detailMeal.grams,
+                    calories: detailMeal.nutrition.calories,
+                    protein: detailMeal.nutrition.proteinGrams,
+                    fat: detailMeal.nutrition.fatGrams,
+                    carbs: detailMeal.nutrition.carbsGrams,
+                  })}
+                </Text>
+                {detailMeal.dish.ingredients?.length ? (
+                  <>
+                    <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>
+                      {t('dailyMenu.ingredientCount', {
+                        count: detailMeal.dish.ingredients.length,
+                      })}
+                    </Text>
+                    <View style={styles.ingredientList}>
+                      {detailMeal.dish.ingredients.map((ingredient, index) => (
+                        <Text
+                          key={`${ingredient.name}-${index}`}
+                          style={[styles.ingredientText, { color: colors.textPrimary }]}
+                        >
+                          {formatIngredientLine(ingredient)}
+                        </Text>
+                      ))}
+                    </View>
+                  </>
+                ) : (
+                  <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                    {t('dailyMenu.ingredientsUnavailable')}
+                  </Text>
+                )}
+                <SmallAction label={t('common.cancel')} onPress={() => setDetailMeal(null)} />
+              </>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </Screen>
   );
 }
@@ -449,10 +531,13 @@ const styles = StyleSheet.create({
   summary: { borderRadius: radius.md, padding: spacing.md, gap: spacing.xs },
   summaryValue: { ...typography.title2 },
   mealCard: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm },
+  mealCardBody: { gap: spacing.sm },
   mealType: { ...typography.label },
   mealName: { ...typography.headline },
   meta: { ...typography.footnote },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  ingredientList: { gap: spacing.xs },
+  ingredientText: { ...typography.body },
   smallAction: { minHeight: 40, justifyContent: 'center', paddingHorizontal: spacing.sm },
   modalBackdrop: {
     flex: 1,

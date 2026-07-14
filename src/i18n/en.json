@@ -204,7 +204,11 @@
     "portionLabel": "Portion weight in grams",
     "mealType": "Meal type",
     "addMealAction": "Add meal",
-    "invalidPortion": "Enter a valid portion weight before logging."
+    "invalidPortion": "Enter a valid portion weight before logging.",
+    "ingredientCount_one": "{{count}} ingredient",
+    "ingredientCount_other": "{{count}} ingredients",
+    "noIngredientWeights": "Ingredient quantities are not available for this dish yet.",
+    "ingredientsUnavailable": "Ingredient list unavailable."
   },
   "stats": {
     "title": "Stats",
@@ -524,7 +528,7 @@
     "weakPassword": "Password must be at least 8 characters.",
     "emailInUse": "This email is already registered.",
     "boundaryTitle": "GoFit hit an unexpected error.",
-    "boundaryBody": "The app caught the error before it could crash the whole session. Try again, and if the issue repeats it will be available in Sentry.",
+    "boundaryBody": "The app caught the error before it could crash the whole session. Try again; the issue has been reported to the developers.",
     "tryAgain": "Try Again"
   },
   "search": {

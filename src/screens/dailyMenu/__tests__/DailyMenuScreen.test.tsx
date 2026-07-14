@@ -6,6 +6,7 @@ import { spacing } from '../../../theme/tokens';
 import { useAuthStore } from '../../../store/authStore';
 import { DailyMenuScreen } from '../DailyMenuScreen';
 import * as DailyMenuService from '../../../services/dailyMenu';
+import { getDailyMenuCatalogWithCache } from '../../../services/dailyMenuCatalog';
 import { addMealToDay } from '../../../services/dayMeals';
 import i18n from '../../../i18n';
 
@@ -18,6 +19,9 @@ jest.mock('react-native-safe-area-context', () => {
 });
 
 jest.mock('../../../services/dailyMenu');
+jest.mock('../../../services/dailyMenuCatalog', () => ({
+  getDailyMenuCatalogWithCache: jest.fn(),
+}));
 jest.mock('../../../services/dayMeals', () => ({ addMealToDay: jest.fn() }));
 
 const dish = {
@@ -25,6 +29,14 @@ const dish = {
   category: 'Breakfast' as const,
   name: 'Oatmeal with milk',
   nutritionPer100g: { calories: 120, proteinGrams: 4, fatGrams: 3, carbsGrams: 19 },
+  ingredients: [
+    { name: 'Oats', quantityText: '40 g' },
+    { name: 'Milk', quantityText: '120 ml' },
+  ],
+  source: 'food-com',
+  sourceRecipeId: 'recipe-1',
+  hasIngredientWeights: false,
+  dataVersion: 1,
 };
 const menu = {
   dateKey: '2026-06-09',
@@ -57,6 +69,7 @@ beforeEach(() => {
   void i18n.changeLanguage('en');
   (DailyMenuService.getDailyMenuForDate as jest.Mock).mockResolvedValue(menu);
   (DailyMenuService.getBasicDishCatalog as jest.Mock).mockReturnValue([dish]);
+  (getDailyMenuCatalogWithCache as jest.Mock).mockResolvedValue([dish]);
   (DailyMenuService.generateDailyMenu as jest.Mock).mockReturnValue(menu);
   (DailyMenuService.generateDailyMenuAsync as jest.Mock).mockResolvedValue(menu);
   (DailyMenuService.saveDailyMenu as jest.Mock).mockResolvedValue(undefined);
@@ -90,6 +103,10 @@ it('loads today’s menu, asks for a meal type, and logs a chosen portion', asyn
   );
 
   await waitFor(() => expect(screen.getByText('Oatmeal with milk')).toBeTruthy());
+  expect(getDailyMenuCatalogWithCache).toHaveBeenCalled();
+  expect(DailyMenuService.getDailyMenuForDate).toHaveBeenCalledWith(
+    expect.objectContaining({ dishes: [dish] }),
+  );
   fireEvent.press(screen.getByText('Register'));
   fireEvent.changeText(screen.getByLabelText('Portion weight in grams'), '250');
   fireEvent.press(screen.getByText('Dinner'));
@@ -109,6 +126,65 @@ it('loads today’s menu, asks for a meal type, and logs a chosen portion', asyn
       }),
     ),
   );
+});
+
+it('opens a meal detail view with ingredient count and ingredient names', async () => {
+  const screen = render(
+    <ThemeProvider>
+      <DailyMenuScreen />
+    </ThemeProvider>,
+  );
+
+  await waitFor(() => expect(screen.getByText('Oatmeal with milk')).toBeTruthy());
+  fireEvent.press(screen.getByText('Oatmeal with milk'));
+
+  expect(screen.getAllByText('2 ingredients').length).toBeGreaterThanOrEqual(1);
+  expect(screen.getByText('40 g Oats')).toBeTruthy();
+  expect(screen.getByText('120 ml Milk')).toBeTruthy();
+  expect(screen.queryByText('Ingredient quantities are not available for this dish yet.')).toBeNull();
+});
+
+it('shows ingredient count on the meal card before opening details', async () => {
+  const screen = render(
+    <ThemeProvider>
+      <DailyMenuScreen />
+    </ThemeProvider>,
+  );
+
+  await waitFor(() => expect(screen.getByText('Oatmeal with milk')).toBeTruthy());
+
+  expect(screen.getByText('2 ingredients')).toBeTruthy();
+});
+
+it('shows an unavailable ingredient message when details are missing', async () => {
+  (DailyMenuService.getDailyMenuForDate as jest.Mock).mockResolvedValueOnce({
+    ...menu,
+    meals: [{ ...menu.meals[0], dish: { ...dish, ingredients: [] } }],
+  });
+  const screen = render(
+    <ThemeProvider>
+      <DailyMenuScreen />
+    </ThemeProvider>,
+  );
+
+  await waitFor(() => expect(screen.getByText('Oatmeal with milk')).toBeTruthy());
+  fireEvent.press(screen.getByText('Oatmeal with milk'));
+
+  expect(screen.getByText('Ingredient list unavailable.')).toBeTruthy();
+});
+
+it('does not open meal details when an action button is pressed', async () => {
+  const screen = render(
+    <ThemeProvider>
+      <DailyMenuScreen />
+    </ThemeProvider>,
+  );
+
+  await waitFor(() => expect(screen.getByText('Oatmeal with milk')).toBeTruthy());
+  fireEvent.press(screen.getByText('Change'));
+
+  expect(screen.queryByText('40 g Oats')).toBeNull();
+  expect(screen.queryByText('Ingredient quantities are not available for this dish yet.')).toBeNull();
 });
 
 it('shows the header and a menu-only loading state before generation finishes', () => {
@@ -286,6 +362,8 @@ it('cancels loading without showing an error when the screen unmounts', async ()
       <DailyMenuScreen />
     </ThemeProvider>,
   );
+
+  await waitFor(() => expect(receivedSignal).toBeDefined());
   screen.unmount();
 
   await act(async () => {
