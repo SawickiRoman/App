@@ -47,6 +47,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     '@react-native-firebase/app-check',
     '@react-native-google-signin/google-signin',
     '@sentry/react-native',
+    './plugins/withPurchaseSafeLaunchMode',
+    [
+      'expo-build-properties',
+      {
+        android: {
+          minSdkVersion: 26,
+        },
+      },
+    ],
     'expo-health-connect',
     'expo-localization',
     'expo-secure-store',
@@ -82,5 +91,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     huaweiAppGalleryAppId: process.env.HUAWEI_APPGALLERY_APP_ID,
     huaweiHealthKitEnabled: process.env.HUAWEI_HEALTH_KIT_ENABLED === 'true',
     sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
+    revenueCatAppleApiKey: process.env.EXPO_PUBLIC_REVENUECAT_APPLE_API_KEY,
+    revenueCatGoogleApiKey: process.env.EXPO_PUBLIC_REVENUECAT_GOOGLE_API_KEY,
   },
 });
