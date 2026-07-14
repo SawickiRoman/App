@@ -397,6 +397,70 @@ describe('SubscriptionProvider', () => {
     expect(getByTestId('busyAction').props.children).toBe('none');
   });
 
+  it('does not let an old stale purchase clear a newer purchase busy state', async () => {
+    const gateway = new FakeGateway();
+    const oldPurchase = new Deferred<SubscriptionActionResult>();
+    const newPurchase = new Deferred<SubscriptionActionResult>();
+    gateway.purchase
+      .mockReturnValueOnce(oldPurchase.promise)
+      .mockReturnValueOnce(newPurchase.promise);
+    const { getByText, getByTestId, rerender } = renderProvider({ gateway, userId: 'uid-1' });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    fireEvent.press(getByText('purchase'));
+    rerender(
+      <SubscriptionProvider gateway={gateway} userId="uid-2" allowDevelopmentBypass={false}>
+        <Harness />
+      </SubscriptionProvider>,
+    );
+    await waitFor(() => expect(getByTestId('busyAction').props.children).toBe('none'));
+    fireEvent.press(getByText('purchase'));
+    expect(getByTestId('busyAction').props.children).toBe('purchase');
+
+    await act(async () => {
+      oldPurchase.resolve({ status: 'active', snapshot: activeSnapshot });
+      await oldPurchase.promise;
+    });
+
+    expect(getByTestId('busyAction').props.children).toBe('purchase');
+
+    await act(async () => {
+      newPurchase.resolve({ status: 'active', snapshot: activeSnapshot });
+      await newPurchase.promise;
+    });
+  });
+
+  it('does not let an old stale restore clear a newer restore busy state', async () => {
+    const gateway = new FakeGateway();
+    const oldRestore = new Deferred<SubscriptionActionResult>();
+    const newRestore = new Deferred<SubscriptionActionResult>();
+    gateway.restore.mockReturnValueOnce(oldRestore.promise).mockReturnValueOnce(newRestore.promise);
+    const { getByText, getByTestId, rerender } = renderProvider({ gateway, userId: 'uid-1' });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    fireEvent.press(getByText('restore'));
+    rerender(
+      <SubscriptionProvider gateway={gateway} userId="uid-2" allowDevelopmentBypass={false}>
+        <Harness />
+      </SubscriptionProvider>,
+    );
+    await waitFor(() => expect(getByTestId('busyAction').props.children).toBe('none'));
+    fireEvent.press(getByText('restore'));
+    expect(getByTestId('busyAction').props.children).toBe('restore');
+
+    await act(async () => {
+      oldRestore.resolve({ status: 'active', snapshot: activeSnapshot });
+      await oldRestore.promise;
+    });
+
+    expect(getByTestId('busyAction').props.children).toBe('restore');
+
+    await act(async () => {
+      newRestore.resolve({ status: 'active', snapshot: activeSnapshot });
+      await newRestore.promise;
+    });
+  });
+
   it('maps unexpected purchase errors to a stable generic error key', async () => {
     const gateway = new FakeGateway();
     gateway.purchase.mockRejectedValue(new Error('raw-store-secret'));

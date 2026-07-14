@@ -65,6 +65,7 @@ export function SubscriptionProvider({
   const identifiedUserIdRef = React.useRef<string | null>(null);
   const appStateRef = React.useRef(AppState.currentState);
   const busyActionRef = React.useRef<SubscriptionBusyAction>(null);
+  const busyRequestIdRef = React.useRef<number | null>(null);
 
   React.useEffect(() => {
     userIdRef.current = userId ?? null;
@@ -77,10 +78,14 @@ export function SubscriptionProvider({
     setErrorKey(errorKeyFromStatus(nextStatus));
   }, []);
 
-  const setBusy = React.useCallback((action: SubscriptionBusyAction) => {
-    busyActionRef.current = action;
-    setBusyAction(action);
-  }, []);
+  const setBusy = React.useCallback(
+    (action: SubscriptionBusyAction, requestId: number | null = null) => {
+      busyActionRef.current = action;
+      busyRequestIdRef.current = action ? requestId : null;
+      setBusyAction(action);
+    },
+    [],
+  );
 
   const isCurrentRequest = React.useCallback(
     (requestId: number, expectedUserId: string | null) =>
@@ -201,7 +206,7 @@ export function SubscriptionProvider({
 
       const expectedUserId = userIdRef.current;
       const requestId = ++requestIdRef.current;
-      setBusy('purchase');
+      setBusy('purchase', requestId);
       setErrorKey(null);
       try {
         const result = await gateway.purchase(planId);
@@ -221,7 +226,7 @@ export function SubscriptionProvider({
       } finally {
         if (isCurrentRequest(requestId, expectedUserId)) {
           setBusy(null);
-        } else if (busyActionRef.current === 'purchase') {
+        } else if (busyActionRef.current === 'purchase' && busyRequestIdRef.current === requestId) {
           setBusy(null);
         }
       }
@@ -236,7 +241,7 @@ export function SubscriptionProvider({
 
     const expectedUserId = userIdRef.current;
     const requestId = ++requestIdRef.current;
-    setBusy('restore');
+    setBusy('restore', requestId);
     setErrorKey(null);
     try {
       const result = await gateway.restore();
@@ -256,7 +261,7 @@ export function SubscriptionProvider({
     } finally {
       if (isCurrentRequest(requestId, expectedUserId)) {
         setBusy(null);
-      } else if (busyActionRef.current === 'restore') {
+      } else if (busyActionRef.current === 'restore' && busyRequestIdRef.current === requestId) {
         setBusy(null);
       }
     }
