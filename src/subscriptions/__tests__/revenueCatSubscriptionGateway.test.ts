@@ -1,0 +1,194 @@
+import Purchases, { PURCHASES_ERROR_CODE } from 'react-native-purchases';
+import { waitFor } from '@testing-library/react-native';
+
+import { FALLBACK_PLANS } from '../subscriptionConfig';
+import { createRevenueCatSubscriptionGateway } from '../revenueCatSubscriptionGateway';
+
+const annualPackage = {
+  identifier: '$rc_annual',
+  packageType: 'ANNUAL',
+  product: { identifier: 'gofit_premium_annual', priceString: '₪150.00' },
+};
+const monthlyPackage = {
+  identifier: '$rc_monthly',
+  packageType: 'MONTHLY',
+  product: { identifier: 'gofit_premium_monthly', priceString: '₪15.00' },
+};
+const activeCustomer = { entitlements: { active: { premium: { identifier: 'premium' } } } };
+const inactiveCustomer = { entitlements: { active: {} } };
+
+const mockedPurchases = Purchases as jest.Mocked<typeof Purchases>;
+
+function mockOfferings(packages = [annualPackage, monthlyPackage]) {
+  mockedPurchases.getOfferings.mockResolvedValue({
+    current: {
+      availablePackages: packages,
+    },
+  } as never);
+}
+
+describe('createRevenueCatSubscriptionGateway', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockOfferings();
+    mockedPurchases.getCustomerInfo.mockResolvedValue(inactiveCustomer as never);
+    mockedPurchases.logIn.mockResolvedValue({ customerInfo: inactiveCustomer } as never);
+    mockedPurchases.logOut.mockResolvedValue(inactiveCustomer as never);
+    mockedPurchases.purchasePackage.mockResolvedValue({ customerInfo: activeCustomer } as never);
+    mockedPurchases.restorePurchases.mockResolvedValue(activeCustomer as never);
+  });
+
+  it('returns unavailable without a platform SDK key', async () => {
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: '   ',
+      purchases: mockedPurchases,
+    });
+
+    const snapshot = await gateway.getSnapshot();
+
+    expect(snapshot).toEqual({
+      availability: 'unavailable',
+      plans: FALLBACK_PLANS,
+    });
+    expect(mockedPurchases.configure).not.toHaveBeenCalled();
+    expect(mockedPurchases.getOfferings).not.toHaveBeenCalled();
+  });
+
+  it('configures once and identifies the Firebase UID', async () => {
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+
+    await gateway.identify('uid-1');
+    await gateway.identify('uid-1');
+    await gateway.identify('uid-2');
+
+    expect(mockedPurchases.configure).toHaveBeenCalledTimes(1);
+    expect(mockedPurchases.configure).toHaveBeenCalledWith({ apiKey: 'goog_key' });
+    expect(mockedPurchases.logIn).toHaveBeenCalledTimes(2);
+    expect(mockedPurchases.logIn).toHaveBeenNthCalledWith(1, 'uid-1');
+    expect(mockedPurchases.logIn).toHaveBeenNthCalledWith(2, 'uid-2');
+  });
+
+  it('maps annual and monthly offering packages by product ID', async () => {
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+
+    const snapshot = await gateway.getSnapshot();
+
+    expect(snapshot.availability).toBe('inactive');
+    expect(snapshot.plans.annual).toMatchObject({
+      id: 'annual',
+      productId: 'gofit_premium_annual',
+      localizedPrice: '₪150.00',
+      availableForPurchase: true,
+    });
+    expect(snapshot.plans.monthly).toMatchObject({
+      id: 'monthly',
+      productId: 'gofit_premium_monthly',
+      localizedPrice: '₪15.00',
+      availableForPurchase: true,
+    });
+  });
+
+  it('marks premium customer info active', async () => {
+    mockedPurchases.getCustomerInfo.mockResolvedValue(activeCustomer as never);
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+
+    const snapshot = await gateway.getSnapshot();
+
+    expect(snapshot.availability).toBe('active');
+  });
+
+  it('does not purchase a missing package', async () => {
+    mockOfferings([annualPackage]);
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+    await gateway.getSnapshot();
+
+    await expect(gateway.purchase('monthly')).rejects.toThrow('subscription.errorUnavailable');
+
+    expect(mockedPurchases.purchasePackage).not.toHaveBeenCalled();
+  });
+
+  it('maps store-sheet cancellation to cancelled without throwing', async () => {
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+    await gateway.getSnapshot();
+    mockedPurchases.purchasePackage.mockRejectedValue({
+      code: PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR,
+      receipt: 'secret-receipt',
+    });
+
+    await expect(gateway.purchase('annual')).resolves.toEqual({ status: 'cancelled' });
+  });
+
+  it('requires active premium after purchase', async () => {
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+    await gateway.getSnapshot();
+    mockedPurchases.purchasePackage.mockResolvedValue({ customerInfo: inactiveCustomer } as never);
+
+    const result = await gateway.purchase('annual');
+
+    expect(result.status).toBe('inactive');
+    expect(result).toMatchObject({
+      snapshot: {
+        availability: 'inactive',
+      },
+    });
+  });
+
+  it('restores and returns the refreshed entitlement', async () => {
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+
+    const result = await gateway.restore();
+
+    expect(result.status).toBe('active');
+    expect(result).toMatchObject({
+      snapshot: {
+        availability: 'active',
+      },
+    });
+  });
+
+  it('removes the exact customer-info listener on unsubscribe', async () => {
+    let sdkListener: ((customerInfo: typeof activeCustomer) => void) | undefined;
+    mockedPurchases.addCustomerInfoUpdateListener.mockImplementation((listener) => {
+      sdkListener = listener as typeof sdkListener;
+    });
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+    const domainListener = jest.fn();
+
+    const unsubscribe = gateway.subscribe(domainListener);
+    sdkListener?.(activeCustomer);
+    await waitFor(() => {
+      expect(domainListener).toHaveBeenCalledWith(
+        expect.objectContaining({
+          availability: 'active',
+        }),
+      );
+    });
+    unsubscribe();
+
+    expect(mockedPurchases.removeCustomerInfoUpdateListener).toHaveBeenCalledWith(sdkListener);
+  });
+});
