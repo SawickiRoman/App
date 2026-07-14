@@ -1,0 +1,329 @@
+import React from 'react';
+import { AppState, Text, TouchableOpacity, View } from 'react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+
+import { FALLBACK_PLANS } from '../subscriptionConfig';
+import { SubscriptionProvider, useSubscription } from '../SubscriptionProvider';
+import type {
+  SubscriptionActionResult,
+  SubscriptionGateway,
+  SubscriptionPlanId,
+  SubscriptionSnapshot,
+} from '../subscriptionGateway';
+
+const activeSnapshot: SubscriptionSnapshot = {
+  availability: 'active',
+  plans: FALLBACK_PLANS,
+};
+const inactiveSnapshot: SubscriptionSnapshot = {
+  availability: 'inactive',
+  plans: FALLBACK_PLANS,
+};
+const unavailableSnapshot: SubscriptionSnapshot = {
+  availability: 'unavailable',
+  plans: FALLBACK_PLANS,
+};
+
+class Deferred<T> {
+  promise: Promise<T>;
+  resolve!: (value: T) => void;
+  reject!: (error: unknown) => void;
+
+  constructor() {
+    this.promise = new Promise<T>((resolve, reject) => {
+      this.resolve = resolve;
+      this.reject = reject;
+    });
+  }
+}
+
+class FakeGateway implements SubscriptionGateway {
+  identify = jest.fn(async (_userId: string) => undefined);
+  reset = jest.fn(async () => undefined);
+  getSnapshot = jest.fn(async () => this.snapshot);
+  purchase = jest.fn(async (_planId: SubscriptionPlanId) => this.purchaseResult);
+  restore = jest.fn(async () => this.restoreResult);
+  listeners = new Set<(snapshot: SubscriptionSnapshot) => void>();
+  snapshot = inactiveSnapshot;
+  purchaseResult: SubscriptionActionResult = { status: 'active', snapshot: activeSnapshot };
+  restoreResult: SubscriptionActionResult = { status: 'active', snapshot: activeSnapshot };
+  unsubscribe = jest.fn();
+
+  subscribe(listener: (snapshot: SubscriptionSnapshot) => void) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+      this.unsubscribe();
+    };
+  }
+
+  emit(snapshot: SubscriptionSnapshot) {
+    for (const listener of this.listeners) {
+      listener(snapshot);
+    }
+  }
+}
+
+const removeAppStateListener = jest.fn();
+let appStateHandler: ((state: string) => void) | null = null;
+
+function Harness() {
+  const subscription = useSubscription();
+
+  return (
+    <View>
+      <Text testID="status">{subscription.status}</Text>
+      <Text testID="busyAction">{subscription.busyAction ?? 'none'}</Text>
+      <Text testID="errorKey">{subscription.errorKey ?? 'none'}</Text>
+      <Text testID="developmentBypassActive">
+        {subscription.developmentBypassActive ? 'yes' : 'no'}
+      </Text>
+      <Text testID="canUseDevelopmentBypass">
+        {subscription.canUseDevelopmentBypass ? 'yes' : 'no'}
+      </Text>
+      <TouchableOpacity accessibilityRole="button" onPress={() => subscription.purchase('annual')}>
+        <Text>purchase</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" onPress={() => subscription.restore()}>
+        <Text>restore</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" onPress={() => subscription.retry()}>
+        <Text>retry</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        accessibilityRole="button"
+        onPress={() => subscription.bypassForDevelopment()}
+      >
+        <Text>bypass</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+function renderProvider({
+  gateway = new FakeGateway(),
+  userId = 'uid-1',
+  allowDevelopmentBypass = false,
+}: {
+  gateway?: FakeGateway;
+  userId?: string | null;
+  allowDevelopmentBypass?: boolean;
+} = {}) {
+  const screen = render(
+    <SubscriptionProvider
+      gateway={gateway}
+      userId={userId}
+      allowDevelopmentBypass={allowDevelopmentBypass}
+    >
+      <Harness />
+    </SubscriptionProvider>,
+  );
+
+  return { ...screen, gateway };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  appStateHandler = null;
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, handler) => {
+    appStateHandler = handler as (state: string) => void;
+    return { remove: removeAppStateListener };
+  });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+describe('SubscriptionProvider', () => {
+  it('stays idle and does not initialize without an onboarded user ID', () => {
+    const { gateway, getByTestId } = renderProvider({ userId: null });
+
+    expect(getByTestId('status').props.children).toBe('idle');
+    expect(gateway.identify).not.toHaveBeenCalled();
+    expect(gateway.getSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('identifies the user before loading subscription state', async () => {
+    const gateway = new FakeGateway();
+    const calls: string[] = [];
+    gateway.identify.mockImplementation(async () => {
+      calls.push('identify');
+    });
+    gateway.getSnapshot.mockImplementation(async () => {
+      calls.push('snapshot');
+      return inactiveSnapshot;
+    });
+
+    renderProvider({ gateway });
+
+    await waitFor(() => expect(calls).toEqual(['identify', 'snapshot']));
+  });
+
+  it('shows active only when premium is active', async () => {
+    const gateway = new FakeGateway();
+    gateway.snapshot = activeSnapshot;
+
+    const { getByTestId, rerender } = renderProvider({ gateway });
+
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('active'));
+
+    gateway.snapshot = inactiveSnapshot;
+    rerender(
+      <SubscriptionProvider gateway={gateway} userId="uid-2" allowDevelopmentBypass={false}>
+        <Harness />
+      </SubscriptionProvider>,
+    );
+
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+  });
+
+  it('refreshes when the app returns to the foreground', async () => {
+    const gateway = new FakeGateway();
+    const { getByTestId } = renderProvider({ gateway });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+    gateway.snapshot = activeSnapshot;
+
+    await act(async () => {
+      appStateHandler?.('background');
+      appStateHandler?.('active');
+    });
+
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('active'));
+    expect(gateway.getSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it('applies customer-info listener updates', async () => {
+    const { gateway, getByTestId } = renderProvider();
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    act(() => gateway.emit(activeSnapshot));
+
+    expect(getByTestId('status').props.children).toBe('active');
+  });
+
+  it('ignores a stale first user request after the UID changes', async () => {
+    const gateway = new FakeGateway();
+    const firstSnapshot = new Deferred<SubscriptionSnapshot>();
+    gateway.getSnapshot
+      .mockReturnValueOnce(firstSnapshot.promise)
+      .mockResolvedValueOnce(activeSnapshot);
+
+    const { getByTestId, rerender } = renderProvider({ gateway, userId: 'uid-1' });
+    await waitFor(() => expect(gateway.getSnapshot).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <SubscriptionProvider gateway={gateway} userId="uid-2" allowDevelopmentBypass={false}>
+        <Harness />
+      </SubscriptionProvider>,
+    );
+
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('active'));
+    await act(async () => {
+      firstSnapshot.resolve(inactiveSnapshot);
+      await firstSnapshot.promise;
+    });
+
+    expect(getByTestId('status').props.children).toBe('active');
+  });
+
+  it('uses one busy guard for purchase and restore', async () => {
+    const gateway = new FakeGateway();
+    const purchase = new Deferred<SubscriptionActionResult>();
+    gateway.purchase.mockReturnValue(purchase.promise);
+    const { getByTestId, getByText } = renderProvider({ gateway });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    fireEvent.press(getByText('purchase'));
+    fireEvent.press(getByText('restore'));
+
+    expect(getByTestId('busyAction').props.children).toBe('purchase');
+    expect(gateway.purchase).toHaveBeenCalledTimes(1);
+    expect(gateway.restore).not.toHaveBeenCalled();
+
+    await act(async () => {
+      purchase.resolve({ status: 'active', snapshot: activeSnapshot });
+      await purchase.promise;
+    });
+  });
+
+  it('keeps the gate after a cancelled purchase', async () => {
+    const gateway = new FakeGateway();
+    gateway.purchaseResult = { status: 'cancelled' };
+    const { getByTestId, getByText } = renderProvider({ gateway });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    await act(async () => {
+      fireEvent.press(getByText('purchase'));
+    });
+
+    expect(getByTestId('status').props.children).toBe('inactive');
+    expect(getByTestId('errorKey').props.children).toBe('none');
+  });
+
+  it('clears the gate after active purchase or restore', async () => {
+    const gateway = new FakeGateway();
+    const { getByTestId, getByText } = renderProvider({ gateway });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    await act(async () => {
+      fireEvent.press(getByText('purchase'));
+    });
+    expect(getByTestId('status').props.children).toBe('active');
+
+    gateway.snapshot = inactiveSnapshot;
+    await act(async () => {
+      fireEvent.press(getByText('restore'));
+    });
+    expect(getByTestId('status').props.children).toBe('active');
+  });
+
+  it('reports unavailable and supports retry', async () => {
+    const gateway = new FakeGateway();
+    gateway.snapshot = unavailableSnapshot;
+    const { getByTestId, getByText } = renderProvider({ gateway });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('unavailable'));
+    expect(getByTestId('errorKey').props.children).toBe('subscription.errorUnavailable');
+
+    gateway.snapshot = activeSnapshot;
+    await act(async () => {
+      fireEvent.press(getByText('retry'));
+    });
+
+    expect(getByTestId('status').props.children).toBe('active');
+  });
+
+  it('allows an in-memory bypass only when allowDevelopmentBypass is true', async () => {
+    const { getByTestId, getByText, rerender, gateway } = renderProvider({
+      allowDevelopmentBypass: false,
+    });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    act(() => fireEvent.press(getByText('bypass')));
+    expect(getByTestId('developmentBypassActive').props.children).toBe('no');
+
+    rerender(
+      <SubscriptionProvider gateway={gateway} userId="uid-1" allowDevelopmentBypass>
+        <Harness />
+      </SubscriptionProvider>,
+    );
+    act(() => fireEvent.press(getByText('bypass')));
+
+    expect(getByTestId('status').props.children).toBe('active');
+    expect(getByTestId('developmentBypassActive').props.children).toBe('yes');
+  });
+
+  it('resets the gateway when the user ID is cleared', async () => {
+    const { gateway, rerender } = renderProvider();
+    await waitFor(() => expect(gateway.identify).toHaveBeenCalledWith('uid-1'));
+
+    rerender(
+      <SubscriptionProvider gateway={gateway} userId={null} allowDevelopmentBypass={false}>
+        <Harness />
+      </SubscriptionProvider>,
+    );
+
+    await waitFor(() => expect(gateway.reset).toHaveBeenCalledTimes(1));
+    expect(gateway.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
