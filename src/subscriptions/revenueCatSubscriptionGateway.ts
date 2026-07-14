@@ -144,15 +144,18 @@ export function createRevenueCatSubscriptionGateway(
     const customerInfoPromise = customerInfo
       ? Promise.resolve(customerInfo)
       : (purchases.getCustomerInfo() as Promise<CustomerInfo>);
-    const packageRefreshPromise = refreshPackageCache().catch(() => false);
+    const packageRefreshPromise = refreshPackageCache();
 
-    try {
-      const resolvedCustomerInfo = await customerInfoPromise;
-      await Promise.race([packageRefreshPromise, Promise.resolve(false)]);
-      return snapshotFromCustomerInfo(resolvedCustomerInfo);
-    } catch {
-      return unavailableSnapshot();
+    const [customerInfoResult] = await Promise.allSettled([
+      customerInfoPromise,
+      packageRefreshPromise,
+    ]);
+
+    if (customerInfoResult.status === 'fulfilled') {
+      return snapshotFromCustomerInfo(customerInfoResult.value);
     }
+
+    return unavailableSnapshot();
   }
 
   function actionResultFromSnapshot(snapshot: SubscriptionSnapshot): SubscriptionActionResult {

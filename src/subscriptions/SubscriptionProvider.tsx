@@ -122,12 +122,12 @@ export function SubscriptionProvider({
     const currentUserId = userId ?? null;
     const requestId = ++requestIdRef.current;
     setDevelopmentBypassActive(false);
+    setBusy(null);
 
     if (!currentUserId) {
       setStatus('idle');
       setPlans(FALLBACK_PLANS);
       setErrorKey(null);
-      setBusy(null);
       identifiedUserIdRef.current = null;
       void gateway.reset().catch(() => undefined);
       return undefined;

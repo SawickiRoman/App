@@ -324,6 +324,31 @@ describe('SubscriptionProvider', () => {
     });
 
     expect(getByTestId('status').props.children).toBe('inactive');
+    expect(getByTestId('busyAction').props.children).toBe('none');
+  });
+
+  it('ignores stale restore results after the UID changes and clears busy state', async () => {
+    const gateway = new FakeGateway();
+    const restore = new Deferred<SubscriptionActionResult>();
+    gateway.restore.mockReturnValue(restore.promise);
+    const { getByText, getByTestId, rerender } = renderProvider({ gateway, userId: 'uid-1' });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    fireEvent.press(getByText('restore'));
+    rerender(
+      <SubscriptionProvider gateway={gateway} userId="uid-2" allowDevelopmentBypass={false}>
+        <Harness />
+      </SubscriptionProvider>,
+    );
+    await waitFor(() => expect(gateway.identify).toHaveBeenCalledWith('uid-2'));
+
+    await act(async () => {
+      restore.resolve({ status: 'active', snapshot: activeSnapshot });
+      await restore.promise;
+    });
+
+    expect(getByTestId('status').props.children).toBe('inactive');
+    expect(getByTestId('busyAction').props.children).toBe('none');
   });
 
   it('maps unexpected purchase errors to a stable generic error key', async () => {

@@ -125,7 +125,10 @@ describe('createRevenueCatSubscriptionGateway', () => {
         availablePackages: [annualPackage, monthlyPackage],
       },
     });
-    await snapshotPromise;
+    const snapshot = await snapshotPromise;
+
+    expect(snapshot.plans.annual.availableForPurchase).toBe(true);
+    expect(snapshot.plans.annual.localizedPrice).toBe('₪150.00');
   });
 
   it('marks premium customer info active', async () => {
@@ -155,6 +158,22 @@ describe('createRevenueCatSubscriptionGateway', () => {
     expect(snapshot.plans.monthly.availableForPurchase).toBe(false);
   });
 
+  it('falls back to approved ILS display when store price strings are absent', async () => {
+    mockOfferings([
+      { ...annualPackage, product: { identifier: 'gofit_premium_annual' } },
+      { ...monthlyPackage, product: { identifier: 'gofit_premium_monthly' } },
+    ]);
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+
+    const snapshot = await gateway.getSnapshot();
+
+    expect(snapshot.plans.annual.localizedPrice).toBe(FALLBACK_PLANS.annual.localizedPrice);
+    expect(snapshot.plans.monthly.localizedPrice).toBe(FALLBACK_PLANS.monthly.localizedPrice);
+  });
+
   it('does not purchase a missing package', async () => {
     mockOfferings([annualPackage]);
     const gateway = createRevenueCatSubscriptionGateway({
@@ -166,6 +185,18 @@ describe('createRevenueCatSubscriptionGateway', () => {
     await expect(gateway.purchase('monthly')).rejects.toThrow('subscription.errorUnavailable');
 
     expect(mockedPurchases.purchasePackage).not.toHaveBeenCalled();
+  });
+
+  it('passes the cached matching package to purchasePackage', async () => {
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+    await gateway.getSnapshot();
+
+    await gateway.purchase('monthly');
+
+    expect(mockedPurchases.purchasePackage).toHaveBeenCalledWith(monthlyPackage);
   });
 
   it('maps store-sheet cancellation to cancelled without throwing', async () => {
@@ -180,6 +211,21 @@ describe('createRevenueCatSubscriptionGateway', () => {
     });
 
     await expect(gateway.purchase('annual')).resolves.toEqual({ status: 'cancelled' });
+  });
+
+  it('sanitizes non-cancellation purchase errors', async () => {
+    const gateway = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+    await gateway.getSnapshot();
+    mockedPurchases.purchasePackage.mockRejectedValue({
+      code: 'network',
+      message: 'receipt-token-customer-payload',
+    });
+
+    await expect(gateway.purchase('annual')).rejects.toThrow('subscription.errorGeneric');
+    await expect(gateway.purchase('annual')).rejects.not.toThrow('receipt-token-customer-payload');
   });
 
   it('requires active premium after purchase', async () => {
@@ -216,6 +262,24 @@ describe('createRevenueCatSubscriptionGateway', () => {
     });
   });
 
+  it('resets identity and logs out only after configuration', async () => {
+    const unconfigured = createRevenueCatSubscriptionGateway({
+      apiKey: '',
+      purchases: mockedPurchases,
+    });
+    await unconfigured.reset();
+    expect(mockedPurchases.logOut).not.toHaveBeenCalled();
+
+    const configured = createRevenueCatSubscriptionGateway({
+      apiKey: 'goog_key',
+      purchases: mockedPurchases,
+    });
+    await configured.identify('uid-1');
+    await configured.reset();
+
+    expect(mockedPurchases.logOut).toHaveBeenCalledTimes(1);
+  });
+
   it('removes the exact customer-info listener on unsubscribe', async () => {
     let sdkListener: ((customerInfo: typeof activeCustomer) => void) | undefined;
     mockedPurchases.addCustomerInfoUpdateListener.mockImplementation((listener) => {
@@ -233,6 +297,12 @@ describe('createRevenueCatSubscriptionGateway', () => {
       expect(domainListener).toHaveBeenCalledWith(
         expect.objectContaining({
           availability: 'active',
+          plans: expect.objectContaining({
+            annual: expect.objectContaining({
+              availableForPurchase: true,
+              localizedPrice: '₪150.00',
+            }),
+          }),
         }),
       );
     });
