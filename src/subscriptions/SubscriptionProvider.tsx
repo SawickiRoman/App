@@ -222,7 +222,7 @@ export function SubscriptionProvider({
         if (isCurrentRequest(requestId, expectedUserId)) {
           setBusy(null);
         } else if (busyActionRef.current === 'purchase') {
-          busyActionRef.current = null;
+          setBusy(null);
         }
       }
     },
@@ -257,7 +257,7 @@ export function SubscriptionProvider({
       if (isCurrentRequest(requestId, expectedUserId)) {
         setBusy(null);
       } else if (busyActionRef.current === 'restore') {
-        busyActionRef.current = null;
+        setBusy(null);
       }
     }
   }, [applySnapshot, gateway, isCurrentRequest, setBusy]);

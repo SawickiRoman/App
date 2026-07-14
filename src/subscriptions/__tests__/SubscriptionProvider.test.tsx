@@ -351,6 +351,52 @@ describe('SubscriptionProvider', () => {
     expect(getByTestId('busyAction').props.children).toBe('none');
   });
 
+  it('clears busy state when refresh invalidates an in-flight purchase', async () => {
+    const gateway = new FakeGateway();
+    const purchase = new Deferred<SubscriptionActionResult>();
+    gateway.purchase.mockReturnValue(purchase.promise);
+    const { getByText, getByTestId } = renderProvider({ gateway });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    fireEvent.press(getByText('purchase'));
+    await act(async () => {
+      appStateHandler?.('background');
+      appStateHandler?.('active');
+    });
+    await waitFor(() => expect(gateway.getSnapshot).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      purchase.resolve({ status: 'active', snapshot: activeSnapshot });
+      await purchase.promise;
+    });
+
+    expect(getByTestId('status').props.children).toBe('inactive');
+    expect(getByTestId('busyAction').props.children).toBe('none');
+  });
+
+  it('clears busy state when refresh invalidates an in-flight restore', async () => {
+    const gateway = new FakeGateway();
+    const restore = new Deferred<SubscriptionActionResult>();
+    gateway.restore.mockReturnValue(restore.promise);
+    const { getByText, getByTestId } = renderProvider({ gateway });
+    await waitFor(() => expect(getByTestId('status').props.children).toBe('inactive'));
+
+    fireEvent.press(getByText('restore'));
+    await act(async () => {
+      appStateHandler?.('background');
+      appStateHandler?.('active');
+    });
+    await waitFor(() => expect(gateway.getSnapshot).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      restore.resolve({ status: 'active', snapshot: activeSnapshot });
+      await restore.promise;
+    });
+
+    expect(getByTestId('status').props.children).toBe('inactive');
+    expect(getByTestId('busyAction').props.children).toBe('none');
+  });
+
   it('maps unexpected purchase errors to a stable generic error key', async () => {
     const gateway = new FakeGateway();
     gateway.purchase.mockRejectedValue(new Error('raw-store-secret'));
