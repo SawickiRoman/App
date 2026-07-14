@@ -29,6 +29,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
     permissions: [
+      'com.android.vending.BILLING',
       'android.permission.RECORD_AUDIO',
       'android.permission.SCHEDULE_EXACT_ALARM',
       'android.permission.ACTIVITY_RECOGNITION',
