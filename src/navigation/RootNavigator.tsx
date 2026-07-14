@@ -20,6 +20,7 @@ import { getSettingsWithCache } from '../services/settings';
 import { recordSessionHeartbeat } from '../services/sessionSecurity';
 import { sweepExpiredDayCaches } from '../services/offlineCache';
 import { isWeightReminderNotificationRequest } from '../services/weightReminders';
+import { SubscriptionGate } from '../subscriptions';
 import {
   WeightPromptModalScreen,
   type WeightPromptModalParams,
@@ -34,6 +35,14 @@ export type RootStackParamList = {
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+function GatedAppTabs() {
+  return (
+    <SubscriptionGate>
+      <AppTabs />
+    </SubscriptionGate>
+  );
+}
 
 function SplashGate() {
   const { colors } = useTheme();
@@ -173,7 +182,7 @@ export function RootNavigator() {
         {isHydrating ? (
           <Stack.Screen name="Auth" component={SplashGate} />
         ) : user && profile?.onboardingComplete ? (
-          <Stack.Screen name="App" component={AppTabs} />
+          <Stack.Screen name="App" component={GatedAppTabs} />
         ) : user && profile ? (
           <Stack.Screen name="Onboarding" component={OnboardingStack} />
         ) : (

@@ -26,6 +26,33 @@ jest.mock('react-native/Libraries/Modal/Modal', () => {
   };
 });
 
+jest.mock('expo-blur', () => ({
+  BlurView: ({ children }: { children?: unknown }) => children,
+}));
+
+jest.mock('expo-constants', () => ({
+  expoConfig: {
+    extra: {},
+  },
+}));
+
+jest.mock('expo-status-bar', () => ({
+  StatusBar: () => null,
+}));
+
+jest.mock('@sentry/react-native', () => ({
+  captureException: jest.fn(),
+  init: jest.fn(),
+  setUser: jest.fn(),
+  withScope: jest.fn((callback: (scope: { setContext: jest.Mock }) => void) =>
+    callback({ setContext: jest.fn() }),
+  ),
+}));
+
+jest.mock('../src/components/AppErrorBoundary', () => ({
+  AppErrorBoundary: ({ children }: { children: unknown }) => children,
+}));
+
 function createMockUser(
   params: {
     uid?: string;
@@ -154,6 +181,50 @@ const mockFoodRuntime: {
   searchResults: OpenFoodFactsFood[];
 } = {
   searchResults: [],
+};
+
+const mockSubscriptionPlans = {
+  annual: {
+    id: 'annual',
+    productId: 'gofit_premium_annual',
+    localizedPrice: '₪150.00',
+    priceIls: 150,
+    trialDays: 3,
+    availableForPurchase: true,
+    selectedByDefault: true,
+  },
+  monthly: {
+    id: 'monthly',
+    productId: 'gofit_premium_monthly',
+    localizedPrice: '₪15.00',
+    priceIls: 15,
+    trialDays: 3,
+    availableForPurchase: true,
+  },
+};
+
+const mockSubscriptionGateway = {
+  identify: jest.fn(async () => undefined),
+  reset: jest.fn(async () => undefined),
+  getSnapshot: jest.fn(async () => ({
+    availability: 'active',
+    plans: mockSubscriptionPlans,
+  })),
+  purchase: jest.fn(async () => ({
+    status: 'active',
+    snapshot: {
+      availability: 'active',
+      plans: mockSubscriptionPlans,
+    },
+  })),
+  restore: jest.fn(async () => ({
+    status: 'active',
+    snapshot: {
+      availability: 'active',
+      plans: mockSubscriptionPlans,
+    },
+  })),
+  subscribe: jest.fn(() => () => undefined),
 };
 
 function emitDayUpdate(): void {
@@ -450,6 +521,27 @@ jest.mock('../src/services/premadeDishes', () => ({
   savePremadeDish: jest.fn(),
 }));
 
+jest.mock('../src/subscriptions', () => {
+  return {
+    SubscriptionProvider: ({ children }: { children: unknown }) => children,
+    SubscriptionGate: ({ children }: { children: unknown }) => children,
+    useSubscription: () => ({
+      status: 'active',
+      plans: mockSubscriptionPlans,
+      busyAction: null,
+      errorKey: null,
+      developmentBypassActive: false,
+      canUseDevelopmentBypass: false,
+      purchase: jest.fn(async () => undefined),
+      restore: jest.fn(async () => undefined),
+      retry: jest.fn(async () => undefined),
+      bypassForDevelopment: jest.fn(),
+    }),
+    getRevenueCatApiKey: jest.fn(() => 'mock-revenuecat-key'),
+    createRevenueCatSubscriptionGateway: jest.fn(() => mockSubscriptionGateway),
+  };
+});
+
 function resetMockState(): void {
   mockAuthRuntime.authUser = null;
   mockAuthRuntime.refreshedUser = null;
@@ -462,6 +554,12 @@ function resetMockState(): void {
   mockDashboardRuntime.daySubscriber = null;
   mockDashboardRuntime.weekSubscriber = null;
   mockFoodRuntime.searchResults = [];
+  mockSubscriptionGateway.identify.mockClear();
+  mockSubscriptionGateway.reset.mockClear();
+  mockSubscriptionGateway.getSnapshot.mockClear();
+  mockSubscriptionGateway.purchase.mockClear();
+  mockSubscriptionGateway.restore.mockClear();
+  mockSubscriptionGateway.subscribe.mockClear();
 }
 
 function renderApp() {
