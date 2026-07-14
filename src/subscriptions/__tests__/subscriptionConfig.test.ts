@@ -1,0 +1,41 @@
+import { Platform } from 'react-native';
+
+import {
+  ANNUAL_SAVINGS_ILS,
+  FALLBACK_PLANS,
+  PREMIUM_ENTITLEMENT_ID,
+  getRevenueCatApiKey,
+  getRenewalDisclosureKey,
+} from '../subscriptionConfig';
+
+describe('subscriptionConfig', () => {
+  it('defines the approved entitlement, prices, trial, and annual savings', () => {
+    expect(PREMIUM_ENTITLEMENT_ID).toBe('premium');
+    expect(FALLBACK_PLANS.annual).toMatchObject({
+      productId: 'gofit_premium_annual',
+      priceIls: 150,
+      trialDays: 3,
+      selectedByDefault: true,
+    });
+    expect(FALLBACK_PLANS.monthly).toMatchObject({
+      productId: 'gofit_premium_monthly',
+      priceIls: 15,
+      trialDays: 3,
+    });
+    expect(ANNUAL_SAVINGS_ILS).toBe(30);
+  });
+
+  it('selects the public RevenueCat key for the runtime platform', () => {
+    const original = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { value: 'android' });
+    expect(getRevenueCatApiKey({ apple: 'appl_key', google: 'goog_key' })).toBe('goog_key');
+    Object.defineProperty(Platform, 'OS', { value: 'ios' });
+    expect(getRevenueCatApiKey({ apple: 'appl_key', google: 'goog_key' })).toBe('appl_key');
+    Object.defineProperty(Platform, 'OS', { value: original });
+  });
+
+  it('maps each plan to a distinct auto-renewal disclosure', () => {
+    expect(getRenewalDisclosureKey('annual')).toBe('subscription.renewalAnnual');
+    expect(getRenewalDisclosureKey('monthly')).toBe('subscription.renewalMonthly');
+  });
+});
