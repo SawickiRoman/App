@@ -3,6 +3,16 @@ import type { ConfigContext } from 'expo/config';
 import createConfig from '../app.config';
 
 describe('Expo native build configuration', () => {
+  const originalSubscriptionGateEnabled = process.env.SUBSCRIPTION_GATE_ENABLED;
+
+  afterEach(() => {
+    if (originalSubscriptionGateEnabled === undefined) {
+      delete process.env.SUBSCRIPTION_GATE_ENABLED;
+    } else {
+      process.env.SUBSCRIPTION_GATE_ENABLED = originalSubscriptionGateEnabled;
+    }
+  });
+
   it('preserves Android API 26 as the minimum SDK during clean prebuilds', () => {
     const config = createConfig({
       config: { name: 'GoFit', slug: 'gofit' },
@@ -56,5 +66,23 @@ describe('Expo native build configuration', () => {
         process.env.EXPO_PUBLIC_REVENUECAT_GOOGLE_API_KEY = originalGoogleKey;
       }
     }
+  });
+
+  it.each([
+    ['false', false],
+    ['FALSE', true],
+    [undefined, true],
+  ])('parses SUBSCRIPTION_GATE_ENABLED=%s as %s', (buildValue, expectedEnabled) => {
+    if (buildValue === undefined) {
+      delete process.env.SUBSCRIPTION_GATE_ENABLED;
+    } else {
+      process.env.SUBSCRIPTION_GATE_ENABLED = buildValue;
+    }
+
+    const config = createConfig({
+      config: { name: 'GoFit', slug: 'gofit' },
+    } as ConfigContext);
+
+    expect(config.extra?.subscriptionGateEnabled).toBe(expectedEnabled);
   });
 });

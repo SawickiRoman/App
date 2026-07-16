@@ -7,6 +7,7 @@ import {
   PREMIUM_ENTITLEMENT_ID,
   getRevenueCatApiKey,
   getRenewalDisclosureKey,
+  isSubscriptionGateEnabled,
 } from '../subscriptionConfig';
 
 describe('subscriptionConfig', () => {
@@ -52,5 +53,14 @@ describe('subscriptionConfig', () => {
   it('maps each plan to a distinct auto-renewal disclosure', () => {
     expect(getRenewalDisclosureKey('annual')).toBe('subscription.renewalAnnual');
     expect(getRenewalDisclosureKey('monthly')).toBe('subscription.renewalMonthly');
+  });
+
+  it('disables the subscription gate only for an explicit boolean false', () => {
+    expect(isSubscriptionGateEnabled({ subscriptionGateEnabled: false })).toBe(false);
+    expect(isSubscriptionGateEnabled({ subscriptionGateEnabled: true })).toBe(true);
+    expect(isSubscriptionGateEnabled({ subscriptionGateEnabled: 'false' })).toBe(true);
+    expect(isSubscriptionGateEnabled({})).toBe(true);
+    expect(isSubscriptionGateEnabled(undefined)).toBe(true);
+    expect(isSubscriptionGateEnabled(null)).toBe(true);
   });
 });

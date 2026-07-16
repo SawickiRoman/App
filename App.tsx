@@ -17,6 +17,7 @@ import {
   SubscriptionProvider,
   createRevenueCatSubscriptionGateway,
   getRevenueCatApiKey,
+  isSubscriptionGateEnabled,
   useSubscription,
 } from './src/subscriptions';
 
@@ -25,15 +26,21 @@ initializeGlitchTip();
 interface RevenueCatExtraConfig {
   revenueCatAppleApiKey?: string;
   revenueCatGoogleApiKey?: string;
+  subscriptionGateEnabled?: unknown;
 }
 
 function getRevenueCatExtraConfig(): RevenueCatExtraConfig {
   return (Constants.expoConfig?.extra ?? {}) as RevenueCatExtraConfig;
 }
 
-function ProductWalkthroughOverlayGate() {
+function ProductWalkthroughOverlayGate({
+  subscriptionGateEnabled,
+}: {
+  subscriptionGateEnabled: boolean;
+}) {
   const subscription = useSubscription();
   const canShowWalkthrough =
+    !subscriptionGateEnabled ||
     subscription.developmentBypassActive ||
     subscription.status === 'active' ||
     subscription.status === 'idle';
@@ -49,15 +56,19 @@ function AppContent() {
   const uid = user?.uid;
   const loadProductWalkthrough = useProductWalkthroughStore((state) => state.loadForUser);
   const subscriptionUserId = user && profile?.onboardingComplete ? user.uid : null;
+  const revenueCatExtra = React.useMemo(getRevenueCatExtraConfig, []);
+  const subscriptionGateEnabled = React.useMemo(
+    () => isSubscriptionGateEnabled(revenueCatExtra),
+    [revenueCatExtra],
+  );
   const subscriptionGateway = React.useMemo(() => {
-    const revenueCatExtra = getRevenueCatExtraConfig();
     return createRevenueCatSubscriptionGateway({
       apiKey: getRevenueCatApiKey({
         apple: revenueCatExtra.revenueCatAppleApiKey,
         google: revenueCatExtra.revenueCatGoogleApiKey,
       }),
     });
-  }, []);
+  }, [revenueCatExtra]);
 
   useHealthConnectAutoSync(uid);
 
@@ -78,8 +89,8 @@ function AppContent() {
   return (
     <SubscriptionProvider gateway={subscriptionGateway} userId={subscriptionUserId}>
       <ProductWalkthroughHost>
-        <RootNavigator />
-        <ProductWalkthroughOverlayGate />
+        <RootNavigator subscriptionGateEnabled={subscriptionGateEnabled} />
+        <ProductWalkthroughOverlayGate subscriptionGateEnabled={subscriptionGateEnabled} />
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       </ProductWalkthroughHost>
     </SubscriptionProvider>

@@ -538,6 +538,8 @@ jest.mock('../src/subscriptions', () => {
       bypassForDevelopment: jest.fn(),
     }),
     getRevenueCatApiKey: jest.fn(() => 'mock-revenuecat-key'),
+    isSubscriptionGateEnabled: (extra?: { subscriptionGateEnabled?: unknown } | null) =>
+      extra?.subscriptionGateEnabled !== false,
     createRevenueCatSubscriptionGateway: jest.fn(() => mockSubscriptionGateway),
   };
 });
