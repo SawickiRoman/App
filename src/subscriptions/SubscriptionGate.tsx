@@ -4,9 +4,15 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 import { SubscriptionPaywallModal } from './SubscriptionPaywallModal';
 import { useSubscription } from './SubscriptionProvider';
 
-export function SubscriptionGate({ children }: { children: React.ReactNode }) {
+interface SubscriptionGateProps {
+  children: React.ReactNode;
+  enabled?: boolean;
+}
+
+export function SubscriptionGate({ children, enabled = true }: SubscriptionGateProps) {
   const subscription = useSubscription();
   const blocked =
+    enabled &&
     !subscription.developmentBypassActive &&
     (subscription.status === 'checking' ||
       subscription.status === 'inactive' ||

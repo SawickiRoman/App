@@ -40,7 +40,7 @@ function createSubscription(
   };
 }
 
-function renderGate() {
+function renderGate(enabled = true) {
   return render(
     <SafeAreaProvider
       initialMetrics={{
@@ -49,7 +49,7 @@ function renderGate() {
       }}
     >
       <ThemeProvider>
-        <SubscriptionGate>
+        <SubscriptionGate enabled={enabled}>
           <TouchableOpacity accessibilityRole="button" testID="child-action">
             <Text>Child action</Text>
           </TouchableOpacity>
@@ -117,6 +117,27 @@ describe('SubscriptionGate', () => {
     expect(screen.queryByLabelText('GoFit Premium subscription required')).toBeNull();
     expect(screen.getByTestId('subscription-gate-content').props.pointerEvents).toBe('auto');
   });
+
+  it.each(['inactive', 'unavailable'] as const)(
+    'bypasses subscription presentation without mutating %s Provider state when disabled',
+    (status) => {
+      const bypassForDevelopment = jest.fn();
+      const subscription = createSubscription({ status, bypassForDevelopment });
+      mockSubscription = subscription;
+
+      const screen = renderGate(false);
+
+      expect(screen.queryByLabelText('GoFit Premium subscription required')).toBeNull();
+      const content = screen.UNSAFE_getByProps({ testID: 'subscription-gate-content' });
+      expect(content.props.pointerEvents).toBe('auto');
+      expect(content.props.importantForAccessibility).toBe('auto');
+      expect(BackHandler.addEventListener).not.toHaveBeenCalled();
+      expect(bypassForDevelopment).not.toHaveBeenCalled();
+      expect(mockSubscription).toBe(subscription);
+      expect(subscription.status).toBe(status);
+      expect(subscription.developmentBypassActive).toBe(false);
+    },
+  );
 
   it('consumes Android Back while the paywall is visible', () => {
     mockSubscription = createSubscription({ status: 'inactive' });
