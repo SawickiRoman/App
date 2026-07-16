@@ -51,6 +51,7 @@ gradle.xml
 .vs/
 .claude/settings.local.json
 .superpowers/
+.worktrees/
 .beads/
 google-services.json
 GoogleService-Info.plist
