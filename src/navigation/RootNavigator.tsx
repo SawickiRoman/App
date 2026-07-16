@@ -36,9 +36,9 @@ export type RootStackParamList = {
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-function GatedAppTabs() {
+function GatedAppTabs({ subscriptionGateEnabled }: { subscriptionGateEnabled: boolean }) {
   return (
-    <SubscriptionGate>
+    <SubscriptionGate enabled={subscriptionGateEnabled}>
       <AppTabs />
     </SubscriptionGate>
   );
@@ -64,7 +64,11 @@ function SplashGate() {
   );
 }
 
-export function RootNavigator() {
+export function RootNavigator({
+  subscriptionGateEnabled = true,
+}: {
+  subscriptionGateEnabled?: boolean;
+}) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const {
@@ -182,7 +186,9 @@ export function RootNavigator() {
         {isHydrating ? (
           <Stack.Screen name="Auth" component={SplashGate} />
         ) : user && profile?.onboardingComplete ? (
-          <Stack.Screen name="App" component={GatedAppTabs} />
+          <Stack.Screen name="App">
+            {() => <GatedAppTabs subscriptionGateEnabled={subscriptionGateEnabled} />}
+          </Stack.Screen>
         ) : user && profile ? (
           <Stack.Screen name="Onboarding" component={OnboardingStack} />
         ) : (

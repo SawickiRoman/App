@@ -12,6 +12,7 @@ const MockText = Text;
 const MockView = View;
 let mockAuthChangeUser: User | null = null;
 let mockAccountProfile: UserProfile | null = null;
+let mockSubscriptionGateEnabled: boolean | undefined;
 
 jest.mock('expo-notifications', () => ({
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
@@ -31,12 +32,15 @@ jest.mock('../AppTabs', () => ({
 }));
 
 jest.mock('../../subscriptions', () => ({
-  SubscriptionGate: ({ children }: { children: React.ReactNode }) => (
-    <MockView testID="subscription-gate">
-      <MockText>Subscription Gate</MockText>
-      {children}
-    </MockView>
-  ),
+  SubscriptionGate: ({ children, enabled }: { children: React.ReactNode; enabled?: boolean }) => {
+    mockSubscriptionGateEnabled = enabled;
+    return (
+      <MockView testID="subscription-gate">
+        <MockText>Subscription Gate</MockText>
+        {children}
+      </MockView>
+    );
+  },
 }));
 
 jest.mock('../../services/auth', () => ({
@@ -88,10 +92,10 @@ function createProfile(onboardingComplete: boolean): UserProfile {
   };
 }
 
-function renderNavigator() {
+function renderNavigator(subscriptionGateEnabled = true) {
   return render(
     <ThemeProvider>
-      <RootNavigator />
+      <RootNavigator subscriptionGateEnabled={subscriptionGateEnabled} />
     </ThemeProvider>,
   );
 }
@@ -101,6 +105,7 @@ describe('RootNavigator subscription placement', () => {
     jest.clearAllMocks();
     mockAuthChangeUser = null;
     mockAccountProfile = null;
+    mockSubscriptionGateEnabled = undefined;
     useAuthStore.setState({
       user: null,
       profile: null,
@@ -147,5 +152,21 @@ describe('RootNavigator subscription placement', () => {
 
     await waitFor(() => expect(screen.getByTestId('subscription-gate')).toBeTruthy());
     expect(screen.getByText('App Tabs')).toBeTruthy();
+  });
+
+  it('disables the subscription gate for completed profiles when configured off', async () => {
+    const user = createUser();
+    const profile = createProfile(true);
+    mockAuthChangeUser = user;
+    mockAccountProfile = profile;
+    useAuthStore.setState({
+      user,
+      profile,
+      isHydrating: false,
+    });
+    const screen = renderNavigator(false);
+
+    await waitFor(() => expect(screen.getByTestId('subscription-gate')).toBeTruthy());
+    expect(mockSubscriptionGateEnabled).toBe(false);
   });
 });
