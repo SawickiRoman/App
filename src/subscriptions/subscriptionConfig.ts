@@ -36,6 +36,14 @@ export interface RevenueCatPlatformKeys {
   google?: string;
 }
 
+export interface SubscriptionRuntimeExtra {
+  subscriptionGateEnabled?: unknown;
+}
+
+export function isSubscriptionGateEnabled(extra?: SubscriptionRuntimeExtra | null): boolean {
+  return extra?.subscriptionGateEnabled !== false;
+}
+
 function cleanApiKey(value?: string): string | undefined {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;

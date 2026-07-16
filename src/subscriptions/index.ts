@@ -8,7 +8,9 @@ export {
   TRIAL_DAYS,
   getRenewalDisclosureKey,
   getRevenueCatApiKey,
+  isSubscriptionGateEnabled,
 } from './subscriptionConfig';
+export type { SubscriptionRuntimeExtra } from './subscriptionConfig';
 export { createRevenueCatSubscriptionGateway } from './revenueCatSubscriptionGateway';
 export { SubscriptionGate } from './SubscriptionGate';
 export { SubscriptionPaywallModal } from './SubscriptionPaywallModal';
