@@ -11,6 +11,7 @@
     "web": "expo start --web",
     "build:development": "eas build -p android --profile development",
     "build:preview": "eas build -p android --profile preview",
+    "build:closed-testing": "eas build -p android --profile closed-testing",
     "build:production": "eas build -p android --profile production",
     "postinstall": "patch-package",
     "prepare": "husky",

@@ -20,9 +20,22 @@
         "buildType": "apk"
       }
     },
+    "closed-testing": {
+      "environment": "preview",
+      "distribution": "store",
+      "env": {
+        "SUBSCRIPTION_GATE_ENABLED": "false"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
     "production": {
       "environment": "production",
       "distribution": "store",
+      "env": {
+        "SUBSCRIPTION_GATE_ENABLED": "true"
+      },
       "android": {
         "buildType": "app-bundle"
       }

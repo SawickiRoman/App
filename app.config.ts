@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
+export const resolveSubscriptionGateBuildValue = (value?: string): boolean => value !== 'false';
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'GoFit',
@@ -94,5 +96,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     glitchTipDsn: process.env.EXPO_PUBLIC_GLITCHTIP_DSN,
     revenueCatAppleApiKey: process.env.EXPO_PUBLIC_REVENUECAT_APPLE_API_KEY,
     revenueCatGoogleApiKey: process.env.EXPO_PUBLIC_REVENUECAT_GOOGLE_API_KEY,
+    subscriptionGateEnabled: resolveSubscriptionGateBuildValue(
+      process.env.SUBSCRIPTION_GATE_ENABLED,
+    ),
   },
 });
