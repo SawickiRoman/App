@@ -1,9 +1,11 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 import { ThemeProvider } from '../../../theme';
 import { MoreScreen } from '../MoreScreen';
 import { useAuthStore } from '../../../store/authStore';
 import type { UserSettingsDoc } from '../../../types/firestore';
+import { deleteAccount } from '../../../services/accountDeletion';
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
@@ -38,6 +40,10 @@ jest.mock('../../../services/auth', () => ({
 
 jest.mock('../../../services/sessionSecurity', () => ({
   signOutAllDevices: jest.fn(),
+}));
+
+jest.mock('../../../services/accountDeletion', () => ({
+  deleteAccount: jest.fn(),
 }));
 
 jest.mock('../../../services/weightReminders', () => ({
@@ -94,6 +100,8 @@ function createSettings(overrides: Partial<UserSettingsDoc> = {}): UserSettingsD
     ...overrides,
   };
 }
+
+const mockDeleteAccount = deleteAccount as jest.MockedFunction<typeof deleteAccount>;
 
 function renderScreen() {
   act(() => {
@@ -164,6 +172,11 @@ async function settleAsyncState() {
 }
 
 describe('MoreScreen', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockDeleteAccount.mockResolvedValue(undefined);
+  });
+
   afterEach(() => {
     act(() => {
       useAuthStore.getState().reset();
@@ -210,6 +223,90 @@ describe('MoreScreen', () => {
     fireEvent.press(screen.getByText('Feedback'));
 
     expect(navigation.navigate).toHaveBeenCalledWith('Feedback');
+  });
+
+  it('shows account deletion last and asks for destructive confirmation', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert');
+    const { screen } = renderScreen();
+    await settleAsyncState();
+
+    const rendered = JSON.stringify(screen.toJSON());
+    expect(rendered.indexOf('Delete account')).toBeGreaterThan(
+      rendered.indexOf('Sign out all devices'),
+    );
+
+    fireEvent.press(screen.getByText('Delete account'));
+
+    expect(alertSpy).toHaveBeenCalledWith(
+      'Delete account?',
+      expect.stringContaining('permanently'),
+      expect.arrayContaining([
+        expect.objectContaining({ text: 'Cancel', style: 'cancel' }),
+        expect.objectContaining({ text: 'Delete account', style: 'destructive' }),
+      ]),
+    );
+  });
+
+  it('does not delete the account when confirmation is canceled', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert');
+    const { screen } = renderScreen();
+    await settleAsyncState();
+
+    fireEvent.press(screen.getByText('Delete account'));
+    const buttons = alertSpy.mock.calls[0][2];
+    buttons?.[0].onPress?.();
+
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('deletes once and blocks repeated deletion presses while pending', async () => {
+    let finishDeletion: (() => void) | undefined;
+    mockDeleteAccount.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finishDeletion = resolve;
+        }),
+    );
+    const alertSpy = jest.spyOn(Alert, 'alert');
+    const { screen } = renderScreen();
+    await settleAsyncState();
+
+    fireEvent.press(screen.getByText('Delete account'));
+    const buttons = alertSpy.mock.calls[0][2];
+    await act(async () => {
+      buttons?.[1].onPress?.();
+      await Promise.resolve();
+    });
+
+    expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByText('Delete account'));
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishDeletion?.();
+      await Promise.resolve();
+    });
+  });
+
+  it('shows a localized error and allows retry when deletion fails', async () => {
+    mockDeleteAccount.mockRejectedValueOnce(new Error('deletion failed'));
+    const alertSpy = jest.spyOn(Alert, 'alert');
+    const { screen } = renderScreen();
+    await settleAsyncState();
+
+    fireEvent.press(screen.getByText('Delete account'));
+    const buttons = alertSpy.mock.calls[0][2];
+    await act(async () => {
+      buttons?.[1].onPress?.();
+      await Promise.resolve();
+    });
+
+    expect(alertSpy).toHaveBeenLastCalledWith(
+      "We couldn't delete your account. Please try again.",
+    );
+
+    fireEvent.press(screen.getByText('Delete account'));
+    expect(alertSpy).toHaveBeenCalledTimes(3);
   });
 
   it('registers the goals, reminders, and appearance walkthrough targets', async () => {
