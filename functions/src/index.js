@@ -7,6 +7,7 @@ const {
   DEFAULT_TIME_ZONE,
   carryForwardMissingWeightsForAllUsers,
 } = require('./weightCarryForward');
+const { deleteAccountData } = require('./accountDeletion');
 
 admin.initializeApp();
 
@@ -214,6 +215,17 @@ exports.signOutAllDevices = onCall({ region: REGION, enforceAppCheck: true }, as
 
   return { ok: true };
 });
+
+exports.deleteAccount = onCall(
+  { region: REGION, enforceAppCheck: true, timeoutSeconds: 540 },
+  async (request) => {
+    requireAuth(request);
+    requireAppCheck(request);
+
+    await deleteAccountData({ auth: admin.auth(), db, uid: request.auth.uid });
+    return { ok: true };
+  },
+);
 
 exports.deleteExpiredUnverifiedAccounts = onSchedule(
   { region: REGION, schedule: 'every 24 hours' },

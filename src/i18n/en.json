@@ -424,7 +424,11 @@
     "logoutConfirm": "Do you want to sign out of GoFit on this device?",
     "signOutAllDevices": "Sign out all devices",
     "signOutAllDevicesBody": "Revoke refresh tokens and require every device to sign in again.",
-    "signOutAllDevicesConfirm": "Do you want to sign out of GoFit on every device?"
+    "signOutAllDevicesConfirm": "Do you want to sign out of GoFit on every device?",
+    "deleteAccount": "Delete account",
+    "deleteAccountTitle": "Delete account?",
+    "deleteAccountWarning": "This permanently deletes your account and completely erases your GoFit data. This cannot be undone. Active App Store or Google Play subscriptions must be canceled separately.",
+    "deleteAccountError": "We couldn't delete your account. Please try again."
   },
   "goals": {
     "subtitle": "Adjust your weight targets and optionally override calories or macros while keeping the tested calculation engine underneath.",

@@ -14,6 +14,7 @@ import { SettingsPickerModal } from '../../components/SettingsPickerModal';
 import { Screen } from '../../components/Screen';
 import { useTranslation } from '../../i18n';
 import type { MoreStackParamList } from '../../navigation/MoreStack';
+import { deleteAccount } from '../../services/accountDeletion';
 import { signOutSession } from '../../services/auth';
 import { signOutAllDevices } from '../../services/sessionSecurity';
 import { updateUserSettings } from '../../services/settings';
@@ -118,6 +119,7 @@ export function MoreScreen({ navigation }: Props) {
     buildDefaultLocalReminderSettings().water,
   );
   const [isSaving, setIsSaving] = React.useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = React.useState(false);
   const [activePicker, setActivePicker] = React.useState<null | 'theme' | 'weekStart' | 'language'>(
     null,
   );
@@ -270,6 +272,25 @@ export function MoreScreen({ navigation }: Props) {
     ]);
   };
 
+  const handleDeleteAccount = () => {
+    if (isDeletingAccount) return;
+
+    Alert.alert(t('more.deleteAccountTitle'), t('more.deleteAccountWarning'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('more.deleteAccount'),
+        style: 'destructive',
+        onPress: () => {
+          setIsDeletingAccount(true);
+          void deleteAccount().catch(() => {
+            setIsDeletingAccount(false);
+            Alert.alert(t('more.deleteAccountError'));
+          });
+        },
+      },
+    ]);
+  };
+
   return (
     <Screen>
       <ScrollView
@@ -412,8 +433,14 @@ export function MoreScreen({ navigation }: Props) {
             <MoreRow
               title={t('more.signOutAllDevices')}
               destructive
-              isLast
               onPress={handleSignOutAllDevices}
+            />
+            <MoreRow
+              title={t('more.deleteAccount')}
+              destructive
+              disabled={isDeletingAccount}
+              isLast
+              onPress={handleDeleteAccount}
             />
           </View>
         </View>

@@ -473,7 +473,11 @@
     "logoutConfirm": "האם להתנתק מ-GoFit במכשיר הזה?",
     "signOutAllDevices": "התנתקות מכל המכשירים",
     "signOutAllDevicesBody": "ביטול אסימוני רענון ודרישת התחברות מחדש בכל מכשיר.",
-    "signOutAllDevicesConfirm": "האם להתנתק מ-GoFit בכל המכשירים?"
+    "signOutAllDevicesConfirm": "האם להתנתק מ-GoFit בכל המכשירים?",
+    "deleteAccount": "מחיקת החשבון",
+    "deleteAccountTitle": "למחוק את החשבון?",
+    "deleteAccountWarning": "פעולה זו תמחק לצמיתות את החשבון ותמחק לחלוטין את נתוני GoFit. לא ניתן לבטל פעולה זו. יש לבטל בנפרד מינויים פעילים ב-App Store או ב-Google Play.",
+    "deleteAccountError": "לא הצלחנו למחוק את החשבון. נסו שוב."
   },
   "goals": {
     "subtitle": "עדכן את יעדי המשקל שלך ובאופן אופציונלי דרוס קלוריות או מאקרו, תוך שמירה על מנוע החישוב שנבדק מתחת.",
