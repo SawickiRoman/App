@@ -55,6 +55,7 @@ gradle.xml
 .beads/
 google-services.json
 GoogleService-Info.plist
+/google-play-service-account.json
 *.keystore
 *.jks
 sentry.properties

@@ -1,0 +1,15 @@
+diff --git a/node_modules/expo-modules-core/expo-module-gradle-plugin/settings.gradle.kts b/node_modules/expo-modules-core/expo-module-gradle-plugin/settings.gradle.kts
+new file mode 100644
+index 0000000..3dd7848
+--- /dev/null
++++ b/node_modules/expo-modules-core/expo-module-gradle-plugin/settings.gradle.kts
+@@ -0,0 +1,9 @@
++pluginManagement {
++  repositories {
++    google()
++    mavenCentral()
++    gradlePluginPortal()
++  }
++}
++
++rootProject.name = "expo-module-gradle-plugin"

@@ -8,7 +8,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'GoFit',
   slug: 'gofit',
   scheme: 'com.gofit.app',
-  version: '1.0.0',
+  version: '1.0.1',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
@@ -40,7 +40,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.health.READ_SLEEP',
       'android.permission.health.READ_WEIGHT',
     ],
-    package: 'com.gofit.app',
+    package: 'org.gofit.app',
   },
   web: {
     favicon: './assets/favicon.png',

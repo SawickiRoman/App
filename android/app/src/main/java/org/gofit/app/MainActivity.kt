@@ -1,4 +1,4 @@
-package com.gofit.app
+package org.gofit.app
 
 import android.os.Build
 import android.os.Bundle
