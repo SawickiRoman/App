@@ -79,6 +79,7 @@ test('deleteAccount requires auth and App Check and forwards only the authentica
     const functions = require('../index');
 
     assert.equal(functions.deleteAccount.options.enforceAppCheck, true);
+    assert.equal(functions.deleteAccount.options.timeoutSeconds, 540);
     await assert.rejects(() => functions.deleteAccount.handler({}), { code: 'unauthenticated' });
     await assert.rejects(() => functions.deleteAccount.handler({ auth: { uid: 'user-1' } }), {
       code: 'failed-precondition',
