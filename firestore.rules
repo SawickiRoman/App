@@ -70,5 +70,18 @@ service cloud.firestore {
       allow read: if isSignedIn() && hasAppCheck();
       allow write: if false;
     }
+
+    match /userEntitlements/{userId} {
+      allow read: if isOwner(userId);
+      allow write: if false;
+    }
+
+    match /googlePlaySubscriptions/{purchaseTokenHash} {
+      allow read, write: if false;
+    }
+
+    match /testerAccess/{userId} {
+      allow read, write: if false;
+    }
   }
 }

@@ -3,6 +3,7 @@ const admin = require('firebase-admin');
 const { HttpsError, onCall } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineString } = require('firebase-functions/params');
+const { createSubscriptionEntitlementFunctions } = require('./subscriptionEntitlements');
 const {
   DEFAULT_TIME_ZONE,
   carryForwardMissingWeightsForAllUsers,
@@ -225,6 +226,16 @@ exports.deleteAccount = onCall(
     await deleteAccountData({ auth: admin.auth(), db, uid: request.auth.uid });
     return { ok: true };
   },
+);
+
+Object.assign(
+  exports,
+  createSubscriptionEntitlementFunctions({
+    admin,
+    db,
+    HttpsError,
+    region: REGION,
+  }),
 );
 
 exports.deleteExpiredUnverifiedAccounts = onSchedule(

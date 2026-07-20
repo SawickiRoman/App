@@ -1,6 +1,18 @@
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 export type GoalDirection = 'lose' | 'maintain' | 'gain';
 export type MealServingUnit = 'g' | 'ml' | 'oz';
+export type SubscriptionEntitlementStatus = 'free' | 'premium' | 'tester';
+export type SubscriptionEntitlementSource = 'none' | 'google_play' | 'manual_tester';
+export type SubscriptionProductId = 'premium_monthly' | 'premium_yearly';
+
+export interface SubscriptionEntitlement {
+  status: SubscriptionEntitlementStatus;
+  source: SubscriptionEntitlementSource;
+  productId: SubscriptionProductId | null;
+  purchaseTokenHash: string | null;
+  expiresAtMillis: number | null;
+  expiresAt: string | null;
+}
 
 export interface UserGoalTargets {
   calories: number;

@@ -60,6 +60,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     'expo-health-connect',
+    'expo-iap',
     'expo-localization',
     'expo-secure-store',
     [
