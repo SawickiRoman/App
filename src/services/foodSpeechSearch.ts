@@ -1,9 +1,8 @@
 import type { MealType, UserMealEntry } from '../types/firestore';
-import { searchCurated } from './curatedFoods';
-import { search as searchLocalFoods } from './localFoodIndex';
 import { searchFoods, type OpenFoodFactsFood } from './openFoodFacts';
 import { normalizeFoodSpeechText, type ParsedFoodSpeechItem } from './foodSpeechParser';
 import type { PremadeDishRecord } from './premadeDishes';
+import { searchFood } from './foodSearch';
 
 export type SpeechFoodMatchSource = Extract<
   UserMealEntry['source'],
@@ -36,11 +35,7 @@ interface ResolveFoodSpeechOptions {
   premadeDishes?: PremadeDishRecord[];
 }
 
-interface RankedSpeechFoodMatch extends SpeechOrdinaryFoodMatch {
-  score: number;
-}
-
-const OPEN_FOOD_FACTS_TIMEOUT_MS = 4000;
+const FOOD_SEARCH_TIMEOUT_MS = 4000;
 
 function normalizeLanguageTag(language?: string): string {
   return language?.trim().toLowerCase().split(/[-_]/)[0] || 'en';
@@ -60,18 +55,6 @@ function getOpenFoodFactsSearchLanguages(query: string, language?: string): stri
   return [preferredLanguage];
 }
 
-function dedupeMatches(matches: SpeechOrdinaryFoodMatch[]): SpeechOrdinaryFoodMatch[] {
-  const deduped = new Map<string, SpeechOrdinaryFoodMatch>();
-
-  for (const match of matches) {
-    if (!deduped.has(match.food.id)) {
-      deduped.set(match.food.id, match);
-    }
-  }
-
-  return [...deduped.values()];
-}
-
 async function resolveBrandedItem(
   parsed: ParsedFoodSpeechItem,
   language?: string,
@@ -84,7 +67,7 @@ async function resolveBrandedItem(
   const foods = (
     await Promise.all(
       getOpenFoodFactsSearchLanguages(query, language).map((searchLanguage) =>
-        searchFoods(query, searchLanguage),
+        withTimeout(searchFoods(query, searchLanguage), FOOD_SEARCH_TIMEOUT_MS, []).catch(() => []),
       ),
     )
   ).flat();
@@ -117,83 +100,13 @@ async function resolveBuiltInItem(
   options: ResolveFoodSpeechOptions,
 ): Promise<SpeechFoodMatch[]> {
   const query = normalizeFoodSpeechText(parsed.query, options.language);
-  const openFoodFactsSearch = Promise.all(
-    getOpenFoodFactsSearchLanguages(query, options.language).map((searchLanguage) =>
-      searchFoods(query, searchLanguage).catch(() => []),
-    ),
-  ).then((results) => results.flat());
-  const [localHits, curatedHits, openFoodFactsHits] = await Promise.all([
-    searchLocalFoods(query, {
-      mealType: options.mealType,
-      hourOfDay: options.hourOfDay,
-    }).catch(() => []),
-    Promise.resolve(searchCurated(query, options.language)),
-    withTimeout(openFoodFactsSearch, OPEN_FOOD_FACTS_TIMEOUT_MS, []),
-  ]);
+  const { results } = await searchFood(query, {
+    language: options.language,
+    mealType: options.mealType,
+    hourOfDay: options.hourOfDay,
+  });
 
-  return rankMatches(
-    [
-      ...localHits.map((food) => ({
-        food,
-        source: 'local_food' as const,
-      })),
-      ...curatedHits.map((food) => ({
-        food,
-        source: 'curated_food' as const,
-      })),
-      ...openFoodFactsHits.map((food) => ({
-        food,
-        source: 'open_food_facts' as const,
-      })),
-    ],
-    query,
-  );
-}
-
-function getSearchTokens(input: string): Set<string> {
-  return new Set(
-    normalizeFoodSpeechText(input)
-      .toLocaleLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter((token) => token.length > 1),
-  );
-}
-
-function rankMatches(matches: SpeechOrdinaryFoodMatch[], query: string): SpeechOrdinaryFoodMatch[] {
-  const normalizedQuery = normalizeFoodSpeechText(query).toLocaleLowerCase();
-  const queryTokens = getSearchTokens(query);
-
-  return dedupeMatches(matches)
-    .filter((match) => match.food.classification !== 'non_food' && match.food.nutritionPer100g)
-    .map((match): RankedSpeechFoodMatch => {
-      const name = normalizeFoodSpeechText(match.food.name).toLocaleLowerCase();
-      const brand = normalizeFoodSpeechText(match.food.brand ?? '').toLocaleLowerCase();
-      const matchTokens = getSearchTokens(`${match.food.name} ${match.food.brand ?? ''}`);
-      const tokenHits = [...queryTokens].filter((token) => matchTokens.has(token)).length;
-      const exactName = name === normalizedQuery;
-      const exactBrand = Boolean(
-        brand && (brand === normalizedQuery || name.includes(normalizedQuery)),
-      );
-      let score = match.source === 'local_food' ? 500 : match.source === 'curated_food' ? 300 : 100;
-
-      if (exactName) {
-        score += match.source === 'open_food_facts' && brand ? 500 : 120;
-      }
-
-      if (exactBrand) {
-        score += 180;
-      }
-
-      if (name.startsWith(normalizedQuery)) {
-        score += 40;
-      }
-
-      score += tokenHits * 20;
-
-      return { ...match, score };
-    })
-    .sort((left, right) => right.score - left.score)
-    .map(({ score: _score, ...match }) => match);
+  return results.map(({ food, source }) => ({ food, source }));
 }
 
 function resolvePremadeDishMatches(
@@ -258,7 +171,11 @@ async function resolveOneFoodSpeechItem(
   }
 
   const selectableMatches = matches.filter(
-    (match) => match.source === 'premade' || match.food.nutritionPer100g,
+    (match) =>
+      match.source === 'premade' ||
+      (match.food.classification !== 'non_food' &&
+        match.food.isSelectable &&
+        match.food.nutritionPer100g !== null),
   );
 
   return {

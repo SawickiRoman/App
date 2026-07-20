@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   CameraView,
@@ -8,6 +8,7 @@ import {
   type BarcodeType,
 } from 'expo-camera';
 import { PrimaryButton } from '../../components/PrimaryButton';
+import { AppConfirmDialog } from '../../components/AppConfirmDialog';
 import { Screen } from '../../components/Screen';
 import { useTranslation } from '../../i18n';
 import type { AddMealStackParamList } from '../../navigation/AddMealStack';
@@ -49,6 +50,34 @@ export function BarcodeScanScreen({ navigation, route }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [isLookingUp, setIsLookingUp] = React.useState(false);
   const [scanError, setScanError] = React.useState<string | null>(null);
+  const [pendingNonFood, setPendingNonFood] = React.useState<{
+    barcode: string;
+    food: OpenFoodFactsFood;
+  } | null>(null);
+
+  function clearPendingNonFood() {
+    setPendingNonFood(null);
+    setIsLookingUp(false);
+  }
+
+  function confirmLogNonFood() {
+    const nonFood = pendingNonFood;
+    if (!nonFood) {
+      return;
+    }
+
+    try {
+      navigation.replace('FoodDetail', {
+        mealType: route.params.mealType,
+        productId: nonFood.barcode,
+        initialFood: toManualFoodOverride(nonFood.food),
+        skipLookup: true,
+        autoOpenNutritionEditor: true,
+      });
+    } finally {
+      clearPendingNonFood();
+    }
+  }
 
   async function handleBarcodeScanned(result: BarcodeScanningResult) {
     if (isLookingUp) {
@@ -68,27 +97,7 @@ export function BarcodeScanScreen({ navigation, route }: Props) {
       const food = await getByBarcode(barcode, i18n.resolvedLanguage ?? i18n.language);
 
       if (food?.classification === 'non_food') {
-        Alert.alert(t('food.nonFoodDetected.title'), t(getNonFoodBodyKey(food.nonFoodReason)), [
-          {
-            text: t('food.nonFoodDetected.cancel'),
-            style: 'cancel',
-            onPress: () => {
-              setIsLookingUp(false);
-            },
-          },
-          {
-            text: t('food.nonFoodDetected.logAnyway'),
-            onPress: () => {
-              navigation.replace('FoodDetail', {
-                mealType: route.params.mealType,
-                productId: barcode,
-                initialFood: toManualFoodOverride(food),
-                skipLookup: true,
-                autoOpenNutritionEditor: true,
-              });
-            },
-          },
-        ]);
+        setPendingNonFood({ barcode, food });
         return;
       }
 
@@ -145,52 +154,65 @@ export function BarcodeScanScreen({ navigation, route }: Props) {
 
   return (
     <Screen noPadding>
-      <View style={styles.cameraShell}>
-        <CameraView
-          barcodeScannerSettings={{ barcodeTypes }}
-          onBarcodeScanned={isLookingUp ? undefined : handleBarcodeScanned}
-          style={StyleSheet.absoluteFill}
-        />
+      <>
+        <View style={styles.cameraShell}>
+          <CameraView
+            barcodeScannerSettings={{ barcodeTypes }}
+            onBarcodeScanned={isLookingUp ? undefined : handleBarcodeScanned}
+            style={StyleSheet.absoluteFill}
+          />
 
-        <View style={styles.overlay}>
-          <View
-            style={[
-              styles.banner,
-              { backgroundColor: colors.background, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.bannerTitle, { color: colors.textPrimary }]}>
-              {t('meal.scanTitle', { mealType: t(`meal.${route.params.mealType}`) })}
-            </Text>
-            <Text style={[styles.bannerBody, { color: colors.textSecondary }]}>
-              {t('meal.scanSubtitle')}
-            </Text>
-          </View>
+          <View style={styles.overlay}>
+            <View
+              style={[
+                styles.banner,
+                { backgroundColor: colors.background, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.bannerTitle, { color: colors.textPrimary }]}>
+                {t('meal.scanTitle', { mealType: t(`meal.${route.params.mealType}`) })}
+              </Text>
+              <Text style={[styles.bannerBody, { color: colors.textSecondary }]}>
+                {t('meal.scanSubtitle')}
+              </Text>
+            </View>
 
-          <View style={styles.reticleWrap}>
-            <View style={[styles.reticle, { borderColor: colors.secondary }]} />
-          </View>
+            <View style={styles.reticleWrap}>
+              <View style={[styles.reticle, { borderColor: colors.secondary }]} />
+            </View>
 
-          <View
-            style={[
-              styles.banner,
-              { backgroundColor: colors.background, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.bannerBody, { color: colors.textSecondary }]}>
-              {isLookingUp ? t('meal.barcodeLookingUp') : (scanError ?? t('meal.scanHint'))}
-            </Text>
-            {scanError ? (
-              <PrimaryButton
-                label={t('meal.scanAgain')}
-                onPress={() => {
-                  setScanError(null);
-                }}
-              />
-            ) : null}
+            <View
+              style={[
+                styles.banner,
+                { backgroundColor: colors.background, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.bannerBody, { color: colors.textSecondary }]}>
+                {isLookingUp ? t('meal.barcodeLookingUp') : (scanError ?? t('meal.scanHint'))}
+              </Text>
+              {scanError ? (
+                <PrimaryButton
+                  label={t('meal.scanAgain')}
+                  onPress={() => {
+                    setScanError(null);
+                  }}
+                />
+              ) : null}
+            </View>
           </View>
         </View>
-      </View>
+        <AppConfirmDialog
+          body={t(getNonFoodBodyKey(pendingNonFood?.food.nonFoodReason))}
+          cancelLabel={t('food.nonFoodDetected.cancel')}
+          onClose={clearPendingNonFood}
+          primaryAction={{
+            label: t('food.nonFoodDetected.logAnyway'),
+            onPress: confirmLogNonFood,
+          }}
+          title={t('food.nonFoodDetected.title')}
+          visible={pendingNonFood !== null}
+        />
+      </>
     </Screen>
   );
 }

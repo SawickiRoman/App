@@ -96,7 +96,7 @@ describe('MoreStack', () => {
 
     expect(subscriptionRoute).toMatchObject({
       component: SubscriptionScreen,
-      options: { title: 'subscription.title', headerTitle: '' },
+      options: { title: 'subscriptionManagement.title', headerTitle: '' },
     });
   });
 });

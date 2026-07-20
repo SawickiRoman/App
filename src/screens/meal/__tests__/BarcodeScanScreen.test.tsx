@@ -1,5 +1,4 @@
 import React from 'react';
-import { Alert } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { ThemeProvider } from '../../../theme';
 import { BarcodeScanScreen } from '../BarcodeScanScreen';
@@ -33,14 +32,13 @@ jest.mock('../../../services/openFoodFacts', () => ({
 describe('BarcodeScanScreen', () => {
   beforeEach(() => {
     mockUseCameraPermissions.mockReturnValue([{ granted: true }, jest.fn()]);
-    jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
   });
 
   afterEach(() => {
     jest.resetAllMocks();
   });
 
-  it('warns before logging a non-food barcode and routes log-anyway to manual nutrition', async () => {
+  it('cancels a non-food dialog without navigation, then confirms manual nutrition logging', async () => {
     const navigation = {
       replace: jest.fn(),
     };
@@ -74,24 +72,15 @@ describe('BarcodeScanScreen', () => {
       fireEvent.press(screen.getByText('Mock Camera'));
     });
 
-    expect(Alert.alert).toHaveBeenCalledWith(
-      'Not a food product',
-      'This looks like a cosmetic or personal-care product.',
-      expect.arrayContaining([
-        expect.objectContaining({ text: 'Cancel', style: 'cancel' }),
-        expect.objectContaining({ text: 'Log as custom food' }),
-      ]),
-    );
+    expect(screen.getByText('Not a food product')).toBeTruthy();
+    expect(screen.getByText('This looks like a cosmetic or personal-care product.')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(navigation.replace).not.toHaveBeenCalled();
 
-    const alertActions = (Alert.alert as jest.Mock).mock.calls[0][2] as {
-      text?: string;
-      onPress?: () => void;
-    }[];
-    const logAnywayAction = alertActions.find((action) => action.text === 'Log as custom food');
-
-    act(() => {
-      logAnywayAction?.onPress?.();
+    await act(async () => {
+      fireEvent.press(screen.getByText('Mock Camera'));
     });
+    fireEvent.press(screen.getByRole('button', { name: 'Log as custom food' }));
 
     expect(navigation.replace).toHaveBeenCalledWith('FoodDetail', {
       mealType: 'snack',

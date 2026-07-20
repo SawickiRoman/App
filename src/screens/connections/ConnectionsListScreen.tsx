@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +10,7 @@ import {
 import { format } from 'date-fns';
 import { useTranslation } from '../../i18n';
 import { PrimaryButton } from '../../components/PrimaryButton';
+import { AppConfirmDialog } from '../../components/AppConfirmDialog';
 import { Screen } from '../../components/Screen';
 import {
   disconnectHealthConnect,
@@ -45,6 +45,7 @@ export function ConnectionsListScreen() {
   const [isSyncing, setIsSyncing] = React.useState(false);
   const [sample, setSample] = React.useState<HealthSampleDoc>(EMPTY_SAMPLE);
   const [error, setError] = React.useState<string | null>(null);
+  const [pendingConfirmation, setPendingConfirmation] = React.useState<'disconnect' | null>(null);
   const dateKey = format(new Date(), 'yyyy-MM-dd');
   const isConnected = connectionStatus === 'connected';
   const isUnavailable = connectionStatus === 'unavailable' || connectionStatus === 'updateRequired';
@@ -155,6 +156,20 @@ export function ConnectionsListScreen() {
     setError(null);
   }
 
+  async function confirmDisconnect() {
+    if (pendingConfirmation !== 'disconnect') {
+      return;
+    }
+
+    try {
+      await handleDisconnect();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('connections.healthConnectSyncFailed'));
+    } finally {
+      setPendingConfirmation(null);
+    }
+  }
+
   return (
     <Screen noPadding>
       <ScrollView
@@ -258,16 +273,7 @@ export function ConnectionsListScreen() {
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={t('connections.disconnect')}
-                onPress={() => {
-                  Alert.alert(t('connections.disconnect'), t('connections.disconnectBody'), [
-                    { text: t('common.cancel'), style: 'cancel' },
-                    {
-                      text: t('connections.disconnect'),
-                      style: 'destructive',
-                      onPress: handleDisconnect,
-                    },
-                  ]);
-                }}
+                onPress={() => setPendingConfirmation('disconnect')}
                 style={styles.textButton}
               >
                 <Text style={[styles.textButtonText, { color: colors.error }]}>
@@ -278,6 +284,18 @@ export function ConnectionsListScreen() {
           </View>
         </View>
       </ScrollView>
+      <AppConfirmDialog
+        body={t('connections.disconnectBody')}
+        cancelLabel={t('common.cancel')}
+        onClose={() => setPendingConfirmation(null)}
+        primaryAction={{
+          label: t('connections.disconnect'),
+          role: 'destructive',
+          onPress: confirmDisconnect,
+        }}
+        title={t('connections.disconnect')}
+        visible={pendingConfirmation === 'disconnect'}
+      />
     </Screen>
   );
 }

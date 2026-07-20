@@ -1,5 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { deleteField, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import {
+  deleteField,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
 import { calculateDailyGoals } from '../calc/engine';
 import { calculateWaterGoal } from '../calc/water';
 import { patchUserProfileCache } from './auth';
@@ -119,11 +127,11 @@ function normalizeCurrentProfile(profile: UserProfileCurrentDoc): UserProfileCur
 export async function saveOnboardingProfile(
   uid: string,
   payload: CurrentProfilePayload,
-): Promise<void> {
+): Promise<UserProfileCurrentDoc> {
   const nowIso = new Date().toISOString();
   const currentProfileRef = doc(db, 'users', uid, 'profile', 'current');
   const userRef = doc(db, 'users', uid);
-  const profileDoc: UserProfileCurrentDoc = {
+  const profileDoc = normalizeCurrentProfile({
     ...payload,
     weightKg: roundWeightKg(payload.weightKg),
     startingWeightKg: roundWeightKg(payload.weightKg),
@@ -132,20 +140,20 @@ export async function saveOnboardingProfile(
     computedGoals: normalizeGoalTargets(payload.goals),
     goalOverrides: normalizeGoalOverrides(),
     updatedAt: nowIso,
-  };
+  });
 
-  await setDoc(currentProfileRef, {
+  const dateKey = getTodayDateKey();
+  await ensureUserSettings(uid);
+
+  const onboardingBatch = writeBatch(db);
+  onboardingBatch.set(currentProfileRef, {
     ...profileDoc,
     updatedAt: serverTimestamp(),
   });
-
-  await updateDoc(userRef, {
+  onboardingBatch.update(userRef, {
     onboardingComplete: true,
   });
-  await patchUserProfileCache(uid, { onboardingComplete: true });
-
-  const dateKey = getTodayDateKey();
-  await setDoc(
+  onboardingBatch.set(
     doc(db, 'users', uid, 'weights', dateKey),
     {
       weightKg: roundWeightKg(payload.weightKg),
@@ -154,15 +162,23 @@ export async function saveOnboardingProfile(
     },
     { merge: true },
   );
-  await writeLatestWeightCache(uid, {
-    date: dateKey,
-    weightKg: roundWeightKg(payload.weightKg),
-    source: 'manual',
-    createdAt: nowIso,
-  });
 
-  await ensureUserSettings(uid);
-  await AsyncStorage.setItem(`${PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(profileDoc));
+  await onboardingBatch.commit();
+
+  await Promise.all([
+    writeLatestWeightCache(uid, {
+      date: dateKey,
+      weightKg: roundWeightKg(payload.weightKg),
+      source: 'manual',
+      createdAt: nowIso,
+    }).catch(() => undefined),
+    patchUserProfileCache(uid, { onboardingComplete: true }).catch(() => undefined),
+    AsyncStorage.setItem(`${PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(profileDoc)).catch(
+      () => undefined,
+    ),
+  ]);
+
+  return profileDoc;
 }
 
 export async function getCurrentProfileWithCache(

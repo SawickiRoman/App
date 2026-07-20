@@ -5,11 +5,8 @@ import { Screen } from '../../components/Screen';
 import { SkeletonBlock } from '../../components/Skeleton';
 import { TextField } from '../../components/TextField';
 import { useTranslation } from '../../i18n';
-import {
-  searchFoods,
-  type FoodNutritionPer100g,
-  type OpenFoodFactsFood,
-} from '../../services/openFoodFacts';
+import { searchFood, type FoodSearchResult } from '../../services/foodSearch';
+import { type FoodNutritionPer100g, type OpenFoodFactsFood } from '../../services/openFoodFacts';
 import {
   calculatePremadeDishTotals,
   savePremadeDish,
@@ -45,6 +42,8 @@ interface ManualIngredientForm {
   grams: string;
 }
 
+type SearchError = 'network' | 'generic';
+
 const emptyManualIngredientForm: ManualIngredientForm = {
   name: '',
   calories: '',
@@ -63,6 +62,8 @@ function parseNumber(value: string): number {
 function toDraftIngredient(ingredient: PremadeDishIngredient): DraftIngredient {
   return {
     ...ingredient,
+    // Premade dishes saved before source-aware search contained only Open Food Facts items.
+    source: ingredient.source ?? 'open_food_facts',
     gramsInput: String(ingredient.grams),
   };
 }
@@ -71,14 +72,16 @@ function createDraftIngredientId(): string {
   return `ingredient-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function buildDraftIngredientFromFood(food: OpenFoodFactsFood): DraftIngredient | null {
+function buildDraftIngredientFromFood(result: FoodSearchResult): DraftIngredient | null {
+  const { food } = result;
+
   if (!food.nutritionPer100g) {
     return null;
   }
 
   return {
     id: createDraftIngredientId(),
-    source: 'open_food_facts',
+    source: result.source,
     name: food.name,
     brand: food.brand,
     imageUrl: food.imageUrl,
@@ -153,9 +156,9 @@ export function PremadeEditorScreen({ navigation, route }: Props) {
     dish ? dish.ingredients.map((ingredient) => toDraftIngredient(ingredient)) : [],
   );
   const [searchQuery, setSearchQuery] = React.useState('');
-  const [searchResults, setSearchResults] = React.useState<OpenFoodFactsFood[]>([]);
+  const [searchResults, setSearchResults] = React.useState<FoodSearchResult[]>([]);
   const [isSearching, setIsSearching] = React.useState(false);
-  const [searchError, setSearchError] = React.useState<string | null>(null);
+  const [searchError, setSearchError] = React.useState<SearchError | null>(null);
   const [manualIngredient, setManualIngredient] =
     React.useState<ManualIngredientForm>(emptyManualIngredientForm);
   const [isSaving, setIsSaving] = React.useState(false);
@@ -175,16 +178,21 @@ export function PremadeEditorScreen({ navigation, route }: Props) {
       setIsSearching(true);
       setSearchError(null);
 
-      void searchFoods(normalizedQuery, i18n.resolvedLanguage ?? i18n.language)
-        .then((foods) => {
+      void searchFood(normalizedQuery, {
+        language: i18n.resolvedLanguage ?? i18n.language,
+      })
+        .then((response) => {
           if (isActive) {
-            setSearchResults(foods);
+            setSearchResults(response.results);
+            setSearchError(
+              response.error === 'network' || response.error === 'generic' ? response.error : null,
+            );
           }
         })
         .catch(() => {
           if (isActive) {
             setSearchResults([]);
-            setSearchError(t('errors.network'));
+            setSearchError('generic');
           }
         })
         .finally(() => {
@@ -198,13 +206,13 @@ export function PremadeEditorScreen({ navigation, route }: Props) {
       isActive = false;
       clearTimeout(timeout);
     };
-  }, [i18n.language, searchQuery, t]);
+  }, [i18n.language, searchQuery]);
 
   const normalizedIngredients = normalizeDraftIngredients(ingredients);
   const totals = calculatePremadeDishTotals(normalizedIngredients);
 
-  function addFoodIngredient(food: OpenFoodFactsFood) {
-    const nextIngredient = buildDraftIngredientFromFood(food);
+  function addFoodIngredient(result: FoodSearchResult) {
+    const nextIngredient = buildDraftIngredientFromFood(result);
 
     if (!nextIngredient) {
       return;
@@ -345,14 +353,20 @@ export function PremadeEditorScreen({ navigation, route }: Props) {
               ))}
             </View>
           ) : searchError ? (
-            <Text style={[styles.inlineFeedback, { color: colors.error }]}>{searchError}</Text>
+            <Text style={[styles.inlineFeedback, { color: colors.error }]}>
+              {t(`errors.${searchError}`)}
+            </Text>
           ) : searchQuery.trim().length > 0 && searchResults.length === 0 ? (
             <Text style={[styles.inlineFeedback, { color: colors.textSecondary }]}>
               {t('meal.searchEmptyBody')}
             </Text>
           ) : (
             searchResults.map((food) => (
-              <SearchResultRow key={food.id} food={food} onPress={() => addFoodIngredient(food)} />
+              <SearchResultRow
+                key={food.id}
+                food={food.food}
+                onPress={() => addFoodIngredient(food)}
+              />
             ))
           )}
         </View>

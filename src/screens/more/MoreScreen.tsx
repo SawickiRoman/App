@@ -11,6 +11,7 @@ import {
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { SettingsPickerModal } from '../../components/SettingsPickerModal';
+import { AppConfirmDialog } from '../../components/AppConfirmDialog';
 import { Screen } from '../../components/Screen';
 import { useTranslation } from '../../i18n';
 import type { MoreStackParamList } from '../../navigation/MoreStack';
@@ -37,6 +38,8 @@ import type { UserSettingsDoc } from '../../types/firestore';
 
 type Props = NativeStackScreenProps<MoreStackParamList, 'MoreHome'>;
 const MORE_WALKTHROUGH_SCROLL_STEPS = [7, 8, 9] as const;
+type SettingsPicker = 'theme' | 'weekStart' | 'language';
+type AccountConfirmation = 'logout' | 'signOutAllDevices' | 'deleteAccount';
 
 interface MoreRowProps {
   title: string;
@@ -120,9 +123,13 @@ export function MoreScreen({ navigation }: Props) {
   );
   const [isSaving, setIsSaving] = React.useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = React.useState(false);
-  const [activePicker, setActivePicker] = React.useState<null | 'theme' | 'weekStart' | 'language'>(
+  const [activePicker, setActivePicker] = React.useState<SettingsPicker | null>(null);
+  const [presentedPicker, setPresentedPicker] = React.useState<SettingsPicker>('theme');
+  const [accountConfirmation, setAccountConfirmation] = React.useState<AccountConfirmation | null>(
     null,
   );
+  const [presentedAccountConfirmation, setPresentedAccountConfirmation] =
+    React.useState<AccountConfirmation>('logout');
 
   const persist = async (
     update: Partial<Pick<UserSettingsDoc, 'theme' | 'weekStart' | 'language'>>,
@@ -191,8 +198,10 @@ export function MoreScreen({ navigation }: Props) {
       );
     };
 
+  // Keep the picker mounted with its most recently presented content while its
+  // bottom sheet animates out after `activePicker` is cleared.
   const pickerConfig =
-    activePicker === 'theme'
+    presentedPicker === 'theme'
       ? {
           title: t('more.theme'),
           selectedValue: themeValue,
@@ -206,7 +215,7 @@ export function MoreScreen({ navigation }: Props) {
             void persist({ theme: value as UserSettingsDoc['theme'] });
           },
         }
-      : activePicker === 'weekStart'
+      : presentedPicker === 'weekStart'
         ? {
             title: t('more.weekStart'),
             selectedValue: weekStartValue,
@@ -219,80 +228,82 @@ export function MoreScreen({ navigation }: Props) {
               void persist({ weekStart: value as UserSettingsDoc['weekStart'] });
             },
           }
-        : activePicker === 'language'
-          ? {
-              title: t('more.language'),
-              selectedValue: languageValue,
-              options: [
-                { label: t('settings.english'), value: 'en' },
-                { label: t('settings.hebrew'), value: 'he' },
-                { label: t('settings.russian'), value: 'ru' },
-              ],
-              onSelect: (value: string) => {
-                setActivePicker(null);
-                void persist({ language: value as UserSettingsDoc['language'] });
-              },
-            }
-          : null;
+        : {
+            title: t('more.language'),
+            selectedValue: languageValue,
+            options: [
+              { label: t('settings.english'), value: 'en' },
+              { label: t('settings.hebrew'), value: 'he' },
+              { label: t('settings.russian'), value: 'ru' },
+            ],
+            onSelect: (value: string) => {
+              setActivePicker(null);
+              void persist({ language: value as UserSettingsDoc['language'] });
+            },
+          };
 
-  const openPicker = (picker: 'theme' | 'weekStart' | 'language') => {
+  const openPicker = (picker: SettingsPicker) => {
     if (isSaving) return;
+    setPresentedPicker(picker);
     setActivePicker(picker);
   };
 
   const handleLogout = () => {
-    Alert.alert(t('more.logout'), t('more.logoutConfirm'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('more.logout'),
-        style: 'destructive',
-        onPress: () => {
-          void signOutSession().catch(() => {
-            Alert.alert(t('errors.generic'));
-          });
-        },
-      },
-    ]);
+    setPresentedAccountConfirmation('logout');
+    setAccountConfirmation('logout');
   };
 
   const handleSignOutAllDevices = () => {
-    Alert.alert(t('more.signOutAllDevices'), t('more.signOutAllDevicesConfirm'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('more.signOutAllDevices'),
-        style: 'destructive',
-        onPress: () => {
-          void signOutAllDevices()
-            .then(signOutSession)
-            .catch(() => {
-              Alert.alert(t('errors.generic'));
-            });
-        },
-      },
-    ]);
+    setPresentedAccountConfirmation('signOutAllDevices');
+    setAccountConfirmation('signOutAllDevices');
   };
 
   const handleDeleteAccount = () => {
     if (isDeletingAccount) return;
 
-    Alert.alert(t('more.deleteAccountTitle'), t('more.deleteAccountWarning'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('more.deleteAccount'),
-        style: 'destructive',
-        onPress: () => {
-          setIsDeletingAccount(true);
-          void deleteAccount().catch(() => {
-            setIsDeletingAccount(false);
-            Alert.alert(t('more.deleteAccountError'));
-          });
-        },
-      },
-    ]);
+    setPresentedAccountConfirmation('deleteAccount');
+    setAccountConfirmation('deleteAccount');
   };
 
+  const confirmAccountAction = async () => {
+    const action = accountConfirmation;
+    if (!action) return;
+    try {
+      if (action === 'logout') await signOutSession();
+      if (action === 'signOutAllDevices') {
+        await signOutAllDevices();
+        await signOutSession();
+      }
+      if (action === 'deleteAccount') {
+        setIsDeletingAccount(true);
+        await deleteAccount();
+      }
+      setAccountConfirmation(null);
+    } catch {
+      Alert.alert(action === 'deleteAccount' ? t('more.deleteAccountError') : t('errors.generic'));
+      setAccountConfirmation(null);
+    } finally {
+      if (action === 'deleteAccount') setIsDeletingAccount(false);
+    }
+  };
+
+  const confirmationCopy =
+    presentedAccountConfirmation === 'logout'
+      ? { title: t('more.logout'), body: t('more.logoutConfirm'), label: t('more.logout') }
+      : presentedAccountConfirmation === 'signOutAllDevices'
+        ? {
+            title: t('more.signOutAllDevices'),
+            body: t('more.signOutAllDevicesConfirm'),
+            label: t('more.signOutAllDevices'),
+          }
+        : {
+            title: t('more.deleteAccountTitle'),
+            body: t('more.deleteAccountWarning'),
+            label: t('more.deleteAccount'),
+          };
+
   return (
-    <Screen>
+    <Screen edges={['top']} noPadding>
       <ScrollView
         ref={walkthroughScroll.scrollRef}
         contentContainerStyle={styles.content}
@@ -406,8 +417,8 @@ export function MoreScreen({ navigation }: Props) {
               onPress={() => navigation.navigate('Connections')}
             />
             <MoreRow
-              title={t('subscription.title')}
-              body={t('subscription.moreSummary')}
+              title={t('subscriptionManagement.title')}
+              body={t('subscriptionManagement.moreSummary')}
               onPress={() => navigation.navigate('Subscription')}
             />
             <MoreRow
@@ -434,12 +445,8 @@ export function MoreScreen({ navigation }: Props) {
           <View
             style={[styles.sectionCard, { backgroundColor: colors.surface, shadowColor: '#000' }]}
           >
-            <MoreRow title={t('more.logout')} destructive onPress={handleLogout} />
-            <MoreRow
-              title={t('more.signOutAllDevices')}
-              destructive
-              onPress={handleSignOutAllDevices}
-            />
+            <MoreRow title={t('more.logout')} onPress={handleLogout} />
+            <MoreRow title={t('more.signOutAllDevices')} onPress={handleSignOutAllDevices} />
             <MoreRow
               title={t('more.deleteAccount')}
               destructive
@@ -457,17 +464,27 @@ export function MoreScreen({ navigation }: Props) {
         ) : null}
       </ScrollView>
 
-      {pickerConfig ? (
-        <SettingsPickerModal
-          disabled={isSaving}
-          onClose={() => setActivePicker(null)}
-          onSelect={pickerConfig.onSelect}
-          options={pickerConfig.options}
-          selectedValue={pickerConfig.selectedValue}
-          title={pickerConfig.title}
-          visible
-        />
-      ) : null}
+      <SettingsPickerModal
+        disabled={isSaving}
+        onClose={() => setActivePicker(null)}
+        onSelect={pickerConfig.onSelect}
+        options={pickerConfig.options}
+        selectedValue={pickerConfig.selectedValue}
+        title={pickerConfig.title}
+        visible={activePicker !== null}
+      />
+      <AppConfirmDialog
+        body={confirmationCopy.body}
+        cancelLabel={t('common.cancel')}
+        onClose={() => setAccountConfirmation(null)}
+        primaryAction={{
+          label: confirmationCopy.label,
+          onPress: confirmAccountAction,
+          role: presentedAccountConfirmation === 'deleteAccount' ? 'destructive' : 'primary',
+        }}
+        title={confirmationCopy.title}
+        visible={accountConfirmation !== null}
+      />
     </Screen>
   );
 }
@@ -478,6 +495,8 @@ function capitalize(value: string): string {
 
 const styles = StyleSheet.create({
   content: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
     paddingBottom: 48,
     gap: spacing.md,
   },

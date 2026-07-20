@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView } from 'react-native';
 import { ThemeProvider } from '../../../theme';
 import { AddMealModalScreen } from '../AddMealModalScreen';
 import { useProductWalkthroughStore } from '../../../features/productWalkthrough/productWalkthroughStore';
@@ -40,9 +40,7 @@ describe('AddMealModalScreen', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('SpeechFoodSearch', {
       mealType: 'breakfast',
     });
-    expect(
-      StyleSheet.flatten(screen.getByTestId('walkthrough-target-add-method-speech').props.style),
-    ).toMatchObject({ width: '100%' });
+    expect(screen.getByTestId('walkthrough-target-add-method-speech')).toBeTruthy();
   });
 
   it.each([

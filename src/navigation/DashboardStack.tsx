@@ -33,6 +33,7 @@ export function DashboardStack() {
 
   return (
     <Stack.Navigator
+      initialRouteName="DashboardHome"
       screenOptions={{
         ...smoothStackTransitionOptions,
         headerShown: true,

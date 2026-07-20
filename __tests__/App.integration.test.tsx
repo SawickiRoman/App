@@ -12,6 +12,7 @@ import type {
   UserProfileCurrentDoc,
   UserSettingsDoc,
 } from '../src/types/firestore';
+import { rootNavigationRef } from '../src/navigation/navigationRef';
 
 const MockView = View;
 const mockAsyncStorage = AsyncStorageMock;
@@ -280,11 +281,30 @@ const mockSaveOnboardingProfile = jest.fn(async (_uid: string, payload: CurrentP
       onboardingComplete: true,
     };
   }
+
+  return mockAuthRuntime.currentProfile;
 });
 const mockGetCurrentProfileWithCache = jest.fn(async () => mockAuthRuntime.currentProfile);
 const mockGetSettingsWithCache = jest.fn(async () => mockAuthRuntime.settings);
 const mockConfigureNotificationsAsync = jest.fn(async () => undefined);
 const mockSearchFoods = jest.fn(async () => mockFoodRuntime.searchResults);
+const mockSearchFood = jest.fn(async () => ({
+  results: mockFoodRuntime.searchResults.map((food) => ({
+    id: food.id,
+    food,
+    source: 'open_food_facts' as const,
+  })),
+  error: null,
+  sourceStatuses: {
+    local_food: { status: 'success' as const, resultCount: 0, error: null },
+    curated_food: { status: 'success' as const, resultCount: 0, error: null },
+    open_food_facts: {
+      status: 'success' as const,
+      resultCount: mockFoodRuntime.searchResults.length,
+      error: null,
+    },
+  },
+}));
 const mockGetProduct = jest.fn(
   async (productId: string) =>
     mockFoodRuntime.searchResults.find((food) => food.id === productId) ?? null,
@@ -496,6 +516,37 @@ jest.mock('../src/services/dashboard', () => ({
   ),
 }));
 
+jest.mock('firebase/firestore', () => ({
+  collection: jest.fn(),
+  doc: jest.fn(),
+  getDocs: jest.fn(async () => ({ docs: [] })),
+  setDoc: jest.fn(async () => undefined),
+}));
+
+jest.mock('firebase/app', () => ({
+  getApps: jest.fn(() => []),
+  initializeApp: jest.fn(() => ({})),
+}));
+
+jest.mock('firebase/auth', () => ({
+  getAuth: jest.fn(() => ({})),
+  getReactNativePersistence: jest.fn(() => ({})),
+  initializeAuth: jest.fn(() => ({})),
+}));
+
+jest.mock('firebase/functions', () => ({
+  getFunctions: jest.fn(() => ({})),
+  httpsCallable: jest.fn(),
+}));
+
+jest.mock('../src/services/firebase', () => ({
+  __esModule: true,
+  auth: {},
+  db: {},
+  default: {},
+  firestoreRegion: 'europe-west3',
+}));
+
 jest.mock('../src/services/dayMeals', () => ({
   addMealToDay: mockAddMealToDay,
 }));
@@ -504,6 +555,10 @@ jest.mock('../src/services/openFoodFacts', () => ({
   searchFoods: mockSearchFoods,
   getProduct: mockGetProduct,
   getByBarcode: jest.fn(),
+}));
+
+jest.mock('../src/services/foodSearch', () => ({
+  searchFood: mockSearchFood,
 }));
 
 jest.mock('../src/services/premadeDishes', () => ({
@@ -564,8 +619,13 @@ function resetMockState(): void {
   mockSubscriptionGateway.subscribe.mockClear();
 }
 
+let AppComponent: React.ComponentType | null = null;
+
 function renderApp() {
-  const AppComponent = require('../App').default as React.ComponentType;
+  if (!AppComponent) {
+    AppComponent = require('../App').default as React.ComponentType;
+  }
+
   return render(<AppComponent />);
 }
 
@@ -579,6 +639,10 @@ function getOnboardingStoreModule() {
 }
 
 describe('App integration', () => {
+  beforeAll(() => {
+    AppComponent = require('../App').default as React.ComponentType;
+  });
+
   beforeEach(async () => {
     jest.clearAllMocks();
     resetMockState();
@@ -674,7 +738,7 @@ describe('App integration', () => {
     expect(mockConfigureNotificationsAsync).not.toHaveBeenCalled();
   });
 
-  it('routes a verified user without a profile through nickname and onboarding into the app shell', async () => {
+  it('resets successful onboarding to DashboardHome without a back route into onboarding', async () => {
     mockAuthRuntime.authUser = createMockUser({
       uid: 'user-1',
       email: 'alex@example.com',
@@ -713,6 +777,10 @@ describe('App integration', () => {
 
     expect(await screen.findByLabelText('Add Meal')).toBeTruthy();
     expect(screen.queryByText('No data yet — log your first meal!')).toBeNull();
+    await waitFor(() => {
+      expect(rootNavigationRef.getCurrentRoute()?.name).toBe('DashboardHome');
+      expect(rootNavigationRef.canGoBack()).toBe(false);
+    });
   });
 
   it('logs a searched meal and updates dashboard totals through the live day listener', async () => {
@@ -754,9 +822,7 @@ describe('App integration', () => {
     fireEvent.press(await screen.findByText('Search Food'));
     fireEvent.changeText(await screen.findByPlaceholderText('e.g. chicken breast'), 'oats');
 
-    await waitFor(() => {
-      expect(mockSearchFoods).toHaveBeenCalledWith('oats', 'en');
-    });
+    await waitFor(() => expect(mockSearchFood).toHaveBeenCalledWith('oats', expect.any(Object)));
 
     fireEvent.press(await screen.findByText('Rolled Oats'));
     expect(await screen.findByText('Live macro preview')).toBeTruthy();
@@ -789,8 +855,7 @@ describe('App integration', () => {
 
     fireEvent.press(emptyMessage);
 
-    expect(await screen.findByText('Pick the meal slot')).toBeTruthy();
-    expect(screen.getByText('Search Food')).toBeTruthy();
+    expect(await screen.findByText('Search Food')).toBeTruthy();
   });
 
   it('lets the user complete missing nutrition manually before logging a searched meal', async () => {
@@ -825,9 +890,7 @@ describe('App integration', () => {
     fireEvent.press(await screen.findByText('Search Food'));
     fireEvent.changeText(await screen.findByPlaceholderText('e.g. chicken breast'), 'cereal');
 
-    await waitFor(() => {
-      expect(mockSearchFoods).toHaveBeenCalledWith('cereal', 'en');
-    });
+    await waitFor(() => expect(mockSearchFood).toHaveBeenCalledWith('cereal', expect.any(Object)));
 
     fireEvent.press(await screen.findByText('Mystery Cereal'));
 

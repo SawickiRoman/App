@@ -15,6 +15,7 @@ jest.mock('../localFoodIndex', () => ({
 }));
 
 jest.mock('../openFoodFacts', () => ({
+  ...jest.requireActual('../openFoodFacts'),
   searchFoods: jest.fn(),
 }));
 
@@ -303,7 +304,7 @@ describe('foodSpeechSearch', () => {
     expect(resolved.selectedMatch).toEqual({ food: localFood, source: 'local_food' });
   });
 
-  it('ranks exact OpenFoodFacts brand matches above local and curated generic matches', async () => {
+  it('keeps local matches ahead of exact Open Food Facts matches in the shared search priority', async () => {
     const exactBrandedFood: OpenFoodFactsFood = {
       ...curatedFood,
       id: 'off-exact',
@@ -327,13 +328,10 @@ describe('foodSpeechSearch', () => {
       { language: 'en', mealType: 'lunch', hourOfDay: 12 },
     );
 
-    expect(resolved.matches[0]).toEqual({
-      food: exactBrandedFood,
-      source: 'open_food_facts',
-    });
+    expect(resolved.matches[0]).toEqual({ food: localFood, source: 'local_food' });
     expect(resolved.selectedMatch).toEqual({
-      food: exactBrandedFood,
-      source: 'open_food_facts',
+      food: localFood,
+      source: 'local_food',
     });
   });
 

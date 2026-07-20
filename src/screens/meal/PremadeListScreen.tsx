@@ -1,16 +1,10 @@
 import React from 'react';
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useIsFocused } from '@react-navigation/native';
 import { format } from 'date-fns';
 import { PrimaryButton } from '../../components/PrimaryButton';
+import { AppConfirmDialog } from '../../components/AppConfirmDialog';
 import { Screen } from '../../components/Screen';
 import { SkeletonBlock } from '../../components/Skeleton';
 import { useTranslation } from '../../i18n';
@@ -36,6 +30,10 @@ export function PremadeListScreen({ navigation, route }: Props) {
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [pendingDishId, setPendingDishId] = React.useState<string | null>(null);
+  const [pendingDeleteDish, setPendingDeleteDish] = React.useState<{
+    dish: PremadeDishRecord;
+    uid: string;
+  } | null>(null);
 
   React.useEffect(() => {
     if (!user?.uid || !isFocused) {
@@ -98,28 +96,31 @@ export function PremadeListScreen({ navigation, route }: Props) {
       return;
     }
 
-    Alert.alert(t('meal.deletePremadeTitle'), t('meal.deletePremadeBody', { name: dish.name }), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('common.delete'),
-        style: 'destructive',
-        onPress: () => {
-          setPendingDishId(dish.id);
-
-          void deletePremadeDish(user.uid, dish.id)
-            .then(() => {
-              setDishes((current) => current.filter((item) => item.id !== dish.id));
-            })
-            .catch(() => {
-              Alert.alert(t('errors.generic'));
-            })
-            .finally(() => {
-              setPendingDishId(null);
-            });
-        },
-      },
-    ]);
+    setPendingDeleteDish({ dish, uid: user.uid });
   }
+
+  const confirmDeleteDish = async () => {
+    if (!pendingDeleteDish) {
+      return;
+    }
+
+    const { dish, uid } = pendingDeleteDish;
+    if (!user?.uid || user.uid !== uid) {
+      setPendingDeleteDish(null);
+      return;
+    }
+
+    setPendingDishId(dish.id);
+    try {
+      await deletePremadeDish(uid, dish.id);
+      setDishes((current) => current.filter((item) => item.id !== dish.id));
+    } catch {
+      Alert.alert(t('errors.generic'));
+    } finally {
+      setPendingDeleteDish(null);
+      setPendingDishId(null);
+    }
+  };
 
   return (
     <Screen>
@@ -143,7 +144,10 @@ export function PremadeListScreen({ navigation, route }: Props) {
             {Array.from({ length: 2 }).map((_, index) => (
               <View
                 key={`premade-skeleton-${index}`}
-                style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                style={[
+                  styles.card,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
               >
                 <SkeletonBlock height={18} width="44%" />
                 <SkeletonBlock height={14} width="62%" />
@@ -230,6 +234,18 @@ export function PremadeListScreen({ navigation, route }: Props) {
           ))
         )}
       </ScrollView>
+      <AppConfirmDialog
+        body={t('meal.deletePremadeBody', { name: pendingDeleteDish?.dish.name ?? '' })}
+        cancelLabel={t('common.cancel')}
+        onClose={() => setPendingDeleteDish(null)}
+        primaryAction={{
+          label: t('common.delete'),
+          onPress: confirmDeleteDish,
+          role: 'destructive',
+        }}
+        title={t('meal.deletePremadeTitle')}
+        visible={pendingDeleteDish !== null}
+      />
     </Screen>
   );
 }

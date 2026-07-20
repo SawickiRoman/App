@@ -211,7 +211,7 @@ describe('foodSpeechParser', () => {
   });
 
   it('parses common Hebrew number-word gram amounts without polluting queries', () => {
-    const cases: Array<[string, number, string]> = [
+    const cases: [string, number, string][] = [
       ['מאה גרם אורז', 100, 'אורז'],
       ['מאתיים גרם עוף', 200, 'עוף'],
       ['שלוש מאות גרם אורז', 300, 'אורז'],
@@ -405,6 +405,23 @@ describe('foodSpeechParser', () => {
     ]);
   });
 
+  it('splits the narrow pork-belly-with-noodles composition into independently reviewable items', () => {
+    expect(parseFoodSpeechTranscript('pork belly with noodles', 'en').items).toEqual([
+      expect.objectContaining({
+        rawText: 'pork belly',
+        query: 'pork belly',
+        quantity: { kind: 'unspecified' },
+        warnings: ['missing_quantity'],
+      }),
+      expect.objectContaining({
+        rawText: 'noodles',
+        query: 'noodles',
+        quantity: { kind: 'unspecified' },
+        warnings: ['missing_quantity'],
+      }),
+    ]);
+  });
+
   it('normalizes common Russian voice food phrases before parsing', () => {
     expect(parseFoodSpeechTranscript('Добавь, пожалуйста, 200 грамм риса', 'ru').items[0]).toEqual(
       expect.objectContaining({
@@ -453,15 +470,17 @@ describe('foodSpeechParser', () => {
   });
 
   it('splits multiple portion-qualified and gram-qualified items', () => {
-    expect(parseFoodSpeechTranscript('2 portions chicken bowl and 100 g rice', 'en').items).toEqual([
-      expect.objectContaining({
-        query: 'chicken bowl',
-        quantity: { kind: 'portions', portions: 2 },
-      }),
-      expect.objectContaining({
-        query: 'rice',
-        quantity: { kind: 'grams', grams: 100 },
-      }),
-    ]);
+    expect(parseFoodSpeechTranscript('2 portions chicken bowl and 100 g rice', 'en').items).toEqual(
+      [
+        expect.objectContaining({
+          query: 'chicken bowl',
+          quantity: { kind: 'portions', portions: 2 },
+        }),
+        expect.objectContaining({
+          query: 'rice',
+          quantity: { kind: 'grams', grams: 100 },
+        }),
+      ],
+    );
   });
 });

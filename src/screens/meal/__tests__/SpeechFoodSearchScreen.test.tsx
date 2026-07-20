@@ -269,6 +269,69 @@ describe('SpeechFoodSearchScreen', () => {
     expect(parentNavigate).toHaveBeenCalledWith('Dashboard');
   });
 
+  it('keeps match choices independent for pork belly and noodles review items', async () => {
+    const porkBellyFood = { ...riceFood, id: 'pork-belly', name: 'Pork belly' };
+    const alternatePorkBellyFood = { ...riceFood, id: 'pork-belly-alt', name: 'Lean pork belly' };
+    const noodlesFood = { ...riceFood, id: 'noodles', name: 'Noodles' };
+    const alternateNoodlesFood = { ...riceFood, id: 'noodles-alt', name: 'Rice noodles' };
+    (resolveFoodSpeechItems as jest.Mock).mockResolvedValue([
+      {
+        parsed: {
+          rawText: 'pork belly',
+          query: 'pork belly',
+          quantity: { kind: 'unspecified' },
+          brand: null,
+          warnings: ['missing_quantity'],
+        },
+        status: 'matched',
+        matches: [
+          { food: porkBellyFood, source: 'local_food' },
+          { food: alternatePorkBellyFood, source: 'curated_food' },
+        ],
+        selectedMatch: { food: porkBellyFood, source: 'local_food' },
+      },
+      {
+        parsed: {
+          rawText: 'noodles',
+          query: 'noodles',
+          quantity: { kind: 'unspecified' },
+          brand: null,
+          warnings: ['missing_quantity'],
+        },
+        status: 'matched',
+        matches: [
+          { food: noodlesFood, source: 'local_food' },
+          { food: alternateNoodlesFood, source: 'curated_food' },
+        ],
+        selectedMatch: { food: noodlesFood, source: 'local_food' },
+      },
+    ]);
+    const { screen } = renderScreen();
+
+    await waitFor(() => expect(screen.getByText('Start speaking')).toBeTruthy());
+    fireEvent.changeText(
+      screen.getByLabelText('Speech transcript field'),
+      'pork belly with noodles',
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByText('Review transcript'));
+    });
+    fireEvent.press(await screen.findByText('Lean pork belly'));
+    fireEvent.press(screen.getByText('Rice noodles'));
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Add 2 items'));
+    });
+
+    expect(addMealsToDay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meals: [
+          expect.objectContaining({ productId: 'pork-belly-alt', source: 'curated_food' }),
+          expect.objectContaining({ productId: 'noodles-alt', source: 'curated_food' }),
+        ],
+      }),
+    );
+  });
+
   it('preserves edited grams when searching again with an edited food query', async () => {
     const brownRiceFood = {
       ...riceFood,
@@ -359,7 +422,10 @@ describe('SpeechFoodSearchScreen', () => {
     const { screen } = renderScreen();
 
     await waitFor(() => expect(screen.getByText('Start speaking')).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText('Speech transcript field'), '200 g rice and 100 g chicken');
+    fireEvent.changeText(
+      screen.getByLabelText('Speech transcript field'),
+      '200 g rice and 100 g chicken',
+    );
     await act(async () => {
       fireEvent.press(screen.getByText('Review transcript'));
     });
@@ -502,7 +568,10 @@ describe('SpeechFoodSearchScreen', () => {
     const { screen } = renderScreen();
 
     await waitFor(() => expect(screen.getByText('Start speaking')).toBeTruthy());
-    fireEvent.changeText(screen.getByLabelText('Speech transcript field'), '2 portions chicken bowl');
+    fireEvent.changeText(
+      screen.getByLabelText('Speech transcript field'),
+      '2 portions chicken bowl',
+    );
     await act(async () => {
       fireEvent.press(screen.getByText('Review transcript'));
     });
@@ -513,19 +582,24 @@ describe('SpeechFoodSearchScreen', () => {
       fireEvent.press(await screen.findByText('Add 1 item'));
     });
 
-    expect(resolveFoodSpeechItems).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({
-      premadeDishes: [dish],
-    }));
+    expect(resolveFoodSpeechItems).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({
+        premadeDishes: [dish],
+      }),
+    );
     expect(addMealsToDay).toHaveBeenCalledWith({
       uid: 'user-1',
       dateKey: expect.any(String),
-      meals: [{
-        mealType: 'lunch',
-        source: 'premade',
-        dishId: 'dish-1',
-        dish,
-        grams: 600,
-      }],
+      meals: [
+        {
+          mealType: 'lunch',
+          source: 'premade',
+          dishId: 'dish-1',
+          dish,
+          grams: 600,
+        },
+      ],
     });
     expect(remember).not.toHaveBeenCalled();
   });
@@ -542,9 +616,12 @@ describe('SpeechFoodSearchScreen', () => {
       fireEvent.press(screen.getByText('Review transcript'));
     });
 
-    expect(resolveFoodSpeechItems).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({
-      premadeDishes: [],
-    }));
+    expect(resolveFoodSpeechItems).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({
+        premadeDishes: [],
+      }),
+    );
   });
 
   it('defaults an unquantified saved dish to its full configured weight', async () => {
@@ -562,18 +639,20 @@ describe('SpeechFoodSearchScreen', () => {
       createdAt: 'created',
       updatedAt: 'updated',
     };
-    (resolveFoodSpeechItems as jest.Mock).mockResolvedValue([{
-      parsed: {
-        rawText: 'chicken bowl',
-        query: 'chicken bowl',
-        quantity: { kind: 'unspecified' },
-        brand: null,
-        warnings: ['missing_quantity'],
+    (resolveFoodSpeechItems as jest.Mock).mockResolvedValue([
+      {
+        parsed: {
+          rawText: 'chicken bowl',
+          query: 'chicken bowl',
+          quantity: { kind: 'unspecified' },
+          brand: null,
+          warnings: ['missing_quantity'],
+        },
+        status: 'matched',
+        matches: [{ source: 'premade', dish }],
+        selectedMatch: { source: 'premade', dish },
       },
-      status: 'matched',
-      matches: [{ source: 'premade', dish }],
-      selectedMatch: { source: 'premade', dish },
-    }]);
+    ]);
 
     const { screen } = renderScreen();
 
@@ -716,6 +795,18 @@ describe('SpeechFoodSearchScreen', () => {
 
     await act(async () => {
       await require('../../../i18n').default.changeLanguage(previousLanguage);
+    });
+  });
+
+  it.each([
+    ['ru', 'Поле текста речи'],
+    ['he', 'שדה תמלול דיבור'],
+  ])('uses the localized speech transcript accessibility label in %s', async (language, label) => {
+    await withLanguage(language, async () => {
+      const { screen } = renderScreen();
+
+      await waitFor(() => expect(screen.getByLabelText(label)).toBeTruthy());
+      expect(screen.queryByLabelText('Speech transcript field')).toBeNull();
     });
   });
 

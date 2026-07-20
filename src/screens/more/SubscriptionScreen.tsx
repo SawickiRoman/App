@@ -108,7 +108,7 @@ export function SubscriptionScreen() {
       }
 
       setProducts([]);
-      setLoadError(t('subscription.loadError'));
+      setLoadError(t('subscriptionManagement.loadError'));
     } finally {
       if (isCurrentRequest(isMountedRef, productRequestIdRef, requestId)) {
         setIsLoadingProducts(false);
@@ -129,7 +129,7 @@ export function SubscriptionScreen() {
         }
 
         setEntitlement(nextEntitlement);
-        setActionState({ tone: 'success', message: t('subscription.verified') });
+        setActionState({ tone: 'success', message: t('subscriptionManagement.verified') });
         setActiveProductId(null);
         billingBusyRef.current = false;
       },
@@ -138,7 +138,7 @@ export function SubscriptionScreen() {
           return;
         }
 
-        setActionState({ tone: 'neutral', message: t('subscription.purchasePending') });
+        setActionState({ tone: 'neutral', message: t('subscriptionManagement.purchasePending') });
         setActiveProductId(null);
         billingBusyRef.current = false;
       },
@@ -147,7 +147,7 @@ export function SubscriptionScreen() {
           return;
         }
 
-        setActionState({ tone: 'error', message: t('subscription.verificationFailed') });
+        setActionState({ tone: 'error', message: t('subscriptionManagement.verificationFailed') });
         setActiveProductId(null);
         billingBusyRef.current = false;
       },
@@ -172,7 +172,7 @@ export function SubscriptionScreen() {
     }
 
     if (!user?.uid) {
-      setActionState({ tone: 'error', message: t('subscription.signInRequired') });
+      setActionState({ tone: 'error', message: t('subscriptionManagement.signInRequired') });
       return;
     }
 
@@ -201,13 +201,16 @@ export function SubscriptionScreen() {
         return;
       }
 
-      setActionState({ tone: 'neutral', message: t('subscription.waitingForConfirmation') });
+      setActionState({
+        tone: 'neutral',
+        message: t('subscriptionManagement.waitingForConfirmation'),
+      });
     } catch {
       if (!isCurrentRequest(isMountedRef, purchaseRequestIdRef, requestId)) {
         return;
       }
 
-      setActionState({ tone: 'error', message: t('subscription.purchaseFailed') });
+      setActionState({ tone: 'error', message: t('subscriptionManagement.purchaseFailed') });
       setActiveProductId(null);
       billingBusyRef.current = false;
     }
@@ -241,7 +244,7 @@ export function SubscriptionScreen() {
       if (result.pendingCount && result.pendingCount > 0) {
         setActionState({
           tone: 'neutral',
-          message: t('subscription.restorePending', { count: result.pendingCount }),
+          message: t('subscriptionManagement.restorePending', { count: result.pendingCount }),
         });
         return;
       }
@@ -249,18 +252,18 @@ export function SubscriptionScreen() {
       if (result.restoredCount > 0) {
         setActionState({
           tone: 'success',
-          message: t('subscription.restoreSuccess', { count: result.restoredCount }),
+          message: t('subscriptionManagement.restoreSuccess', { count: result.restoredCount }),
         });
         return;
       }
 
-      setActionState({ tone: 'neutral', message: t('subscription.restoreNone') });
+      setActionState({ tone: 'neutral', message: t('subscriptionManagement.restoreNone') });
     } catch {
       if (!isCurrentRequest(isMountedRef, restoreRequestIdRef, requestId)) {
         return;
       }
 
-      setActionState({ tone: 'error', message: t('subscription.restoreFailed') });
+      setActionState({ tone: 'error', message: t('subscriptionManagement.restoreFailed') });
     } finally {
       if (isCurrentRequest(isMountedRef, restoreRequestIdRef, requestId)) {
         setIsRestoring(false);
@@ -281,10 +284,10 @@ export function SubscriptionScreen() {
       >
         <View style={styles.header}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>
-            {t('subscription.title')}
+            {t('subscriptionManagement.title')}
           </Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            {t('subscription.subtitle')}
+            {t('subscriptionManagement.subtitle')}
           </Text>
         </View>
 
@@ -302,7 +305,7 @@ export function SubscriptionScreen() {
           />
           <View style={styles.statusCopy}>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
-              {t('subscription.currentStatus')}
+              {t('subscriptionManagement.currentStatus')}
             </Text>
             <View style={styles.statusTitleRow}>
               <Text style={[styles.statusTitle, { color: colors.textPrimary }]}>
@@ -316,7 +319,7 @@ export function SubscriptionScreen() {
                   ]}
                 >
                   <Text style={[styles.testerBadgeText, { color: colors.success }]}>
-                    {t('subscription.testerBadge')}
+                    {t('subscriptionManagement.testerBadge')}
                   </Text>
                 </View>
               ) : null}
@@ -332,7 +335,7 @@ export function SubscriptionScreen() {
 
         <View style={styles.section}>
           <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>
-            {t('subscription.googlePlayOffers')}
+            {t('subscriptionManagement.googlePlayOffers')}
           </Text>
 
           {isLoadingProducts ? (
@@ -344,14 +347,14 @@ export function SubscriptionScreen() {
             >
               <ActivityIndicator color={colors.primary} />
               <Text style={[styles.messageText, { color: colors.textSecondary }]}>
-                {t('subscription.loadingOffers')}
+                {t('subscriptionManagement.loadingOffers')}
               </Text>
             </View>
           ) : null}
 
           {!isLoadingProducts && billingUnavailable ? (
             <MessagePanel
-              message={t('subscription.billingUnavailable')}
+              message={t('subscriptionManagement.billingUnavailable')}
               tone="error"
               onRetry={loadProducts}
             />
@@ -394,17 +397,17 @@ export function SubscriptionScreen() {
         >
           <View style={styles.restoreCopy}>
             <Text style={[styles.restoreTitle, { color: colors.textPrimary }]}>
-              {t('subscription.restoreTitle')}
+              {t('subscriptionManagement.restoreTitle')}
             </Text>
             <Text style={[styles.restoreBody, { color: colors.textSecondary }]}>
-              {t('subscription.restoreBody')}
+              {t('subscriptionManagement.restoreBody')}
             </Text>
           </View>
           <PrimaryButton
-            accessibilityLabel={t('subscription.restore')}
+            accessibilityLabel={t('subscriptionManagement.restore')}
             disabled={isLoadingProducts || isBillingBusy}
             isLoading={isRestoring}
-            label={t('subscription.restore')}
+            label={t('subscriptionManagement.restore')}
             onPress={() => void handleRestore()}
             style={styles.restoreButton}
           />
@@ -449,9 +452,13 @@ function OfferRow({
   const { colors } = useTheme();
   const { t } = useTranslation();
   const title =
-    productId === 'premium_monthly' ? t('subscription.monthly') : t('subscription.yearly');
+    productId === 'premium_monthly'
+      ? t('subscriptionManagement.monthly')
+      : t('subscriptionManagement.yearly');
   const body =
-    productId === 'premium_monthly' ? t('subscription.monthlyBody') : t('subscription.yearlyBody');
+    productId === 'premium_monthly'
+      ? t('subscriptionManagement.monthlyBody')
+      : t('subscriptionManagement.yearlyBody');
   const isUnavailable = !price;
 
   return (
@@ -478,17 +485,21 @@ function OfferRow({
             { color: isUnavailable ? colors.textSecondary : colors.textPrimary },
           ]}
         >
-          {price ?? t('subscription.offerUnavailable')}
+          {price ?? t('subscriptionManagement.offerUnavailable')}
         </Text>
         <PrimaryButton
           accessibilityLabel={
             isUnavailable
-              ? t('subscription.offerUnavailableAccessibility', { title })
-              : t('subscription.buyButtonAccessibility', { title })
+              ? t('subscriptionManagement.offerUnavailableAccessibility', { title })
+              : t('subscriptionManagement.buyButtonAccessibility', { title })
           }
           disabled={disabled}
           isLoading={isLoading}
-          label={isUnavailable ? t('subscription.offerUnavailable') : t('subscription.buy')}
+          label={
+            isUnavailable
+              ? t('subscriptionManagement.offerUnavailable')
+              : t('subscriptionManagement.buy')
+          }
           onPress={onPress ?? (() => undefined)}
           style={styles.buyButton}
         />
@@ -573,30 +584,30 @@ function formatExpiry(
     year: 'numeric',
   }).format(new Date(millis));
 
-  return t('subscription.expiresAt', { date });
+  return t('subscriptionManagement.expiresAt', { date });
 }
 
 function statusLabel(status: SubscriptionEntitlementStatus, t: (key: string) => string): string {
   switch (status) {
     case 'premium':
-      return t('subscription.statusPremium');
+      return t('subscriptionManagement.statusPremium');
     case 'tester':
-      return t('subscription.statusTester');
+      return t('subscriptionManagement.statusTester');
     case 'free':
     default:
-      return t('subscription.statusFree');
+      return t('subscriptionManagement.statusFree');
   }
 }
 
 function sourceLabel(source: SubscriptionEntitlementSource, t: (key: string) => string): string {
   switch (source) {
     case 'google_play':
-      return t('subscription.sourceGooglePlay');
+      return t('subscriptionManagement.sourceGooglePlay');
     case 'manual_tester':
-      return t('subscription.sourceManualTester');
+      return t('subscriptionManagement.sourceManualTester');
     case 'none':
     default:
-      return t('subscription.sourceNone');
+      return t('subscriptionManagement.sourceNone');
   }
 }
 

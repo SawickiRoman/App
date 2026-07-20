@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { calculateDailyGoals } from '../../calc/engine';
@@ -21,21 +21,33 @@ export function ResultsPreviewScreen({ navigation }: Props) {
   const reset = useOnboardingStore((state) => state.reset);
   const authUser = useAuthStore((state) => state.user);
   const accountProfile = useAuthStore((state) => state.profile);
-  const setProfile = useAuthStore((state) => state.setProfile);
+  const setCompletedOnboarding = useAuthStore((state) => state.setCompletedOnboarding);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
+  const saveInFlightRef = useRef(false);
 
   const weightKg = Number(getWeightKg(draft).toFixed(1));
   const heightCm = Math.round(getHeightCm(draft));
+  const age = Number(draft.age);
+  const paceKgPerWeek = Number(draft.pace);
+  const isDraftComplete =
+    Boolean(draft.sex && draft.goalDirection && draft.activityLevel) &&
+    Number.isFinite(age) &&
+    age > 0 &&
+    Number.isFinite(weightKg) &&
+    weightKg > 0 &&
+    Number.isFinite(heightCm) &&
+    heightCm > 0 &&
+    (draft.goalDirection === 'maintain' || (Number.isFinite(paceKgPerWeek) && paceKgPerWeek > 0));
   const goals =
-    draft.sex && draft.goalDirection && draft.activityLevel
+    isDraftComplete && draft.sex && draft.goalDirection && draft.activityLevel
       ? calculateDailyGoals({
           sex: draft.sex,
-          age: Number(draft.age),
+          age,
           weightKg,
           heightCm,
           goalDirection: draft.goalDirection,
-          paceKgPerWeek: draft.goalDirection === 'maintain' ? 0 : Number(draft.pace),
+          paceKgPerWeek: draft.goalDirection === 'maintain' ? 0 : paceKgPerWeek,
           activityLevel: draft.activityLevel,
         })
       : {
@@ -50,6 +62,7 @@ export function ResultsPreviewScreen({ navigation }: Props) {
     if (
       !authUser ||
       !accountProfile ||
+      !isDraftComplete ||
       !draft.sex ||
       !draft.goalDirection ||
       !draft.activityLevel
@@ -57,29 +70,32 @@ export function ResultsPreviewScreen({ navigation }: Props) {
       return;
     }
 
+    if (saveInFlightRef.current) {
+      return;
+    }
+
+    saveInFlightRef.current = true;
     setError('');
     setIsSaving(true);
 
     try {
-      await saveOnboardingProfile(authUser.uid, {
+      const savedCurrentProfile = await saveOnboardingProfile(authUser.uid, {
         sex: draft.sex,
-        age: Number(draft.age),
+        age,
         weightKg,
         heightCm,
         goalDirection: draft.goalDirection,
-        paceKgPerWeek: draft.goalDirection === 'maintain' ? 0 : Number(draft.pace),
+        paceKgPerWeek: draft.goalDirection === 'maintain' ? 0 : paceKgPerWeek,
         activityLevel: draft.activityLevel,
         goals,
       });
 
-      setProfile({
-        ...accountProfile,
-        onboardingComplete: true,
-      });
+      setCompletedOnboarding({ ...accountProfile, onboardingComplete: true }, savedCurrentProfile);
       reset();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t('errors.generic'));
     } finally {
+      saveInFlightRef.current = false;
       setIsSaving(false);
     }
   }
@@ -92,7 +108,7 @@ export function ResultsPreviewScreen({ navigation }: Props) {
       onBack={() => navigation.goBack()}
       onNext={handleFinish}
       nextLabel={isSaving ? t('common.loading') : t('onboarding.confirmResults')}
-      nextDisabled={isSaving}
+      nextDisabled={isSaving || !isDraftComplete}
     >
       <MetricCard
         label={t('onboarding.calories')}

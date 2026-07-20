@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { ThemeProvider } from '../../../theme';
 import { ConnectionsListScreen } from '../ConnectionsListScreen';
 
@@ -41,6 +41,23 @@ jest.mock('react-native-safe-area-context', () => {
     SafeAreaView: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   };
 });
+
+function createDeferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}
+
+function getConfirmationDialog() {
+  const heading = screen.getByRole('header', { name: 'Disconnect' });
+  const dialogCard = heading.parent?.parent;
+  if (!dialogCard) {
+    throw new Error('Expected the AppConfirmDialog card.');
+  }
+  return within(dialogCard);
+}
 
 describe('ConnectionsListScreen', () => {
   beforeEach(() => {
@@ -220,5 +237,58 @@ describe('ConnectionsListScreen', () => {
       expect(mockSyncHealthConnectWindow).toHaveBeenCalledWith('uid-1', { force: true });
     });
     expect(mockRequestHealthConnectPermissions).not.toHaveBeenCalled();
+  });
+
+  it('cancels the destructive Disconnect dialog without disconnecting', async () => {
+    mockGetHealthConnectPermissionStatus.mockResolvedValueOnce({
+      status: 'connected',
+      grantedPermissions: [],
+      missingPermissions: [],
+    });
+    render(
+      <ThemeProvider>
+        <ConnectionsListScreen />
+      </ThemeProvider>,
+    );
+
+    fireEvent.press(await screen.findByRole('button', { name: 'Disconnect' }));
+    expect(screen.getAllByText('Disconnect').length).toBeGreaterThan(1);
+    expect(
+      screen.getByText(
+        "This revokes GoFit's Health Connect permissions on this device. Your health data stays in Health Connect.",
+      ),
+    ).toBeTruthy();
+    fireEvent.press(getConfirmationDialog().getByRole('button', { name: 'Cancel' }));
+
+    expect(mockDisconnectHealthConnect).not.toHaveBeenCalled();
+  });
+
+  it('confirms Disconnect once while the destructive action is busy', async () => {
+    const pending = createDeferred();
+    mockDisconnectHealthConnect.mockReturnValue(pending.promise);
+    mockGetHealthConnectPermissionStatus.mockResolvedValueOnce({
+      status: 'connected',
+      grantedPermissions: [],
+      missingPermissions: [],
+    });
+    render(
+      <ThemeProvider>
+        <ConnectionsListScreen />
+      </ThemeProvider>,
+    );
+
+    fireEvent.press(await screen.findByRole('button', { name: 'Disconnect' }));
+    const dialog = getConfirmationDialog();
+    const dialogAction = dialog.getByRole('button', { name: 'Disconnect' });
+
+    fireEvent.press(dialogAction);
+    fireEvent.press(dialogAction);
+    expect(mockDisconnectHealthConnect).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      pending.resolve();
+      await pending.promise;
+    });
+    await waitFor(() => expect(screen.getByText('Not connected')).toBeTruthy());
   });
 });

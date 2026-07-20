@@ -26,6 +26,7 @@ export function AppTabs() {
 
   return (
     <Tab.Navigator
+      initialRouteName="Dashboard"
       tabBar={(props: BottomTabBarProps) => <BottomTabBar {...props} />}
       screenOptions={{
         headerShown: false,

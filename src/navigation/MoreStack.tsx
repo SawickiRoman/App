@@ -58,11 +58,7 @@ export function MoreStack() {
         },
       }}
     >
-      <Stack.Screen
-        name="MoreHome"
-        component={MoreScreen}
-        options={{ title: t('more.title'), headerTitle: '' }}
-      />
+      <Stack.Screen name="MoreHome" component={MoreScreen} options={{ headerShown: false }} />
       <Stack.Screen
         name="Goals"
         component={GoalsScreen}
@@ -108,7 +104,7 @@ export function MoreStack() {
       <Stack.Screen
         name="Subscription"
         component={SubscriptionScreen}
-        options={{ title: t('subscription.title'), headerTitle: '' }}
+        options={{ title: t('subscriptionManagement.title'), headerTitle: '' }}
       />
       <Stack.Screen
         name="Feedback"

@@ -1,16 +1,17 @@
-import React, { forwardRef } from 'react';
+import React, { forwardRef, type ReactNode } from 'react';
 import { TextInput, View, Text, StyleSheet, type TextInputProps } from 'react-native';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../theme';
 import { spacing, radius } from '../theme/tokens';
 
-interface TextFieldProps extends TextInputProps {
+export interface TextFieldProps extends TextInputProps {
   label?: string;
   error?: string;
+  rightAccessory?: ReactNode;
 }
 
 export const TextField = forwardRef<TextInput, TextFieldProps>(
-  ({ label, error, style, ...props }, ref) => {
+  ({ label, error, rightAccessory, style, ...props }, ref) => {
     const { colors } = useTheme();
     const { i18n } = useTranslation();
     const isRtl = i18n.dir(i18n.resolvedLanguage ?? i18n.language) === 'rtl';
@@ -26,23 +27,27 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(
             {label}
           </Text>
         ) : null}
-        <TextInput
-          ref={ref}
-          accessibilityLabel={props.accessibilityLabel ?? label ?? props.placeholder}
-          style={[
-            styles.input,
-            {
-              backgroundColor: colors.surface,
-              borderColor: error ? colors.error : colors.border,
-              color: colors.textPrimary,
-              textAlign: isRtl ? 'right' : 'left',
-              writingDirection: isRtl ? 'rtl' : 'ltr',
-            },
-            style,
-          ]}
-          placeholderTextColor={colors.textSecondary}
-          {...props}
-        />
+        <View style={styles.inputArea}>
+          <TextInput
+            ref={ref}
+            accessibilityLabel={props.accessibilityLabel ?? label ?? props.placeholder}
+            style={[
+              styles.input,
+              {
+                backgroundColor: colors.surface,
+                borderColor: error ? colors.error : colors.border,
+                color: colors.textPrimary,
+                paddingEnd: rightAccessory ? 52 : spacing.md,
+                textAlign: isRtl ? 'right' : 'left',
+                writingDirection: isRtl ? 'rtl' : 'ltr',
+              },
+              style,
+            ]}
+            placeholderTextColor={colors.textSecondary}
+            {...props}
+          />
+          {rightAccessory ? <View style={styles.rightAccessory}>{rightAccessory}</View> : null}
+        </View>
         {error ? <Text style={[styles.error, { color: colors.error }]}>{error}</Text> : null}
       </View>
     );
@@ -64,10 +69,21 @@ const styles = StyleSheet.create({
   input: {
     borderWidth: 1,
     borderRadius: radius.sm,
-    paddingHorizontal: spacing.md,
+    paddingStart: spacing.md,
+    paddingEnd: spacing.md,
     paddingVertical: 14,
     fontSize: 17,
     minHeight: 50,
+  },
+  inputArea: {
+    position: 'relative',
+  },
+  rightAccessory: {
+    position: 'absolute',
+    end: 3,
+    top: 3,
+    bottom: 3,
+    justifyContent: 'center',
   },
   error: {
     fontSize: 13,

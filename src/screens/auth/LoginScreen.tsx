@@ -14,6 +14,7 @@ import { useTheme } from '../../theme';
 import { spacing } from '../../theme/tokens';
 import { useTranslation } from '../../i18n';
 import { TextField } from '../../components/TextField';
+import { PasswordField } from '../../components/PasswordField';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { SocialButton } from '../../components/SocialButton';
 import { GoogleMark } from '../../components/GoogleMark';
@@ -132,11 +133,10 @@ export function LoginScreen({ navigation }: Props) {
               returnKeyType="next"
               placeholder="you@example.com"
             />
-            <TextField
+            <PasswordField
               label={t('auth.password')}
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
               autoComplete="current-password"
               returnKeyType="done"
               onSubmitEditing={handleLogin}
@@ -159,7 +159,9 @@ export function LoginScreen({ navigation }: Props) {
 
             <View style={styles.dividerRow}>
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
-              <Text style={[styles.dividerText, { color: colors.textSecondary }]}>or</Text>
+              <Text style={[styles.dividerText, { color: colors.textSecondary }]}>
+                {t('auth.or')}
+              </Text>
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
             </View>
 

@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { format } from 'date-fns';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { calculateDailyGoals } from '../../calc/engine';
+import { AppConfirmDialog } from '../../components/AppConfirmDialog';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
 import { SegmentedToggle } from '../../components/SegmentedToggle';
@@ -31,6 +32,60 @@ function parseOptionalPositiveNumber(value: string): number | null {
   }
 
   return parseRequiredPositiveNumber(value);
+}
+
+interface GoalSnapshot {
+  weightKg: number | null;
+  desiredWeightKg: number | null;
+  paceKgPerWeek: number | null;
+  goalDirection: GoalDirection;
+  overrides: UserGoalOverrides;
+}
+
+function normalizeWeight(value: number | null): number | null {
+  return value === null ? null : Math.round(value * 10) / 10;
+}
+
+function normalizePace(value: number | null, goalDirection: GoalDirection): number | null {
+  if (goalDirection === 'maintain') {
+    return 0;
+  }
+  return value === null ? null : Math.max(Number(value.toFixed(2)), 0);
+}
+
+function buildGoalSnapshot({
+  weightKg,
+  desiredWeightKg,
+  paceKgPerWeek,
+  goalDirection,
+  overrides,
+}: {
+  weightKg: number | null;
+  desiredWeightKg: number | null;
+  paceKgPerWeek: number | null;
+  goalDirection: GoalDirection;
+  overrides?: Partial<UserGoalOverrides> | null;
+}): GoalSnapshot {
+  return {
+    weightKg: normalizeWeight(weightKg),
+    desiredWeightKg: normalizeWeight(desiredWeightKg),
+    paceKgPerWeek: normalizePace(paceKgPerWeek, goalDirection),
+    goalDirection,
+    overrides: normalizeGoalOverrides(overrides),
+  };
+}
+
+function areGoalSnapshotsEqual(left: GoalSnapshot, right: GoalSnapshot): boolean {
+  return (
+    left.weightKg === right.weightKg &&
+    left.desiredWeightKg === right.desiredWeightKg &&
+    left.paceKgPerWeek === right.paceKgPerWeek &&
+    left.goalDirection === right.goalDirection &&
+    left.overrides.calories === right.overrides.calories &&
+    left.overrides.proteinGrams === right.overrides.proteinGrams &&
+    left.overrides.fatGrams === right.overrides.fatGrams &&
+    left.overrides.carbsGrams === right.overrides.carbsGrams
+  );
 }
 
 function GoalStatCard({ label, value }: { label: string; value: string }) {
@@ -85,6 +140,8 @@ export function GoalsScreen({ navigation }: Props) {
   const [proteinOverride, setProteinOverride] = React.useState('');
   const [fatOverride, setFatOverride] = React.useState('');
   const [carbsOverride, setCarbsOverride] = React.useState('');
+  const [initialSnapshot, setInitialSnapshot] = React.useState<GoalSnapshot | null>(null);
+  const [isRecalculationDialogVisible, setIsRecalculationDialogVisible] = React.useState(false);
 
   React.useEffect(() => {
     if (!currentProfile) {
@@ -99,6 +156,15 @@ export function GoalsScreen({ navigation }: Props) {
     setProteinOverride(currentProfile.goalOverrides?.proteinGrams?.toString() ?? '');
     setFatOverride(currentProfile.goalOverrides?.fatGrams?.toString() ?? '');
     setCarbsOverride(currentProfile.goalOverrides?.carbsGrams?.toString() ?? '');
+    setInitialSnapshot(
+      buildGoalSnapshot({
+        weightKg: currentProfile.weightKg,
+        desiredWeightKg: currentProfile.desiredWeightKg ?? currentProfile.weightKg,
+        paceKgPerWeek: currentProfile.paceKgPerWeek,
+        goalDirection: currentProfile.goalDirection,
+        overrides: currentProfile.goalOverrides,
+      }),
+    );
   }, [currentProfile]);
 
   if (!currentProfile) {
@@ -130,6 +196,15 @@ export function GoalsScreen({ navigation }: Props) {
     fatGrams: parseOptionalPositiveNumber(fatOverride),
     carbsGrams: parseOptionalPositiveNumber(carbsOverride),
   });
+  const draftSnapshot = buildGoalSnapshot({
+    weightKg: parsedCurrentWeight,
+    desiredWeightKg: parsedDesiredWeight,
+    paceKgPerWeek: parsedPace,
+    goalDirection,
+    overrides: parsedOverrides,
+  });
+  const isDirty =
+    initialSnapshot !== null && !areGoalSnapshotsEqual(initialSnapshot, draftSnapshot);
 
   const computedGoals: UserGoalTargets | null =
     parsedCurrentWeight && parsedDesiredWeight && (goalDirection === 'maintain' || parsedPace)
@@ -161,15 +236,15 @@ export function GoalsScreen({ navigation }: Props) {
       }
     : null;
 
-  const persist = async () => {
+  const persist = async (): Promise<boolean> => {
     if (!user?.uid || !parsedCurrentWeight || !parsedDesiredWeight) {
       Alert.alert(t('goals.invalidWeights'));
-      return;
+      return false;
     }
 
     if (goalDirection !== 'maintain' && !parsedPace) {
       Alert.alert(t('goals.invalidPace'));
-      return;
+      return false;
     }
 
     const nextOverrides: Partial<UserGoalOverrides> = {
@@ -190,9 +265,20 @@ export function GoalsScreen({ navigation }: Props) {
       });
 
       setCurrentProfile(nextProfile);
+      setInitialSnapshot(
+        buildGoalSnapshot({
+          weightKg: nextProfile.weightKg,
+          desiredWeightKg: nextProfile.desiredWeightKg ?? nextProfile.weightKg,
+          paceKgPerWeek: nextProfile.paceKgPerWeek,
+          goalDirection: nextProfile.goalDirection,
+          overrides: nextProfile.goalOverrides,
+        }),
+      );
       Alert.alert(t('goals.savedTitle'), t('goals.savedBody'));
+      return true;
     } catch {
       Alert.alert(t('errors.generic'));
+      return false;
     } finally {
       setIsSaving(false);
     }
@@ -205,15 +291,7 @@ export function GoalsScreen({ navigation }: Props) {
     }
 
     if (shouldPromptGoalRecalculation(currentProfile.weightKg, parsedCurrentWeight)) {
-      Alert.alert(t('goals.recalculateTitle'), t('goals.recalculateBody'), [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('goals.recalculateConfirm'),
-          onPress: () => {
-            void persist();
-          },
-        },
-      ]);
+      setIsRecalculationDialogVisible(true);
       return;
     }
 
@@ -397,8 +475,25 @@ export function GoalsScreen({ navigation }: Props) {
           </View>
         ) : null}
 
-        <PrimaryButton label={t('auth.save')} onPress={handleSave} isLoading={isSaving} />
+        {isDirty ? (
+          <PrimaryButton label={t('auth.save')} onPress={handleSave} isLoading={isSaving} />
+        ) : null}
       </ScrollView>
+      <AppConfirmDialog
+        body={t('goals.recalculateBody')}
+        cancelLabel={t('common.cancel')}
+        onClose={() => setIsRecalculationDialogVisible(false)}
+        primaryAction={{
+          label: t('goals.recalculateConfirm'),
+          onPress: async () => {
+            if (await persist()) {
+              setIsRecalculationDialogVisible(false);
+            }
+          },
+        }}
+        title={t('goals.recalculateTitle')}
+        visible={isRecalculationDialogVisible}
+      />
     </Screen>
   );
 }

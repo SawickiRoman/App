@@ -14,6 +14,7 @@ import { useTheme } from '../../theme';
 import { spacing } from '../../theme/tokens';
 import { useTranslation } from '../../i18n';
 import { TextField } from '../../components/TextField';
+import { PasswordField } from '../../components/PasswordField';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { SocialButton } from '../../components/SocialButton';
 import { GoogleMark } from '../../components/GoogleMark';
@@ -41,7 +42,7 @@ export function SignUpScreen({ navigation, route }: Props) {
   const [isGoogleBlocked, setIsGoogleBlocked] = useState(false);
   const googleEnabled = isGoogleSignInConfigured();
   const passwordScore = getPasswordStrengthScore(password, [email]);
-  const strengthPercent = password ? ((passwordScore + 1) / 5) * 100 : 0;
+  const strengthPercent = password ? (passwordScore / 4) * 100 : 0;
 
   async function handleSignUp() {
     if (!email.trim() || !password) {
@@ -108,21 +109,44 @@ export function SignUpScreen({ navigation, route }: Props) {
               returnKeyType="next"
               placeholder="you@example.com"
             />
-            <TextField
+            <PasswordField
               label={t('auth.password')}
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
               autoComplete="new-password"
               returnKeyType="done"
               onSubmitEditing={handleSignUp}
               placeholder="••••••••"
             />
+            <View
+              style={[
+                styles.passwordRequirements,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.passwordRequirementsTitle, { color: colors.textPrimary }]}>
+                {t('auth.passwordRequirementsTitle')}
+              </Text>
+              <Text style={[styles.passwordRequirementsText, { color: colors.textSecondary }]}>
+                {t('auth.passwordRequirementLength')}
+              </Text>
+              <Text style={[styles.passwordRequirementsText, { color: colors.textSecondary }]}>
+                {t('auth.passwordRequirementComplexity')}
+              </Text>
+              <Text style={[styles.passwordRequirementsText, { color: colors.textSecondary }]}>
+                {t('auth.passwordRequirementEmail')}
+              </Text>
+              <Text style={[styles.passwordRequirementsText, { color: colors.textSecondary }]}>
+                {t('auth.passwordRequirementBreachCheck')}
+              </Text>
+            </View>
             {password ? (
               <View
                 style={styles.strengthMeter}
                 accessible
+                accessibilityRole="progressbar"
                 accessibilityLabel={t('auth.passwordStrength')}
+                accessibilityValue={{ min: 0, max: 4, now: passwordScore }}
               >
                 <View style={[styles.strengthTrack, { backgroundColor: colors.border }]}>
                   <View
@@ -136,7 +160,7 @@ export function SignUpScreen({ navigation, route }: Props) {
                   />
                 </View>
                 <Text style={[styles.strengthText, { color: colors.textSecondary }]}>
-                  {t('auth.passwordStrengthScore', { score: passwordScore + 1 })}
+                  {t('auth.passwordStrengthScore', { score: passwordScore })}
                 </Text>
               </View>
             ) : null}
@@ -149,7 +173,9 @@ export function SignUpScreen({ navigation, route }: Props) {
 
             <View style={styles.dividerRow}>
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
-              <Text style={[styles.dividerText, { color: colors.textSecondary }]}>or</Text>
+              <Text style={[styles.dividerText, { color: colors.textSecondary }]}>
+                {t('auth.or')}
+              </Text>
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
             </View>
 
@@ -259,6 +285,20 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 14,
     marginBottom: spacing.sm,
+  },
+  passwordRequirements: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  passwordRequirementsTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  passwordRequirementsText: {
+    fontSize: 13,
+    lineHeight: 19,
   },
   strengthMeter: {
     gap: 6,

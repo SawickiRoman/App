@@ -69,8 +69,7 @@ const hebrewSingleDigitNumberWordPattern = wordsToPattern(
   Object.keys(hebrewCountNumberWords).filter((word) => hebrewCountNumberWords[word] < 10),
 );
 const hebrewTensNumberWordPattern = wordsToPattern(Object.keys(hebrewTensNumberWords));
-const hebrewHundredsNumberWordPattern =
-  `(?:מאה|מאתיים|(?:שלוש|ארבע|חמש|שש|שבע|שמונה|תשע)\\s+מאות)`;
+const hebrewHundredsNumberWordPattern = `(?:מאה|מאתיים|(?:שלוש|ארבע|חמש|שש|שבע|שמונה|תשע)\\s+מאות)`;
 const hebrewSubHundredNumberWordPattern =
   `(?:(?:${hebrewTensNumberWordPattern})(?:\\s+ו?(?:${hebrewSingleDigitNumberWordPattern}))?` +
   `|(?:${hebrewCountNumberWordPattern}))`;
@@ -104,6 +103,11 @@ const attachedHebrewWordItemSplitPattern = new RegExp(
 
 const numericUnsupportedCountPattern = /^\s*\d+(?:[.,]\d+)?\s+\S+/u;
 const englishUnsupportedCountPattern = /^\s*(?:one)\s+\S+/iu;
+const englishQuantityOrUnitOnlyPattern = new RegExp(
+  `^\\s*(?:\\d+(?:[.,]\\d+)?\\s*(?:${gramUnitPattern}|${kilogramUnitPattern})?|` +
+    `(?:${gramUnitPattern}|${kilogramUnitPattern}))\\s*$`,
+  'iu',
+);
 const hebrewUnsupportedCountPattern = new RegExp(
   `^\\s*(?:${hebrewGramNumberWordPattern})\\s+\\S+`,
   'iu',
@@ -243,6 +247,51 @@ function splitEnglishUnquantifiedListItemText(itemText: string): string[] {
     : [itemText];
 }
 
+function hasRecognizedEnglishQuantity(itemText: string): boolean {
+  const parsedQuantity = parsePortions(itemText, 'en') ?? parseAmount(itemText, 'en');
+
+  return parsedQuantity.quantity.kind !== 'unspecified';
+}
+
+function isEnglishCompositionSide(itemText: string): boolean {
+  const normalizedItemText = normalizeSpaces(itemText);
+
+  return (
+    Boolean(normalizedItemText) &&
+    !englishQuantityOrUnitOnlyPattern.test(normalizedItemText) &&
+    !hasRecognizedEnglishQuantity(normalizedItemText)
+  );
+}
+
+function splitEnglishWithCompositionItemText(itemText: string): string[] {
+  if (hasRecognizedEnglishQuantity(itemText)) {
+    return [itemText];
+  }
+
+  const normalizedItemText = normalizeSpaces(itemText);
+  const connectorPattern = /\s+with(?:\s*[?!.,;:]+\s*|\s+)/giu;
+  const connectorMatch = connectorPattern.exec(normalizedItemText);
+  const hasMultipleConnectors = Boolean(
+    connectorMatch && connectorPattern.exec(normalizedItemText),
+  );
+
+  if (
+    !connectorMatch ||
+    connectorMatch.index === 0 ||
+    hasMultipleConnectors ||
+    /\band\b/iu.test(normalizedItemText)
+  ) {
+    return [itemText];
+  }
+
+  const beforeConnector = normalizedItemText.slice(0, connectorMatch.index);
+  const afterConnector = normalizedItemText.slice(connectorMatch.index + connectorMatch[0].length);
+
+  return isEnglishCompositionSide(beforeConnector) && isEnglishCompositionSide(afterConnector)
+    ? [beforeConnector, afterConnector]
+    : [itemText];
+}
+
 function splitTranscriptIntoItemTexts(
   transcript: string,
   language: SupportedSpeechLanguage,
@@ -271,7 +320,8 @@ function splitTranscriptIntoItemTexts(
 
   return items
     .filter((item) => item.length > 0)
-    .flatMap((item) => (language === 'en' ? splitEnglishUnquantifiedListItemText(item) : [item]));
+    .flatMap((item) => (language === 'en' ? splitEnglishUnquantifiedListItemText(item) : [item]))
+    .flatMap((item) => (language === 'en' ? splitEnglishWithCompositionItemText(item) : [item]));
 }
 
 function stripHebrewConjunction(word: string): string {
@@ -404,7 +454,7 @@ function parseAmount(
   }
 
   if (language === 'en') {
-    const vaguePatterns: Array<{ pattern: RegExp; grams: number | ((query: string) => number) }> = [
+    const vaguePatterns: { pattern: RegExp; grams: number | ((query: string) => number) }[] = [
       { pattern: /^\s*(?:a\s+)?handful(?:\s+of)?\s+(.+)$/iu, grams: 30 },
       { pattern: /^\s*(?:some|a\s+little|a\s+bit\s+of)\s+(.+)$/iu, grams: estimateSomeGrams },
       { pattern: /^\s*(?:a\s+)?pinch(?:\s+of)?\s+(.+)$/iu, grams: 1 },
@@ -437,12 +487,30 @@ function parseAmount(
 
 const portionNumberWords: Record<SupportedSpeechLanguage, Record<string, number>> = {
   en: {
-    one: 1, two: 2, three: 3, four: 4, five: 5,
-    six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+    one: 1,
+    two: 2,
+    three: 3,
+    four: 4,
+    five: 5,
+    six: 6,
+    seven: 7,
+    eight: 8,
+    nine: 9,
+    ten: 10,
   },
   ru: {
-    один: 1, одна: 1, два: 2, две: 2, три: 3, четыре: 4, пять: 5,
-    шесть: 6, семь: 7, восемь: 8, девять: 9, десять: 10,
+    один: 1,
+    одна: 1,
+    два: 2,
+    две: 2,
+    три: 3,
+    четыре: 4,
+    пять: 5,
+    шесть: 6,
+    семь: 7,
+    восемь: 8,
+    девять: 9,
+    десять: 10,
   },
   he: {
     ...hebrewCountNumberWords,

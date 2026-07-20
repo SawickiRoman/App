@@ -165,7 +165,9 @@ export function replaceDailyMenuMeal(menu: DailyMenu, mealId: string, dish: Basi
   return withMeals(
     menu,
     menu.meals.map((meal) =>
-      meal.id === mealId ? createDailyMenuMeal(dish, meal.mealType, meal.grams) : meal,
+      meal.id === mealId
+        ? { ...createDailyMenuMeal(dish, meal.mealType, meal.grams), id: meal.id }
+        : meal,
     ),
   );
 }

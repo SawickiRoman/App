@@ -139,7 +139,7 @@ export interface UserDayDoc {
 
 export interface PremadeDishIngredient {
   id: string;
-  source: 'open_food_facts' | 'manual';
+  source: 'open_food_facts' | 'curated_food' | 'local_food' | 'manual';
   name: string;
   brand?: string | null;
   imageUrl?: string | null;

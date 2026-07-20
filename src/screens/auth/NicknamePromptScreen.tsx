@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import { type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { Screen } from '../../components/Screen';
@@ -59,36 +59,48 @@ export function NicknamePromptScreen(_: Props) {
 
   return (
     <Screen>
-      <View style={styles.container}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>{t('auth.nickname')}</Text>
-        <Text style={[styles.body, { color: colors.textSecondary }]}>{t('auth.nicknameBody')}</Text>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.flex}
+      >
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('auth.nickname')}</Text>
+          <Text style={[styles.body, { color: colors.textSecondary }]}>
+            {t('auth.nicknameBody')}
+          </Text>
 
-        <TextField
-          label={t('auth.nickname')}
-          value={nickname}
-          onChangeText={setNickname}
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder={t('auth.nicknamePlaceholder')}
-        />
+          <TextField
+            label={t('auth.nickname')}
+            value={nickname}
+            onChangeText={setNickname}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder={t('auth.nicknamePlaceholder')}
+          />
 
-        {error ? <Text style={[styles.error, { color: colors.error }]}>{error}</Text> : null}
+          {error ? <Text style={[styles.error, { color: colors.error }]}>{error}</Text> : null}
 
-        <PrimaryButton
-          label={t('auth.save')}
-          onPress={handleSave}
-          isLoading={isLoading}
-          disabled={!nickname.trim()}
-        />
-      </View>
+          <PrimaryButton
+            label={t('auth.save')}
+            onPress={handleSave}
+            isLoading={isLoading}
+            disabled={!nickname.trim()}
+          />
+        </ScrollView>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  flex: {
     flex: 1,
-    justifyContent: 'center',
+  },
+  container: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xl,
     gap: spacing.lg,
   },
   title: {

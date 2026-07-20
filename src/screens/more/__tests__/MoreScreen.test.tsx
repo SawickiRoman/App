@@ -1,13 +1,15 @@
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
-import { Alert, ScrollView } from 'react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { ThemeProvider } from '../../../theme';
-import { spacing } from '../../../theme/tokens';
+import { colors, spacing } from '../../../theme/tokens';
 import { MoreScreen } from '../MoreScreen';
 import { useAuthStore } from '../../../store/authStore';
 import { useProductWalkthroughStore } from '../../../features/productWalkthrough/productWalkthroughStore';
 import type { UserSettingsDoc } from '../../../types/firestore';
 import { deleteAccount } from '../../../services/accountDeletion';
+import { signOutSession } from '../../../services/auth';
+import { signOutAllDevices } from '../../../services/sessionSecurity';
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
@@ -19,6 +21,7 @@ jest.mock('react-native-safe-area-context', () => {
 
   return {
     SafeAreaView: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    useSafeAreaInsets: () => ({ bottom: 0 }),
   };
 });
 
@@ -104,8 +107,10 @@ function createSettings(overrides: Partial<UserSettingsDoc> = {}): UserSettingsD
 }
 
 const mockDeleteAccount = deleteAccount as jest.MockedFunction<typeof deleteAccount>;
+const mockSignOutSession = signOutSession as jest.MockedFunction<typeof signOutSession>;
+const mockSignOutAllDevices = signOutAllDevices as jest.MockedFunction<typeof signOutAllDevices>;
 
-function renderScreen() {
+function renderScreen(settingsOverrides: Partial<UserSettingsDoc> = {}) {
   act(() => {
     useAuthStore.setState({
       user: { uid: 'user-1' } as never,
@@ -149,7 +154,7 @@ function renderScreen() {
         },
         updatedAt: '2026-04-19T12:00:00.000Z',
       },
-      settings: createSettings(),
+      settings: createSettings(settingsOverrides),
       isHydrating: false,
     });
   });
@@ -171,6 +176,15 @@ async function settleAsyncState() {
   await act(async () => {
     await Promise.resolve();
   });
+}
+
+function getConfirmationDialog(screen: ReturnType<typeof render>, title = 'Delete account?') {
+  const heading = screen.getByRole('header', { name: title });
+  const dialogCard = heading.parent?.parent;
+  if (!dialogCard) {
+    throw new Error('Expected the AppConfirmDialog card.');
+  }
+  return within(dialogCard);
 }
 
 describe('MoreScreen', () => {
@@ -202,13 +216,14 @@ describe('MoreScreen', () => {
     ['Appearance', 'System Default', 'Light'],
     ['Week starting date', 'Sunday', 'Monday'],
     ['Language', 'English', 'Hebrew'],
-  ])('opens the inline picker modal when %s is pressed', (label, first, second) => {
+  ])('opens the inline picker modal when %s is pressed', async (label, first, second) => {
     const { navigation, screen } = renderScreen();
 
     fireEvent.press(screen.getByText(label));
+    await settleAsyncState();
 
     expect(navigation.navigate).not.toHaveBeenCalled();
-    expect(screen.getAllByText(first).length).toBeGreaterThan(1);
+    expect(screen.getByText(first)).toBeTruthy();
     expect(screen.getByText(second)).toBeTruthy();
     expect(screen.getByText('Cancel')).toBeTruthy();
   });
@@ -268,7 +283,6 @@ describe('MoreScreen', () => {
   });
 
   it('shows account deletion last and asks for destructive confirmation', async () => {
-    const alertSpy = jest.spyOn(Alert, 'alert');
     const { screen } = renderScreen();
     await settleAsyncState();
 
@@ -279,26 +293,87 @@ describe('MoreScreen', () => {
 
     fireEvent.press(screen.getByText('Delete account'));
 
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Delete account?',
-      expect.stringContaining('permanently'),
-      expect.arrayContaining([
-        expect.objectContaining({ text: 'Cancel', style: 'cancel' }),
-        expect.objectContaining({ text: 'Delete account', style: 'destructive' }),
-      ]),
-    );
+    expect(screen.getByText('Delete account?')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'This permanently deletes your account and completely erases your GoFit data. This cannot be undone. Active App Store or Google Play subscriptions must be canceled separately.',
+      ),
+    ).toBeTruthy();
+    expect(getConfirmationDialog(screen).getByText('Delete account')).toBeTruthy();
   });
 
+  it.each([
+    ['Log Out', 'Log Out', colors.dark.textPrimary, colors.dark.primary],
+    ['Sign out all devices', 'Sign out all devices', colors.dark.textPrimary, colors.dark.primary],
+    ['Delete account', 'Delete account?', colors.dark.error, colors.dark.error],
+  ])(
+    'uses the correct public color role for %s and its confirmation action',
+    async (rowTitle, dialogTitle, expectedRowColor, expectedConfirmationColor) => {
+      const { screen } = renderScreen({ theme: 'dark' });
+      await settleAsyncState();
+
+      expect(StyleSheet.flatten(screen.getByText(rowTitle).props.style).color).toBe(
+        expectedRowColor,
+      );
+
+      fireEvent.press(screen.getByText(rowTitle));
+
+      const dialog = getConfirmationDialog(screen, dialogTitle);
+      const confirmButton = dialog.getByRole('button', { name: rowTitle });
+      const confirmStyle = confirmButton.props.style;
+      expect(
+        StyleSheet.flatten(
+          typeof confirmStyle === 'function' ? confirmStyle({ pressed: false }) : confirmStyle,
+        ).backgroundColor,
+      ).toBe(expectedConfirmationColor);
+    },
+  );
+
   it('does not delete the account when confirmation is canceled', async () => {
-    const alertSpy = jest.spyOn(Alert, 'alert');
     const { screen } = renderScreen();
     await settleAsyncState();
 
     fireEvent.press(screen.getByText('Delete account'));
-    const buttons = alertSpy.mock.calls[0][2];
-    buttons?.[0].onPress?.();
+    fireEvent.press(getConfirmationDialog(screen).getByRole('button', { name: 'Cancel' }));
 
     expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('signs out the current session after confirming logout', async () => {
+    const { screen } = renderScreen();
+    await settleAsyncState();
+
+    fireEvent.press(screen.getByText('Log Out'));
+    await act(async () => {
+      fireEvent.press(
+        getConfirmationDialog(screen, 'Log Out').getByRole('button', { name: 'Log Out' }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(mockSignOutSession).toHaveBeenCalledTimes(1);
+    expect(mockSignOutAllDevices).not.toHaveBeenCalled();
+  });
+
+  it('signs out every device before ending the current session after confirmation', async () => {
+    const { screen } = renderScreen();
+    await settleAsyncState();
+
+    fireEvent.press(screen.getByText('Sign out all devices'));
+    await act(async () => {
+      fireEvent.press(
+        getConfirmationDialog(screen, 'Sign out all devices').getByRole('button', {
+          name: 'Sign out all devices',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(mockSignOutAllDevices).toHaveBeenCalledTimes(1);
+    expect(mockSignOutSession).toHaveBeenCalledTimes(1);
+    expect(mockSignOutAllDevices.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSignOutSession.mock.invocationCallOrder[0],
+    );
   });
 
   it('deletes once and blocks repeated deletion presses while pending', async () => {
@@ -309,20 +384,19 @@ describe('MoreScreen', () => {
           finishDeletion = resolve;
         }),
     );
-    const alertSpy = jest.spyOn(Alert, 'alert');
     const { screen } = renderScreen();
     await settleAsyncState();
 
     fireEvent.press(screen.getByText('Delete account'));
-    const buttons = alertSpy.mock.calls[0][2];
     await act(async () => {
-      buttons?.[1].onPress?.();
+      const dialog = getConfirmationDialog(screen);
+      fireEvent.press(dialog.getByText('Delete account'));
+      fireEvent.press(dialog.getByText('Delete account'));
       await Promise.resolve();
     });
 
     expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
-    fireEvent.press(screen.getByText('Delete account'));
-    expect(alertSpy).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Delete account?')).toBeTruthy();
 
     await act(async () => {
       finishDeletion?.();
@@ -337,16 +411,18 @@ describe('MoreScreen', () => {
     await settleAsyncState();
 
     fireEvent.press(screen.getByText('Delete account'));
-    const buttons = alertSpy.mock.calls[0][2];
     await act(async () => {
-      buttons?.[1].onPress?.();
+      fireEvent.press(getConfirmationDialog(screen).getByText('Delete account'));
       await Promise.resolve();
     });
 
     expect(alertSpy).toHaveBeenLastCalledWith("We couldn't delete your account. Please try again.");
 
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
     fireEvent.press(screen.getByText('Delete account'));
-    expect(alertSpy).toHaveBeenCalledTimes(3);
+    expect(screen.getByText('Delete account?')).toBeTruthy();
   });
 
   it('registers the More row walkthrough targets', async () => {

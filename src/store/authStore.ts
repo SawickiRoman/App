@@ -18,6 +18,7 @@ interface AuthState {
   setUser: (user: User | null) => void;
   setProfile: (profile: UserProfile | null) => void;
   setCurrentProfile: (profile: UserProfileCurrentDoc | null) => void;
+  setCompletedOnboarding: (profile: UserProfile, currentProfile: UserProfileCurrentDoc) => void;
   setSettings: (settings: UserSettingsDoc | null) => void;
   setEntitlement: (entitlement: SubscriptionEntitlement | null) => void;
   setHydrating: (loading: boolean) => void;
@@ -35,6 +36,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   setUser: (user) => set({ user }),
   setProfile: (profile) => set({ profile }),
   setCurrentProfile: (currentProfile) => set({ currentProfile }),
+  setCompletedOnboarding: (profile, currentProfile) => set({ profile, currentProfile }),
   setSettings: (settings) => set({ settings }),
   setEntitlement: (entitlement) => set({ entitlement }),
   setHydrating: (loading) => set({ isHydrating: loading }),
