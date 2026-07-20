@@ -16,7 +16,7 @@ import {
 import type { StatPoint } from '../../services/stats';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
-import { radius, spacing } from '../../theme/tokens';
+import { radius, spacing, typography } from '../../theme/tokens';
 
 type Props = NativeStackScreenProps<StatsStackParamList, 'StatsHome'>;
 
@@ -184,7 +184,7 @@ export function StatsHomeScreen({ navigation }: Props) {
           emptyTitle={t('stats.noBurnedCaloriesTitle')}
           emptyBody={t('stats.noBurnedCaloriesBody')}
           sparseBody={t('stats.sparseDataBody')}
-          onPress={() => undefined}
+          onPress={() => navigation.navigate('CaloriesBurnedHistory')}
           chart={
             <BarChart
               data={state.activeCalories}
@@ -204,9 +204,12 @@ export function StatsHomeScreen({ navigation }: Props) {
         contentContainerStyle={[styles.content, { backgroundColor: colors.background }]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-          {t('stats.subtitle')}
-        </Text>
+        <View style={styles.hero}>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{t('stats.title')}</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            {t('stats.subtitle')}
+          </Text>
+        </View>
 
         {renderBody()}
       </ScrollView>
@@ -273,6 +276,7 @@ function StatsCard({
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{title}</Text>
           <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
         </View>
+        <Text style={[styles.cardChevron, { color: colors.textSecondary }]}>›</Text>
       </View>
 
       {hasData ? (
@@ -331,12 +335,13 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   subtitle: {
-    fontSize: 15,
-    lineHeight: 20,
+    ...typography.subhead,
   },
+  hero: { gap: spacing.xs, marginBottom: spacing.xs },
+  title: { ...typography.largeTitle },
   card: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     padding: spacing.lg,
     gap: spacing.md,
   },
@@ -350,15 +355,15 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   cardTitle: {
-    fontSize: 22,
-    fontWeight: '800',
+    ...typography.title2,
   },
   cardSubtitle: {
-    fontSize: 13,
+    ...typography.label,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
+  cardChevron: { fontSize: 28, lineHeight: 28, fontWeight: '300' },
   emptyChart: {
     minHeight: 142,
     borderWidth: 1,
@@ -388,14 +393,13 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   metricLabel: {
-    fontSize: 12,
+    ...typography.label,
     fontWeight: '800',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   metricValue: {
-    fontSize: 20,
-    fontWeight: '800',
+    ...typography.title2,
   },
   sparseHint: {
     fontSize: 13,

@@ -4,11 +4,13 @@ import { ThemeProvider } from '../../../theme';
 import { useAuthStore } from '../../../store/authStore';
 import {
   getActiveCalorieSeries,
+  getCalorieDayHistory,
   getCalorieSeries,
   getStatsDateRange,
   getWeightSeries,
 } from '../../../services/stats';
 import { CaloriesHistoryScreen } from '../CaloriesHistoryScreen';
+import { CaloriesBurnedHistoryScreen } from '../CaloriesBurnedHistoryScreen';
 import { WeightHistoryScreen } from '../WeightHistoryScreen';
 
 const mockLineChart = jest.fn((_props: unknown) => null);
@@ -33,6 +35,7 @@ jest.mock('../../../components/charts/BarChart', () => ({
 jest.mock('../../../services/stats', () => ({
   __esModule: true,
   getCalorieSeries: jest.fn(),
+  getCalorieDayHistory: jest.fn(),
   getActiveCalorieSeries: jest.fn(),
   getStatsDateRange: jest.fn(),
   getWeightSeries: jest.fn(),
@@ -41,6 +44,7 @@ jest.mock('../../../services/stats', () => ({
 const mockGetStatsDateRange = getStatsDateRange as jest.Mock;
 const mockGetWeightSeries = getWeightSeries as jest.Mock;
 const mockGetCalorieSeries = getCalorieSeries as jest.Mock;
+const mockGetCalorieDayHistory = getCalorieDayHistory as jest.Mock;
 const mockGetActiveCalorieSeries = getActiveCalorieSeries as jest.Mock;
 
 function seedAuthStore() {
@@ -62,6 +66,31 @@ describe('Stats history screens', () => {
     });
     mockGetWeightSeries.mockResolvedValue([{ date: '2026-04-23', value: 82.3 }]);
     mockGetCalorieSeries.mockResolvedValue([{ date: '2026-04-23', value: 2100 }]);
+    mockGetCalorieDayHistory.mockResolvedValue([
+      {
+        date: '2026-04-23',
+        calories: 2100,
+        meals: [
+          {
+            id: 'dinner-1',
+            name: 'Salmon and vegetables',
+            mealType: 'dinner',
+            calories: 710,
+            proteinGrams: 50,
+            fatGrams: 30,
+            carbsGrams: 20,
+            grams: 400,
+            createdAt: '2026-04-23T18:30:00.000Z',
+            source: 'curated_food',
+          },
+        ],
+      },
+      {
+        date: '2026-04-22',
+        calories: 1800,
+        meals: [],
+      },
+    ]);
     mockGetActiveCalorieSeries.mockResolvedValue([{ date: '2026-04-23', value: 430 }]);
   });
 
@@ -112,6 +141,7 @@ describe('Stats history screens', () => {
       expect(mockGetStatsDateRange).toHaveBeenCalledWith('7d');
     });
     expect(mockGetCalorieSeries).toHaveBeenCalledWith('uid-1', '2026-04-17', '2026-04-23');
+    expect(mockGetCalorieDayHistory).toHaveBeenCalledWith('uid-1', '2026-04-17', '2026-04-23');
   });
 
   it('renders calorie history without tap details and with 7-day value labels', async () => {
@@ -151,5 +181,65 @@ describe('Stats history screens', () => {
         expect.objectContaining({ showValueLabels: false }),
       );
     });
+  });
+
+  it('expands one logged calorie day at a time below the graph', async () => {
+    const screen = render(
+      <ThemeProvider>
+        <CaloriesHistoryScreen />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Apr 23, 2026')).toBeTruthy();
+    });
+
+    expect(screen.queryByText('Salmon and vegetables')).toBeNull();
+    fireEvent.press(screen.getByText('Apr 23, 2026'));
+    expect(screen.getByText('Salmon and vegetables')).toBeTruthy();
+    expect(screen.getByText('710 kcal')).toBeTruthy();
+
+    fireEvent.press(screen.getByText('Apr 22, 2026'));
+    expect(screen.queryByText('Salmon and vegetables')).toBeNull();
+  });
+
+  it('loads and renders a dedicated calories-burned history', async () => {
+    render(
+      <ThemeProvider>
+        <CaloriesBurnedHistoryScreen />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockGetActiveCalorieSeries).toHaveBeenCalledWith('uid-1', '2026-04-17', '2026-04-23');
+    });
+    expect(mockBarChart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [{ date: '2026-04-23', value: 430 }],
+        showValueLabels: true,
+      }),
+    );
+  });
+
+  it('keeps the calorie graph visible when daily meal history fails', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockGetCalorieDayHistory.mockRejectedValueOnce(new Error('history unavailable'));
+
+    try {
+      const screen = render(
+        <ThemeProvider>
+          <CaloriesHistoryScreen />
+        </ThemeProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Meal history is unavailable right now.')).toBeTruthy();
+      });
+      expect(mockBarChart).toHaveBeenCalledWith(
+        expect.objectContaining({ data: [{ date: '2026-04-23', value: 2100 }] }),
+      );
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
   });
 });

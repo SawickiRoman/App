@@ -8,7 +8,7 @@ import { getStatsDateRange, getWeightSeries } from '../../services/stats';
 import type { StatPoint, StatsPeriod } from '../../services/stats';
 import { useAuthStore } from '../../store/authStore';
 import { useTheme } from '../../theme';
-import { radius, spacing } from '../../theme/tokens';
+import { radius, spacing, typography } from '../../theme/tokens';
 import { PeriodPicker } from './components/PeriodPicker';
 
 type HistoryState = {
@@ -137,16 +137,14 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   title: {
-    fontSize: 30,
-    fontWeight: '800',
+    ...typography.largeTitle,
   },
   subtitle: {
-    fontSize: 15,
-    lineHeight: 22,
+    ...typography.subhead,
   },
   chartCard: {
-    borderWidth: 1,
-    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.xl,
     padding: spacing.lg,
     gap: spacing.md,
   },
@@ -158,20 +156,18 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   stateTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    ...typography.title2,
     textAlign: 'center',
   },
   stateBody: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...typography.subhead,
     textAlign: 'center',
   },
   entryList: {
     gap: spacing.xs,
   },
   entryRow: {
-    minHeight: 42,
+    minHeight: 52,
     borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
@@ -179,11 +175,10 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   entryDate: {
-    fontSize: 13,
+    ...typography.footnote,
     fontWeight: '700',
   },
   entryValue: {
-    fontSize: 15,
-    fontWeight: '800',
+    ...typography.headline,
   },
 });

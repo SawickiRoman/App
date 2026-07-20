@@ -117,6 +117,10 @@ describe('StatsHomeScreen', () => {
     expect(mockGetActiveCalorieSeries).toHaveBeenCalledWith('uid-1', '2026-04-17', '2026-04-23');
     fireEvent.press(screen.getByText('Weight'));
     expect(navigation.navigate).toHaveBeenCalledWith('WeightHistory');
+    fireEvent.press(screen.getByText('Calories per day'));
+    expect(navigation.navigate).toHaveBeenCalledWith('CaloriesHistory');
+    fireEvent.press(screen.getByText('Calories burned'));
+    expect(navigation.navigate).toHaveBeenCalledWith('CaloriesBurnedHistory');
   });
 
   it('still renders calorie stats when the weight stats read is denied', async () => {

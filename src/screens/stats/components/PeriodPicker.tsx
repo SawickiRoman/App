@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from '../../../i18n';
 import type { StatsPeriod } from '../../../services/stats';
 import { useTheme } from '../../../theme';
@@ -17,11 +17,7 @@ export function PeriodPicker({ value, onChange }: PeriodPickerProps) {
   const { t } = useTranslation();
 
   return (
-    <ScrollView
-      horizontal
-      contentContainerStyle={styles.content}
-      showsHorizontalScrollIndicator={false}
-    >
+    <View style={[styles.content, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       {PERIODS.map((period) => {
         const selected = period === value;
 
@@ -34,34 +30,35 @@ export function PeriodPicker({ value, onChange }: PeriodPickerProps) {
             style={[
               styles.option,
               {
-                backgroundColor: selected ? colors.primary : colors.surface,
-                borderColor: selected ? colors.primary : colors.border,
+                backgroundColor: selected ? colors.primary : 'transparent',
               },
             ]}
           >
-            <Text style={[styles.label, { color: selected ? '#FFFFFF' : colors.textPrimary }]}>
+            <Text style={[styles.label, { color: selected ? '#FFFFFF' : colors.textSecondary }]}>
               {t(`stats.period.${period}`)}
             </Text>
           </Pressable>
         );
       })}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   content: {
-    gap: spacing.sm,
-    paddingVertical: 2,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    padding: spacing.xs,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
   },
   option: {
-    minWidth: 64,
-    minHeight: 36,
-    borderWidth: 1,
-    borderRadius: radius.sm,
+    flex: 1,
+    minHeight: 38,
+    borderRadius: radius.xs,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.xs,
   },
   label: {
     fontSize: 13,
